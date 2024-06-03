@@ -1,3 +1,5 @@
+# functions for actually solving the bilayer
+
 function usadel_preconditioner(
         uhat::Vector{<:Number},
         t::Float64, q::Float64,

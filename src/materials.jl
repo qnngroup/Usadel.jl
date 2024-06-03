@@ -1,3 +1,5 @@
+# simulation setup: material parameters and bilayer settings
+
 struct Material
     n::Float64 # carrier density /m^3
     rho::Float64 # resitivity Ohm*m
