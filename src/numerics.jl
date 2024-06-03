@@ -63,7 +63,7 @@ function MFGCR(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, I
     while (j < pGCR.max_iter)
         eps = eps_x / rnorms[j]
         if (rnorms[j] < max(pGCR.err_abs, rnorms[1]*pGCR.err_rel))
-            println("GCR converged after $(j) iterations")
+            #println("GCR converged after $(j) iterations")
             return rnorms[1:j], du
         end
         p[:,j] = r
