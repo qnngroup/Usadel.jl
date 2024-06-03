@@ -1,0 +1,32 @@
+__precompile__(true)
+
+module UsadelBilayer
+
+using ProgressMeter
+using FFTW
+using LinearAlgebra
+using SparseArrays
+using Trapz
+
+# fundamental constants
+const kB = 1.381e-23 # J/K
+const hbar = 1.054571817e-34 # J*s
+const e = 1.602e-19 # C
+const me = 9.1093e-31; # kg
+
+include("numerics.jl")
+include("materials.jl")
+include("usadelequations.jl")
+include("bilayersolver.jl")
+
+export Material
+export IterativeParameters
+export JFNKParameters
+export BilayerParameters
+
+export generate_uhat
+export split_uhat
+export solve_usadel_simultaneous
+export calculate_current
+
+end

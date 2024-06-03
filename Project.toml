@@ -1,0 +1,20 @@
+name = "UsadelBilayer"
+uuid = "3d014096-09f8-4fef-9ee9-7a5551c10e0d"
+authors = ["Reed Foster", "Alejandro Simon"]
+version = "1.0.0-DEV"
+
+[deps]
+FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+ProgressMeter = "92933f4c-e287-5a05-a399-4b506db050ca"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
+Trapz = "592b5752-818d-11e9-1e9a-2b8ca4a44cd1"
+
+[compat]
+julia = "1.6.7"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
