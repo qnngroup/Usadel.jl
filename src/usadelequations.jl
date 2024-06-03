@@ -1,3 +1,6 @@
+# functions for evaluating Theta PDE and Delta self-consistency equation
+# Also conversion between theta, delta and the simulation unknown vector
+
 function split_thetahat(thetahat::Vector{<:Number}, p::BilayerParameters)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number}}
     theta_s = zeros(eltype(thetahat), p.N_grid, p.N_energy)
     theta_n = zeros(eltype(thetahat), p.N_grid, p.N_energy)

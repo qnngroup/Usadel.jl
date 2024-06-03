@@ -1,6 +1,7 @@
-using FFTW
-using LinearAlgebra
-using SparseArrays
+# numerical methods:
+# options for iterative solvers
+# sparse ultraspherical matrices
+# grid<->coefficient Chebyshev transforms
 
 struct IterativeParameters
     err_rel::Float64
