@@ -20,9 +20,8 @@ end;
 
 struct BilayerParameters
     N_grid::Int # number of gridpoints
-    N_energy::Int # number of Matsubura frequencies to solve for
-    N_debye::Int # number of Matsubara frequencies to sum over
-    continous_energy::Bool # if false, use -iE -> omega_n Matsubara reperesentation
+    N_energy::Int # number of energies/matsubara frequencies
+    matsubara_freqs::Vector{Int} # matsubara frequency indices
     ls::Float64 # dimensionless S-layer thickness (in xi)
     ln::Float64 # dimensionless N-layer thickness (in xi)
     Dr::Float64 # dimensionless ratio of diffusivities (DN/DS)
@@ -37,11 +36,11 @@ struct BilayerParameters
     D2::SparseMatrixCSC{Float64,Int}
     S1S0::SparseMatrixCSC{Float64,Int}
     r2r_plan::FFTW.Plan
-    function BilayerParameters(N_grid::Int, N_energy::Int, N_debye::Int, continous_energy::Bool, S_layer::Material, N_layer::Material)
-        u = rand(continous_energy ? ComplexF64 : Float64, N_grid)
+    function BilayerParameters(N_grid::Int, matsubara_freqs::Vector{Int}, continuous_energy::Bool, S_layer::Material, N_layer::Material)
+        u = rand(continuous_energy ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
         pDCT = FFTW.plan_r2r(u, FFTW.REDFT00, 1, flags=FFTW.EXHAUSTIVE)
-        delta_harmonic_sum = sum(1 ./ (2 .* (0:N_debye-1) .+ 1))
+        delta_harmonic_sum = sum(1 ./ (2 .* (0:matsubara_freqs[end]) .+ 1))
         neumann = [(-1).^(1:N_grid).*(0:N_grid-1).^2 (0:N_grid-1).^2]'
         dirichlet = [(-1).^(0:N_grid-1) ones(N_grid)]'
         ls = S_layer.d/S_layer.xi
@@ -50,9 +49,8 @@ struct BilayerParameters
         Nr = N_layer.N0/S_layer.N0
         return new(
             N_grid,
-            N_energy,
-            N_debye,
-            continous_energy,
+            length(matsubara_freqs),
+            matsubara_freqs,
             ls, ln,
             Dr, Nr,
             S_layer.xi,
