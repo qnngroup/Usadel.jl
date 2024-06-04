@@ -37,14 +37,16 @@ function f_theta(
         q::Float64,
         t::Float64,
         p::BilayerParameters,
-        use_spectral::Bool)::Vector{<:Number}
+        use_spectral::Bool,
+        continuous_energy::Bool)::Vector{<:Number}
     # evaluates equations for updating theta, assuming a fixed delta
     f = similar(uhat_theta)
     if use_spectral
         delta = chebyshev_values(uhat_delta, p.r2r_plan)
         for ne = 1:p.N_energy
             # energy term
-            E = p.continous_energy ? -1im*ne*10/p.N_energy : 2*pi*t*(2*ne-1)
+            # p.continuous_energy ? -1im*ne*10/p.N_energy : 2*pi*t*(2*ne-1)
+            E = continuous_energy ? -1im*ne*10/p.N_energy : 2*pi*t*(2*p.matsubara_freqs[ne]+1)
             # get theta_n/theta_s
             es_slice = (2*ne-2)*p.N_grid+1:2:2*ne*p.N_grid
             en_slice = (2*ne-2)*p.N_grid+2:2:2*ne*p.N_grid
@@ -72,7 +74,7 @@ function f_theta(
         u_delta = uhat_delta
         for ne = 1:p.N_energy
             # energy term
-            E = p.continous_energy ? -1im*ne*10/p.N_energy : 2*pi*t*(2*ne-1)
+            E = continuous_energy ? -1im*ne*10/p.N_energy : 2*pi*t*(2*p.matsubara_freqs[ne]+1)
             # get theta_n/theta_s
             es_slice = (2*ne-2)*p.N_grid+1:2:2*ne*p.N_grid
             en_slice = (2*ne-2)*p.N_grid+2:2:2*ne*p.N_grid
@@ -106,20 +108,27 @@ function f_delta(
         use_spectral::Bool)::Vector{<:Number}
     # evaluate self-consistency equation for updating delta, assuming a fixed theta
     f = similar(uhat_delta)
-    if use_spectral
-        sum_sin_theta = zeros(p.N_grid)
-        for ne = 1:p.N_energy
-            es_slice = (2*ne-2)*p.N_grid+1:2:2*ne*p.N_grid
-            theta_s = chebyshev_values(uhat_theta[es_slice], p.r2r_plan)
-            sum_sin_theta += sin.(theta_s)
-        end
-        f = (log(t) + 2*p.delta_harmonic_sum).*uhat_delta - (2*pi*t).*chebyshev_coeffs(sum_sin_theta, p.r2r_plan)
-    else
-        u_delta = uhat_delta
-        u_theta = uhat_theta
-        sum_sin_theta = vec(sum(reshape(sin.(u_theta[1:2:end]), (p.N_grid, p.N_energy)), dims=2))
-        f = (log(t) + 2*p.delta_harmonic_sum).*u_delta - (2*pi*t).*(sum_sin_theta)
+    sum_sin_theta = zeros(p.N_grid)
+    sin_theta_prev = sin.(
+            use_spectral ?
+            chebyshev_values(uhat_theta[1:2:2*p.N_grid], p.r2r_plan) :
+            uhat_theta[1:2:2*p.N_grid]
+    )
+    for ne = 1:p.N_energy-1
+        es_slice = 2*ne*p.N_grid+1:2:(2*ne+2)*p.N_grid
+        sin_theta = sin.(
+                use_spectral ?
+                chebyshev_values(uhat_theta[es_slice], p.r2r_plan) : 
+                uhat_theta[es_slice]
+        )
+        dn = p.matsubara_freqs[ne+1] - p.matsubara_freqs[ne]
+        ds = sin_theta - sin_theta_prev
+        sum_sin_theta += dn*sin_theta_prev + (dn - 1)/2*ds
+        sin_theta_prev = sin_theta
     end
+    sum_sin_theta += sin_theta_prev
+    f = (log(t) + 2*p.delta_harmonic_sum).*uhat_delta -
+            (2*pi*t).*(use_spectral ? chebyshev_coeffs(sum_sin_theta, p.r2r_plan) : sum_sin_theta)
     return f
 end
 
@@ -128,10 +137,11 @@ function f_usadel(
         q::Float64,
         t::Float64,
         p::BilayerParameters,
-        use_spectral::Bool)::Vector{<:Number}
+        use_spectral::Bool,
+        continuous_energy::Bool)::Vector{<:Number}
     # evaluate both theta and delta to simultaneously solve
     f = similar(uhat)
     f[1:p.N_grid] = f_delta(uhat[1:p.N_grid], uhat[p.N_grid+1:end], t, p, use_spectral)
-    f[p.N_grid+1:end] = f_theta(uhat[p.N_grid+1:end], uhat[1:p.N_grid], q, t, p, use_spectral)
+    f[p.N_grid+1:end] = f_theta(uhat[p.N_grid+1:end], uhat[1:p.N_grid], q, t, p, use_spectral, continuous_energy)
     return f
 end;
