@@ -124,7 +124,7 @@ function f_delta(
         dn = p.matsubara_freqs[ne+1] - p.matsubara_freqs[ne]
         ds = sin_theta - sin_theta_prev
         sum_sin_theta += dn*sin_theta_prev + (dn - 1)/2*ds
-        sin_theta_prev = sin_theta
+        sin_theta_prev = sin_theta[:]
     end
     sum_sin_theta += sin_theta_prev
     f = (log(t) + 2*p.delta_harmonic_sum).*uhat_delta -
