@@ -24,9 +24,11 @@ export IterativeParameters
 export JFNKParameters
 export BilayerParameters
 
+export split_thetahat
 export generate_uhat
 export split_uhat
 export solve_usadel_simultaneous
+export solve_theta_continuous_energy
 export calculate_current
 
 end
