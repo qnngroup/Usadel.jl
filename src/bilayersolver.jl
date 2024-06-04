@@ -61,6 +61,41 @@ function solve_usadel_simultaneous(
     return u
 end;
 
+function solve_theta_continuous_energy(
+        theta_init::Vector{<:Number},
+        delta::AbstractArray{Float64},
+        tlist::AbstractArray{Float64}, qlist::AbstractArray{Float64},
+        pSolver::JFNKParameters,
+        pUsadel::BilayerParameters)::AbstractArray{<:Number}
+    # preallocate solution
+    u = zeros(ComplexF64, 2*pUsadel.N_energy*pUsadel.N_grid, length(tlist), length(qlist))
+    
+    # preconditioner
+    Tinv_theta = lu(sparse(1.0I,2,2)) # declare it so that it's visible in scope of Newton calls
+    if pSolver.matrix_free
+        uinit = [delta[:,1,1]; theta_init]
+        Tinv = usadel_preconditioner(uinit, tlist[1], qlist[1], pSolver, pUsadel)
+        Tinv_theta = lu(Tinv[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end])
+    end
+    @showprogress for (ti, t) = enumerate(tlist)
+        for (qi, q) = enumerate(qlist)
+            if (qi == 1) && (ti == 1)
+                # very first iteration of solver
+                u[:,1,1] = theta_init
+            else
+                # use previous guesses to speed up solver
+                if (qi == 1)
+                    u[:,ti,1] = u[:,ti-1,1] # initial guess is first qi for previous ti
+                else
+                    u[:,ti,qi] = u[:,ti,qi-1] # initial guess is previous qi
+                end
+            end
+           _, u[:,ti,qi] = Newton((uguess) -> f_theta(uguess, delta[:,ti,qi], q, t, pUsadel, pSolver.use_spectral), Tinv_theta, u[:,ti,qi], pSolver)
+        end
+    end
+    return u
+end;
+
 function calculate_current(
         uhat::AbstractArray{<:Number},
         tlist::AbstractArray{<:Number},
