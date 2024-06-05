@@ -1,35 +1,65 @@
 # functions for evaluating Theta PDE and Delta self-consistency equation
 # Also conversion between theta, delta and the simulation unknown vector
 
-function split_thetahat(thetahat::Vector{<:Number}, p::BilayerParameters)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number}}
-    theta_s = zeros(eltype(thetahat), p.N_grid, p.N_energy)
-    theta_n = zeros(eltype(thetahat), p.N_grid, p.N_energy)
-    for ne = 1:p.N_energy
-        es_slice = (2*ne-2)*p.N_grid+1:2:2*ne*p.N_grid
-        en_slice = (2*ne-2)*p.N_grid+2:2:2*ne*p.N_grid
-        theta_s[:,ne] = chebyshev_values(thetahat[es_slice], p.r2r_plan)
-        theta_n[:,ne] = chebyshev_values(thetahat[en_slice], p.r2r_plan)
+function split_thetahat(
+        thetahat::Vector{<:Number},
+        p::BilayerParameters,
+        pE::EnergyParameters)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number}}
+    theta_bot = zeros(eltype(thetahat), p.N_grid, pE.N_energy)
+    theta_top = zeros(eltype(thetahat), p.N_grid, pE.N_energy)
+    for ne = 1:pE.N_energy
+        theta_bot[:,ne] = chebyshev_values(thetahat[slice_theta_bot_ne(ne, p)], p.r2r_plan)
+        theta_top[:,ne] = chebyshev_values(thetahat[slice_theta_top_ne(ne, p)], p.r2r_plan)
     end
-    return theta_s, theta_n
+    return theta_bot, theta_top
 end
 
-function split_uhat(uhat::Vector{<:Number}, p::BilayerParameters)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number}, Vector{<:Number}}
-    delta = chebyshev_values(uhat[1:p.N_grid], p.r2r_plan)
-    theta_s, theta_n = split_thetahat(uhat[p.N_grid+1:end], p)
-    return theta_s, theta_n, delta
-end;
+function split_uhat(
+        uhat::Vector{<:Number},
+        p::BilayerParameters,
+        pE::EnergyParameters)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number},
+                                     Vector{Float64}, Vector{Float64}}
+    delta_bot = chebyshev_values(uhat[slice_delta(p)[slice_delta_bot(p)]], p.r2r_plan)
+    delta_top = zeros(p.N_grid)
+    if p.ss
+        delta_top = chebyshev_values(uhat[slice_delta(p)[slice_delta_top(p)]], p.r2r_plan)
+    end
+    theta_bot, theta_top = split_thetahat(uhat[theta(p)], p, pE)
+    return theta_bot, theta_top, delta_bot, delta_top
+end
 
-function generate_uhat(theta_s::Vector{<:Number}, theta_n::Vector{<:Number}, delta::Vector{<:Number}, p::BilayerParameters)::Vector{<:Number}
-    uhat = zeros(eltype(theta_s), (2*p.N_energy+1)*p.N_grid)
-    uhat[1:p.N_grid] = chebyshev_coeffs(delta, p.r2r_plan)
-    for ne = 1:p.N_energy
-        es_slice = (2*ne-1)*p.N_grid+1:2:(2*ne+1)*p.N_grid
-        en_slice = (2*ne-1)*p.N_grid+2:2:(2*ne+1)*p.N_grid
-        uhat[es_slice] = chebyshev_coeffs(theta_s[(ne-1)*p.N_grid+1:ne*p.N_grid], p.r2r_plan)
-        uhat[en_slice] = chebyshev_coeffs(theta_n[(ne-1)*p.N_grid+1:ne*p.N_grid], p.r2r_plan)
+# general definition for SN and SS' bilayers (delta_top is taken to be zero in SN bilayer)
+function generate_uhat(
+        theta_bot::Vector{<:Number},
+        theta_top::Vector{<:Number},
+        delta_bot::Vector{Float64},
+        delta_top::Vector{Float64},
+        p::BilayerParameters,
+        pE::EnergyParameters)::Vector{<:Number}
+    size_uhat = (p.ss ? 0 : -p.N_grid) + (2*pE.N_energy+2)*p.N_grid
+    uhat = zeros(eltype(theta_bot), size_uhat)
+    uhat[slice_delta(p)[slice_delta_bot(p)]] = chebyshev_coeffs(delta_bot, p.r2r_plan)
+    if p.ss
+        uhat[slice_delta(p)[slice_delta_top(p)]] = chebyshev_coeffs(delta_top, p.r2r_plan)
+    end
+    for ne = 1:pE.N_energy
+        theta_bot_ne = chebyshev_coeffs(theta_bot[slice_theta_bot_ne(ne, p)], p.r2r_plan)
+        theta_top_ne = chebyshev_coeffs(theta_top[slice_theta_top_ne(ne, p)], p.r2r_plan)
+        uhat[slice_theta(p, pE)[slice_theta_bot_ne(ne, p)]] = theta_bot_ne
+        uhat[slice_theta(p, pE)[slice_theta_top_ne(ne, p)]] = theta_top_ne
     end
     return uhat
-end;
+end
+
+# overload definition for SN bilayer
+function generate_uhat(
+        theta_bot::Vector{<:Number},
+        theta_top::Vector{<:Number},
+        delta_bot::Vector{Float64},
+        p::BilayerParameters,
+        pE::EnergyParameters)::Vector{<:Number}
+    return generate_uhat(theta_bot, theta_top, delta_bot, zeros(p.N_grid), p, pE)
+end
 
 function f_theta(
         uhat_theta::Vector{<:Number},
@@ -38,18 +68,17 @@ function f_theta(
         t::Float64,
         p::BilayerParameters,
         use_spectral::Bool,
-        continuous_energy::Bool)::Vector{<:Number}
+        pEnergy::EnergyParameters)::Vector{<:Number}
     # evaluates equations for updating theta, assuming a fixed delta
     f = similar(uhat_theta)
     if use_spectral
         delta = chebyshev_values(uhat_delta, p.r2r_plan)
-        for ne = 1:p.N_energy
+        for ne = 1:pEnergy.N_energy
             # energy term
-            # p.continuous_energy ? -1im*ne*10/p.N_energy : 2*pi*t*(2*ne-1)
-            E = continuous_energy ? -1im*ne*10/p.N_energy : 2*pi*t*(2*p.matsubara_freqs[ne]+1)
+            E = pEnergy.continuous_energy ? -1im*ne*10/pEnergy.N_energy : 2*pi*t*(2*pEnergy.matsubara_freqs[ne]+1)
             # get theta_n/theta_s
-            es_slice = (2*ne-2)*p.N_grid+1:2:2*ne*p.N_grid
-            en_slice = (2*ne-2)*p.N_grid+2:2:2*ne*p.N_grid
+            es_slice = slice_theta_bot_ne(ne, p)
+            en_slice = slice_theta_top_ne(ne, p)
             theta_s = chebyshev_values(uhat_theta[es_slice], p.r2r_plan)
             theta_n = chebyshev_values(uhat_theta[en_slice], p.r2r_plan)
             # Usadel equation for theta_s with spectral spatial derivative
@@ -72,12 +101,12 @@ function f_theta(
     else
         u_theta = uhat_theta
         u_delta = uhat_delta
-        for ne = 1:p.N_energy
+        for ne = 1:pEnergy.N_energy
             # energy term
-            E = continuous_energy ? -1im*ne*10/p.N_energy : 2*pi*t*(2*p.matsubara_freqs[ne]+1)
+            E = pEnergy.continuous_energy ? -1im*ne*10/pEnergy.N_energy : 2*pi*t*(2*pEnergy.matsubara_freqs[ne]+1)
             # get theta_n/theta_s
-            es_slice = (2*ne-2)*p.N_grid+1:2:2*ne*p.N_grid
-            en_slice = (2*ne-2)*p.N_grid+2:2:2*ne*p.N_grid
+            es_slice = slice_theta_bot_ne(ne, p)
+            en_slice = slice_theta_top_ne(ne, p)
             theta_s = u_theta[es_slice]
             theta_n = u_theta[en_slice]
             # Usadel equation for theta_s with finite difference spatial derivative
@@ -105,30 +134,25 @@ function f_delta(
         uhat_theta::Vector{<:Number},
         t::Float64,
         p::BilayerParameters,
-        use_spectral::Bool)::Vector{<:Number}
+        use_spectral::Bool,
+        pEnergy::EnergyParameters)::Vector{<:Number}
     # evaluate self-consistency equation for updating delta, assuming a fixed theta
     f = similar(uhat_delta)
     sum_sin_theta = zeros(p.N_grid)
-    sin_theta_prev = sin.(
-            use_spectral ?
-            chebyshev_values(uhat_theta[1:2:2*p.N_grid], p.r2r_plan) :
-            uhat_theta[1:2:2*p.N_grid]
-    )
-    for ne = 1:p.N_energy-1
-        es_slice = 2*ne*p.N_grid+1:2:(2*ne+2)*p.N_grid
+    sin_theta = similar(sum_sin_theta)
+    for ne = 1:pEnergy.N_energy
+        es_slice = slice_theta_bot_ne(ne, p)
         sin_theta = sin.(
                 use_spectral ?
                 chebyshev_values(uhat_theta[es_slice], p.r2r_plan) : 
                 uhat_theta[es_slice]
         )
-        # linear interpolation part
-        dn = p.matsubara_freqs[ne+1] - p.matsubara_freqs[ne]
-        ds = sin_theta - sin_theta_prev
-        sum_sin_theta += dn*sin_theta_prev + (dn - 1)/2*ds
-        sin_theta_prev = sin_theta[:]
+        # 1/n interpolation
+        nm = pEnergy.matsubara_freqs[ne] + 1
+        dH = pEnergy.harmonic_numbers[1,ne+1] - pEnergy.harmonic_numbers[1,ne]
+        sum_sin_theta += sin_theta.*(nm*dH)
     end
-    sum_sin_theta += sin_theta_prev
-    f = (log(t) + 2*p.delta_harmonic_sum).*uhat_delta -
+    f = (log(t) + 2*pEnergy.delta_harmonic_sum).*uhat_delta -
             (2*pi*t).*(use_spectral ? chebyshev_coeffs(sum_sin_theta, p.r2r_plan) : sum_sin_theta)
     return f
 end
@@ -139,10 +163,10 @@ function f_usadel(
         t::Float64,
         p::BilayerParameters,
         use_spectral::Bool,
-        continuous_energy::Bool)::Vector{<:Number}
+        pEnergy::EnergyParameters)::Vector{<:Number}
     # evaluate both theta and delta to simultaneously solve
     f = similar(uhat)
-    f[1:p.N_grid] = f_delta(uhat[1:p.N_grid], uhat[p.N_grid+1:end], t, p, use_spectral)
-    f[p.N_grid+1:end] = f_theta(uhat[p.N_grid+1:end], uhat[1:p.N_grid], q, t, p, use_spectral, continuous_energy)
+    f[slice_delta(p)] = f_delta(uhat[slice_delta(p)], uhat[slice_theta(p, pEnergy)], t, p, use_spectral, pEnergy)
+    f[slice_theta(p, pEnergy)] = f_theta(uhat[slice_theta(p, pEnergy)], uhat[slice_delta(p)], q, t, p, use_spectral, pEnergy)
     return f
-end;
+end
