@@ -121,6 +121,7 @@ function f_delta(
                 chebyshev_values(uhat_theta[es_slice], p.r2r_plan) : 
                 uhat_theta[es_slice]
         )
+        # linear interpolation part
         dn = p.matsubara_freqs[ne+1] - p.matsubara_freqs[ne]
         ds = sin_theta - sin_theta_prev
         sum_sin_theta += dn*sin_theta_prev + (dn - 1)/2*ds
