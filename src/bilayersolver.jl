@@ -113,27 +113,25 @@ function calculate_current(
             sum_sin2_theta = zeros(2*pUsadel.N_grid)
             sin2_theta_prev = similar(sum_sin2_theta)
             sin2_theta = similar(sin2_theta_prev)
+            es_slice = pUsadel.N_grid+1:2:3*pUsadel.N_grid
+            en_slice = pUsadel.N_grid+2:2:3*pUsadel.N_grid
             sin2_theta_prev[1:pUsadel.N_grid] = sin.(
                     use_spectral ?
-                    chebyshev_values(uhat[pUsadel.N_grid+1:2:3*pUsadel.N_grid,ti,qi], pUsadel.r2r_plan)
-                    : uhat[pUsadel.N_grid+1:2:3*pUsadel.N_grid,ti,qi]
-            ).^2
+                    chebyshev_values(uhat[es_slice,ti,qi], pUsadel.r2r_plan) : uhat[es_slice,ti,qi]).^2
             sin2_theta_prev[pUsadel.N_grid+1:end] = sin.(
                     use_spectral ?
-                    chebyshev_values(uhat[pUsadel.N_grid+2:2:3*pUsadel.N_grid,ti,qi], pUsadel.r2r_plan)
-                    : uhat[pUsadel.N_grid+2:2:3*pUsadel.N_grid,ti,qi]
+                    chebyshev_values(uhat[en_slice,ti,qi], pUsadel.r2r_plan) : uhat[en_slice,ti,qi]
             ).^2 .* pUsadel.Dr .* pUsadel.Nr
             for ne = 1:pUsadel.N_energy-1
                 es_slice = (2*ne+1)*pUsadel.N_grid+1:2:(2*ne+3)*pUsadel.N_grid
                 en_slice = (2*ne+1)*pUsadel.N_grid+2:2:(2*ne+3)*pUsadel.N_grid
                 theta_s = use_spectral ?
-                        chebyshev_values(uhat[es_slice,ti,qi], pUsadel.r2r_plan) :
-                        uhat[es_slice,ti,qi]
+                        chebyshev_values(uhat[es_slice,ti,qi], pUsadel.r2r_plan) : uhat[es_slice,ti,qi]
                 theta_n = use_spectral ?
-                        chebyshev_values(uhat[en_slice,ti,qi], pUsadel.r2r_plan) :
-                        uhat[en_slice,ti,qi]
+                        chebyshev_values(uhat[en_slice,ti,qi], pUsadel.r2r_plan) : uhat[en_slice,ti,qi]
                 sin2_theta[1:pUsadel.N_grid] = sin.(theta_s).^2
                 sin2_theta[pUsadel.N_grid+1:end] = sin.(theta_n).^2 .* pUsadel.Dr .* pUsadel.Nr
+                # linear interpolation part
                 dn = pUsadel.matsubara_freqs[ne+1] - pUsadel.matsubara_freqs[ne]
                 ds = sin2_theta - sin2_theta_prev
                 sum_sin2_theta += dn*sin2_theta_prev + (dn - 1)/2*ds
@@ -142,101 +140,22 @@ function calculate_current(
             sum_sin2_theta += sin2_theta_prev
             # divide center point by 2 so we average contribution of the two overlapping gridpoints
             sum_sin2_theta[pUsadel.N_grid:pUsadel.N_grid+1] ./= 2
+            sum_sin2_theta = sum_sin2_theta[1:pUsadel.N_grid] .* pUsadel.ls +
+                                sum_sin2_theta[pUsadel.N_grid+1:end] .* pUsadel.ln
+            sin2_theta_prev[pUsadel.N_grid:pUsadel.N_grid+1] ./= 2
+            sin2_theta_prev = sin2_theta_prev[1:pUsadel.N_grid] .* pUsadel.ls +
+                                sin2_theta_prev[pUsadel.N_grid+1:end] .* pUsadel.ln
             if use_spectral
                 # perform integration by transforming to coefficient space and using
                 # analytic expression for integral of Chebyshev basis polynomials
-                js = chebyshev_coeffs(q*t*(sum_sin2_theta[1:pUsadel.N_grid]), pUsadel.r2r_plan)
-                jn = chebyshev_coeffs(q*t*(sum_sin2_theta[pUsadel.N_grid+1:end]), pUsadel.r2r_plan)
-                current[qi,ti] = sum(int_Tk.*(pUsadel.ls.*js + pUsadel.ln.*jn))/2
+                j = chebyshev_coeffs(q*t*(sum_sin2_theta[1:pUsadel.N_grid]), pUsadel.r2r_plan)
+                current[qi,ti] = sum(int_Tk.*j)/2
                 # calculate error
-                sin2_theta[pUsadel.N_grid:pUsadel.N_grid+1] ./= 2
-                js_err = chebyshev_coeffs(q*t*sin2_theta[1:pUsadel.N_grid], pUsadel.r2r_plan)
-                jn_err = chebyshev_coeffs(q*t*sin2_theta[pUsadel.N_grid+1:end], pUsadel.r2r_plan)
-                error[qi,ti] = sum(int_Tk.*(pUsadel.ls.*js_err + pUsadel.ln.*jn_err))/2
+                j_err = chebyshev_coeffs(q*t*(sin2_theta_prev[1:pUsadel.N_grid]), pUsadel.r2r_plan)
+                error[qi,ti] = sum(int_Tk.*j_err)/2
             else
-                sum_sin2_theta = sum_sin2_theta[1:pUsadel.N_grid] .* pUsadel.ls + sum_sin2_theta[pUsadel.N_grid+1:end] .* (pUsadel.Dr*pUsadel.Nr*pUsadel.ln)
-                current[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sum_sin2_theta)
-            end
-            #if use_spectral
-            #    sum_sin2_theta = zeros(2*pUsadel.N_grid)
-            #    sin2_theta = similar(sum_sin2_theta)
-            #    sin2_theta_prev = similar(sum_sin2_theta)
-            #    sin2_theta_prev[1:pUsadel.N_grid] = sin.(chebyshev_values(uhat[pUsadel.N_grid+1:2:3*pUsadel.N_grid,ti,qi], pUsadel.r2r_plan)).^2
-            #    sin2_theta_prev[pUsadel.N_grid+1:end] = sin.(chebyshev_values(uhat[pUsadel.N_grid+2:2:3*pUsadel.N_grid,ti,qi], pUsadel.r2r_plan)).^2 .* pUsadel.Dr .* pUsadel.Nr
-            #    for ne = 1:pUsadel.N_energy-1
-            #        es_slice = (2*ne+1)*pUsadel.N_grid+1:2:(2*ne+3)*pUsadel.N_grid
-            #        en_slice = (2*ne+1)*pUsadel.N_grid+2:2:(2*ne+3)*pUsadel.N_grid
-            #        theta_s = chebyshev_values(uhat[es_slice,ti,qi], pUsadel.r2r_plan)
-            #        theta_n = chebyshev_values(uhat[en_slice,ti,qi], pUsadel.r2r_plan)
-            #        sin2_theta[1:pUsadel.N_grid] = sin.(theta_s).^2
-            #        sin2_theta[pUsadel.N_grid+1:end] = sin.(theta_n).^2 .* pUsadel.Dr .* pUsadel.Nr
-            #        dn = pUsadel.matsubara_freqs[ne+1] - pUsadel.matsubara_freqs[ne]
-            #        ds = sin2_theta - sin2_theta_prev
-            #        sum_sin2_theta += dn*sin2_theta_prev + ds*(dn-1)/2
-            #        sin2_theta_prev = sin2_theta[:]
-            #    end
-            #    sum_sin2_theta += sin2_theta_prev
-            #    # divide center point by 2 so we average contribution of the two overlapping gridpoints
-            #    sum_sin2_theta[pUsadel.N_grid:pUsadel.N_grid+1] ./= 2
-            #    js = chebyshev_coeffs(q*t*(sum_sin2_theta[1:pUsadel.N_grid]), pUsadel.r2r_plan)
-            #    jn = chebyshev_coeffs(q*t*(sum_sin2_theta[pUsadel.N_grid+1:end]), pUsadel.r2r_plan)
-            #    current[qi,ti] = sum(int_Tk.*(pUsadel.ls.*js + pUsadel.ln.*jn))/2
-            #    # calculate error
-            #    sin2_theta[pUsadel.N_grid:pUsadel.N_grid+1] ./= 2
-            #    js_err = chebyshev_coeffs(q*t*sin2_theta[1:pUsadel.N_grid], pUsadel.r2r_plan)
-            #    jn_err = chebyshev_coeffs(q*t*sin2_theta[pUsadel.N_grid+1:end], pUsadel.r2r_plan)
-            #    error[qi,ti] = sum(int_Tk.*(pUsadel.ls.*js_err + pUsadel.ln.*jn_err))/2
-            #else
-            #    sum_sin2_theta_s = vec(sum(reshape(sin.(uhat[pUsadel.N_grid+1:2:end,ti,qi]).^2, (pUsadel.N_grid, pUsadel.N_energy)), dims=2))
-            #    sum_sin2_theta_n = vec(sum(reshape(sin.(uhat[pUsadel.N_grid+2:2:end,ti,qi]).^2, (pUsadel.N_grid, pUsadel.N_energy)), dims=2))
-            #    sum_sin2_theta = sum_sin2_theta_s .* pUsadel.ls + sum_sin2_theta_n .* (pUsadel.Dr*pUsadel.Nr*pUsadel.ln)
-            #    current[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sum_sin2_theta)
-            #end
-        end
-    end
-    return current, error
-end;
-
-function calculate_current_old(
-        uhat::AbstractArray{<:Number},
-        tlist::AbstractArray{<:Number},
-        qlist::AbstractArray{<:Number},
-        pUsadel::BilayerParameters,
-        use_spectral::Bool)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number}}
-    current = zeros(length(qlist), length(tlist))
-    error = zeros(length(qlist), length(tlist))
-    # integral of kth chebyshev T polynomial
-    int_Tk = (1 .+ (-1).^(0:pUsadel.N_grid-1))./(1 .- (0:pUsadel.N_grid-1).^2)
-    int_Tk[2] = 0
-    for (ti, t) in enumerate(tlist)
-        for (qi, q) in enumerate(qlist)
-            if use_spectral
-                sum_sin2_theta = zeros(2*pUsadel.N_grid)
-                sin2_theta = similar(sum_sin2_theta)
-                for ne = 1:pUsadel.N_energy
-                    es_slice = (2*ne-1)*pUsadel.N_grid+1:2:(2*ne+1)*pUsadel.N_grid
-                    en_slice = (2*ne-1)*pUsadel.N_grid+2:2:(2*ne+1)*pUsadel.N_grid
-                    theta_s = chebyshev_values(uhat[es_slice,ti,qi], pUsadel.r2r_plan)
-                    theta_n = chebyshev_values(uhat[en_slice,ti,qi], pUsadel.r2r_plan)
-                    sin2_theta[1:pUsadel.N_grid] = sin.(theta_s).^2
-                    sin2_theta[pUsadel.N_grid+1:end] = sin.(theta_n).^2 .* pUsadel.Dr .* pUsadel.Nr
-                    sum_sin2_theta += sin2_theta
-                end
-                # divide center point by 2 so we average contribution of the two overlapping gridpoints
-                sum_sin2_theta[pUsadel.N_grid:pUsadel.N_grid+1] ./= 2
-                js = chebyshev_coeffs(q*t*(sum_sin2_theta[1:pUsadel.N_grid]), pUsadel.r2r_plan)
-                jn = chebyshev_coeffs(q*t*(sum_sin2_theta[pUsadel.N_grid+1:end]), pUsadel.r2r_plan)
-                current[qi,ti] = sum(int_Tk.*(pUsadel.ls.*js + pUsadel.ln.*jn))/2
-                # calculate error
-                sin2_theta[pUsadel.N_grid:pUsadel.N_grid+1] ./= 2
-                js_err = chebyshev_coeffs(q*t*sin2_theta[1:pUsadel.N_grid], pUsadel.r2r_plan)
-                jn_err = chebyshev_coeffs(q*t*sin2_theta[pUsadel.N_grid+1:end], pUsadel.r2r_plan)
-                error[qi,ti] = sum(int_Tk.*(pUsadel.ls.*js_err + pUsadel.ln.*jn_err))/2
-            else
-                sum_sin2_theta_s = vec(sum(reshape(sin.(uhat[pUsadel.N_grid+1:2:end,ti,qi]).^2, (pUsadel.N_grid, pUsadel.N_energy)), dims=2))
-                sum_sin2_theta_n = vec(sum(reshape(sin.(uhat[pUsadel.N_grid+2:2:end,ti,qi]).^2, (pUsadel.N_grid, pUsadel.N_energy)), dims=2))
-                sum_sin2_theta = sum_sin2_theta_s .* pUsadel.ls + sum_sin2_theta_n .* (pUsadel.Dr*pUsadel.Nr*pUsadel.ln)
-                current[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sum_sin2_theta)
+                current[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sum_sin2_theta[1:pUsadel.N_grid])
+                error[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sin2_theta_prev[1:pUsadel.N_grid])
             end
         end
     end
