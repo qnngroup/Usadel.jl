@@ -240,9 +240,9 @@ function calculate_current(
                 current[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sum_sin2_theta[1:pUsadel.N_grid])
                 error[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sin2_theta[1:pUsadel.N_grid])
             end
-            # scale by temperature-dependent depairing current
-            current[qi,ti] *= 4*pi/(1.76^1.5)/1.491/(1-t)^1.5
-            error[qi,ti] *= 4*pi/(1.76^1.5)/1.491/(1-t)^1.5
+            # scale by zero-temperature depairing current
+            current[qi,ti] *= 4*pi/(1.76^1.5)/1.491
+            error[qi,ti] *= 4*pi/(1.76^1.5)/1.491
         end
     end
     return current, error
