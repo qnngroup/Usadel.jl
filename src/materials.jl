@@ -26,6 +26,7 @@ struct BilayerParameters
     l::Float64 # dimensionless total thickness (in xi)
     Dr::Float64 # dimensionless ratio of diffusivities (DN/DS)
     Nr::Float64 # dimensionless ratio of single-spin electron DOS at fermi level in normal state (N0N/N0S)
+    Tr::Float64 # dimensionless ratio of critical temperatures for SS' bilayer (Tc0,S'/Tc0,S)
     xi::Float64
     S_layer::Material
     N_layer::Material
@@ -46,11 +47,12 @@ struct BilayerParameters
         ln = N_layer.d/S_layer.xi
         Dr = N_layer.D/S_layer.D
         Nr = N_layer.N0/S_layer.N0
+        Tr = N_layer.Tc/S_layer.Tc
         return new(
             N_grid,
             N_energy_max,
             ls, ln, ls + ln,
-            Dr, Nr,
+            Dr, Nr, Tr,
             S_layer.xi,
             S_layer, N_layer,
             N_layer.Tc > 0,
