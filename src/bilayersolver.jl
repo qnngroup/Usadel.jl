@@ -2,13 +2,20 @@
 
 function usadel_preconditioner(
         uhat::Vector{<:Number},
-        t::Float64, q::Float64,
+        t1::Float64, t2::Float64, q::Float64,
         pSolver::JFNKParameters,
         pUsadel::BilayerParameters,
         continuous_energy::Bool)::SparseMatrixCSC{<:Number,Int}
+    if pUsadel.N_layer.Tc > 0
+        delta_sz = 2*pUsadel.N_grid
+        uhat_sz = 4*pUsadel.N_grid
+    else
+        delta_sz = pUsadel.N_grid
+        uhat_sz = 3*pUsadel.N_grid
+    end
     pOneEnergy = BilayerParameters(pUsadel.N_grid, [0], continuous_energy, pUsadel.S_layer, pUsadel.N_layer)
     Jf_theta = spzeros(eltype(uhat), pUsadel.N_grid*(2*pUsadel.N_energy+1),pUsadel.N_grid*(2*pUsadel.N_energy+1));
-    Jf_theta = Jacobian_FD((uh_t) -> f_theta(uh_t, uhat[1:pUsadel.N_grid], q, t, pOneEnergy, pSolver.use_spectral, continuous_energy), uhat[pUsadel.N_grid+1:3*pUsadel.N_grid], pSolver.Jf_fd)
+    Jf_theta = Jacobian_FD((uh_t) -> f_theta(uh_t, uhat[1:delta_sz], q, t1, t2, pOneEnergy, pSolver.use_spectral, continuous_energy), uhat[delta_sz+1:uhat_sz], pSolver.Jf_fd)
     Jf_theta_sparse = pSolver.Jf_threshold*sparse(eltype(uhat), I, 2*pUsadel.N_grid, 2*pUsadel.N_grid)
     for r = 1:2*pUsadel.N_grid
         N = norm(Jf_theta[r,:], Inf)
@@ -17,9 +24,15 @@ function usadel_preconditioner(
     end
     # experimenting with different strategies, TODO remove old code
     #Jf_theta_sparse[findall(abs.(Jf_theta) .> pSolver.threshold)] = Jf_theta[abs.(Jf_theta) .> pSolver.threshold]
-    Jf_usadel = sparse(eltype(uhat), I, (2*pUsadel.N_energy+1)*pUsadel.N_grid,(2*pUsadel.N_energy+1)*pUsadel.N_grid)
-    #Jf_usadel[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end] = kron(sparse(I,pUsadel.N_energy,pUsadel.N_energy), Jf_theta_sparse)
-    Jf_usadel[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end] = kron(sparse(eltype(uhat), I,pUsadel.N_energy,pUsadel.N_energy), Jf_theta_sparse)
+    if pUsadel.N_layer.Tc > 0
+        Jf_usadel = sparse(eltype(uhat), I, (2*pUsadel.N_energy+2)*pUsadel.N_grid,(2*pUsadel.N_energy+2)*pUsadel.N_grid)
+        #Jf_usadel[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end] = kron(sparse(I,pUsadel.N_energy,pUsadel.N_energy), Jf_theta_sparse)
+        Jf_usadel[2*pUsadel.N_grid+1:end,2*pUsadel.N_grid+1:end] = kron(sparse(eltype(uhat), I,pUsadel.N_energy,pUsadel.N_energy), Jf_theta_sparse)
+    else
+        Jf_usadel = sparse(eltype(uhat), I, (2*pUsadel.N_energy+1)*pUsadel.N_grid,(2*pUsadel.N_energy+1)*pUsadel.N_grid)
+        #Jf_usadel[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end] = kron(sparse(I,pUsadel.N_energy,pUsadel.N_energy), Jf_theta_sparse)
+        Jf_usadel[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end] = kron(sparse(eltype(uhat), I,pUsadel.N_energy,pUsadel.N_energy), Jf_theta_sparse)
+    end
     return Jf_usadel
 end
 
@@ -31,23 +44,51 @@ function solve_usadel_simultaneous(
     # preconditioner
     Tinv_theta = lu(sparse(1.0I,2,2)) # declare it so that it's visible in scope of Newton calls
     Tinv_usadel = lu(sparse(1.0I,2,2))
-    Tinv_delta = lu(sparse(1.0I, pUsadel.N_grid, pUsadel.N_grid))
+    if pUsadel.N_layer.Tc > 0.0
+        t2 = tlist[1]*pUsadel.S_layer.Tc / pUsadel.N_layer.Tc
+    else
+        t2 = 0.0
+    end
+    if t2 > 0
+        Tinv_delta = lu(sparse(1.0I, 2*pUsadel.N_grid, 2*pUsadel.N_grid))
+    else
+        Tinv_delta = lu(sparse(1.0I, pUsadel.N_grid, pUsadel.N_grid))
+    end
     if pSolver.matrix_free
-        Tinv = usadel_preconditioner(uinit, tlist[1], qlist[1], pSolver, pUsadel, false)
-        Tinv_theta = lu(Tinv[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end])
+        Tinv = usadel_preconditioner(uinit, tlist[1], t2, qlist[1], pSolver, pUsadel, false)
+        if t2 > 0
+            Tinv_theta = lu(Tinv[2*pUsadel.N_grid+1:end,2*pUsadel.N_grid+1:end])
+        else
+            Tinv_theta = lu(Tinv[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end])
+        end
         Tinv_usadel = lu(Tinv)
     end
     # allocate solution
-    u = zeros(Float64, (2*pUsadel.N_energy+1)*pUsadel.N_grid, length(tlist), length(qlist))
-    @showprogress for (ti, t) = enumerate(tlist)
+    if t2 > 0.0
+        u = zeros(Float64, (2*pUsadel.N_energy+2)*pUsadel.N_grid, length(tlist), length(qlist))
+    else
+        u = zeros(Float64, (2*pUsadel.N_energy+1)*pUsadel.N_grid, length(tlist), length(qlist))
+    end
+    @showprogress for (ti, t1) = enumerate(tlist)
+        if pUsadel.N_layer.Tc > 0.0
+            t2 = t1*pUsadel.S_layer.Tc/pUsadel.N_layer.Tc
+        else
+            t2 = 0.0
+        end
         for (qi, q) = enumerate(qlist)
             if (qi == 1) && (ti == 1)
                 # very first iteration of solver
                 # compute initial condition to first order by solving for theta while holding delta constant
                 u[:,1,1] = uinit
-                _, u[pUsadel.N_grid+1:end,1,1] = Newton((uguess) -> f_theta(uguess, u[1:pUsadel.N_grid,1,1], q, t, pUsadel, pSolver.use_spectral, false), Tinv_theta, u[pUsadel.N_grid+1:end,1,1], pSolver)
-                # apply self-consistency equation to get delta from previously-solved-for theta
-                _, u[1:pUsadel.N_grid,1,1] = Newton((uguess) -> f_delta(uguess, u[pUsadel.N_grid+1:end,1,1], t, pUsadel, pSolver.use_spectral), Tinv_delta, u[1:pUsadel.N_grid,1,1], pSolver)
+                if t2 > 0
+                    _, u[2*pUsadel.N_grid+1:end,1,1] = Newton((uguess) -> f_theta(uguess, u[1:2*pUsadel.N_grid,1,1], q, t1, t2, pUsadel, pSolver.use_spectral, false), Tinv_theta, u[2*pUsadel.N_grid+1:end,1,1], pSolver)
+                    # apply self-consistency equation to get delta from previously-solved-for theta
+                    _, u[1:2*pUsadel.N_grid,1,1] = Newton((uguess) -> f_delta(uguess, u[2*pUsadel.N_grid+1:end,1,1], t1, t2, pUsadel, pSolver.use_spectral), Tinv_delta, u[1:2*pUsadel.N_grid,1,1], pSolver)
+                else
+                    _, u[pUsadel.N_grid+1:end,1,1] = Newton((uguess) -> f_theta(uguess, u[1:pUsadel.N_grid,1,1], q, t1, t2, pUsadel, pSolver.use_spectral, false), Tinv_theta, u[pUsadel.N_grid+1:end,1,1], pSolver)
+                    # apply self-consistency equation to get delta from previously-solved-for theta
+                    _, u[1:pUsadel.N_grid,1,1] = Newton((uguess) -> f_delta(uguess, u[pUsadel.N_grid+1:end,1,1], t1, t2, pUsadel, pSolver.use_spectral), Tinv_delta, u[1:pUsadel.N_grid,1,1], pSolver)
+                end
             else
                 # use previous guesses to speed up solver
                 if (qi == 1)
@@ -56,7 +97,7 @@ function solve_usadel_simultaneous(
                     u[:,ti,qi] = u[:,ti,qi-1] # initial guess is previous qi
                 end
             end
-            _, u[:,ti,qi] = Newton((uguess) -> f_usadel(uguess, q, t, pUsadel, pSolver.use_spectral, false), Tinv_usadel, u[:,ti,qi], pSolver)
+            _, u[:,ti,qi] = Newton((uguess) -> f_usadel(uguess, q, t1, t2, pUsadel, pSolver.use_spectral, false), Tinv_usadel, u[:,ti,qi], pSolver)
         end
     end
     return u
@@ -78,7 +119,15 @@ function solve_theta_continuous_energy(
         Tinv = usadel_preconditioner(uinit, tlist[1], qlist[1], pSolver, pUsadel, true)
         Tinv_theta = lu(Tinv[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end])
     end
-    @showprogress for (ti, t) = enumerate(tlist)
+    @showprogress for (ti, t1) = enumerate(tlist)
+        if p.N_layer.Tc > 0
+            t2 = t1*p.S_layer.Tc/p.N_layer.Tc
+            if t2 >= 1
+                t2 = 0
+            end
+        else
+            t2 = 0
+        end
         for (qi, q) = enumerate(qlist)
             if (qi == 1) && (ti == 1)
                 # very first iteration of solver
@@ -91,7 +140,7 @@ function solve_theta_continuous_energy(
                     u[:,ti,qi] = u[:,ti,qi-1] # initial guess is previous qi
                 end
             end
-           _, u[:,ti,qi] = Newton((uguess) -> f_theta(uguess, delta[:,ti,qi], q, t, pUsadel, pSolver.use_spectral, true), Tinv_theta, u[:,ti,qi], pSolver)
+           _, u[:,ti,qi] = Newton((uguess) -> f_theta(uguess, delta[:,ti,qi], q, t1, t2, pUsadel, pSolver.use_spectral, true), Tinv_theta, u[:,ti,qi], pSolver)
         end
     end
     return u
@@ -113,8 +162,13 @@ function calculate_current(
             sum_sin2_theta = zeros(2*pUsadel.N_grid)
             sin2_theta_prev = similar(sum_sin2_theta)
             sin2_theta = similar(sin2_theta_prev)
-            es_slice = pUsadel.N_grid+1:2:3*pUsadel.N_grid
-            en_slice = pUsadel.N_grid+2:2:3*pUsadel.N_grid
+            if pUsadel.N_layer.Tc > 0
+                es_slice = 2*pUsadel.N_grid+1:2:4*pUsadel.N_grid
+                en_slice = 2*pUsadel.N_grid+2:2:4*pUsadel.N_grid
+            else
+                es_slice = pUsadel.N_grid+1:2:3*pUsadel.N_grid
+                en_slice = pUsadel.N_grid+2:2:3*pUsadel.N_grid
+            end
             sin2_theta_prev[1:pUsadel.N_grid] = sin.(
                     use_spectral ?
                     chebyshev_values(uhat[es_slice,ti,qi], pUsadel.r2r_plan) : uhat[es_slice,ti,qi]).^2
@@ -123,8 +177,13 @@ function calculate_current(
                     chebyshev_values(uhat[en_slice,ti,qi], pUsadel.r2r_plan) : uhat[en_slice,ti,qi]
             ).^2 .* pUsadel.Dr .* pUsadel.Nr
             for ne = 1:pUsadel.N_energy-1
-                es_slice = (2*ne+1)*pUsadel.N_grid+1:2:(2*ne+3)*pUsadel.N_grid
-                en_slice = (2*ne+1)*pUsadel.N_grid+2:2:(2*ne+3)*pUsadel.N_grid
+                if pUsadel.N_layer.Tc > 0
+                    es_slice = (2*ne+2)*pUsadel.N_grid+1:2:(2*ne+4)*pUsadel.N_grid
+                    en_slice = (2*ne+2)*pUsadel.N_grid+2:2:(2*ne+4)*pUsadel.N_grid
+                else
+                    es_slice = (2*ne+1)*pUsadel.N_grid+1:2:(2*ne+3)*pUsadel.N_grid
+                    en_slice = (2*ne+1)*pUsadel.N_grid+2:2:(2*ne+3)*pUsadel.N_grid
+                end
                 theta_s = use_spectral ?
                         chebyshev_values(uhat[es_slice,ti,qi], pUsadel.r2r_plan) : uhat[es_slice,ti,qi]
                 theta_n = use_spectral ?
@@ -159,5 +218,5 @@ function calculate_current(
             end
         end
     end
-    return current, error
+    return 3.60963/(pUsadel.ls+pUsadel.ln)*current, 3.76/(pUsadel.ls+pUsadel.ln)*error # ./(1 .- tlist.^2).^(3/2).
 end;

@@ -85,6 +85,7 @@ function MFGCR(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, I
         rnorms[j+1] = norm(r,2)
         j = j + 1
     end
+    println(j == pGCR.max_iter ? "Did not converge" : "Converged")
     return rnorms[1:j], du
 end;
 
