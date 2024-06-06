@@ -1,6 +1,39 @@
 # functions for evaluating Theta PDE and Delta self-consistency equation
 # Also conversion between theta, delta and the simulation unknown vector
 
+# functions for indexing unknown variable
+function size_u(p::BilayerParameters, pE::EnergyParameters)::Int
+    return (p.ss ? 0 : -p.N_grid) + (2*pE.N_energy+2)*p.N_grid
+end
+
+function slice_delta(p::BilayerParameters)::UnitRange{Int64}
+    return p.ss ? (1:2*p.N_grid) : (1:p.N_grid)
+end
+
+function slice_delta_bot(p::BilayerParameters)::StepRange{Int64, Int64}
+    return p.ss ? (1:2:2*p.N_grid) : (1:p.N_grid)
+end
+
+function slice_delta_top(p::BilayerParameters)::StepRange{Int64, Int64}
+    return 2:2:2*p.N_grid
+end
+
+function slice_theta(p::BilayerParameters, pE::EnergyParameters)::UnitRange{Int64}
+    return (p.ss ? 0 : -p.N_grid) .+ (2*p.N_grid+1:(2*pE.N_energy+2)*p.N_grid)
+end
+
+function slice_theta_ne(ne::Int64, p::BilayerParameters)::UnitRange{Int64}
+    return (p.ss ? 0 : -p.N_grid) .+ ((2*ne)*p.N_grid+1:(2*ne+2)*p.N_grid)
+end
+
+function slice_theta_bot_ne(ne::Int64, p::BilayerParameters)::StepRange{Int64, Int64}
+    return (2*ne-2)*p.N_grid+1:2:2*ne*p.N_grid
+end
+
+function slice_theta_top_ne(ne::Int64, p::BilayerParameters)::StepRange{Int64, Int64}
+    return (2*ne-2)*p.N_grid+2:2:2*ne*p.N_grid
+end
+
 function split_thetahat(
         thetahat::Vector{<:Number},
         p::BilayerParameters,
@@ -24,7 +57,7 @@ function split_uhat(
     if p.ss
         delta_top = chebyshev_values(uhat[slice_delta(p)[slice_delta_top(p)]], p.r2r_plan)
     end
-    theta_bot, theta_top = split_thetahat(uhat[theta(p)], p, pE)
+    theta_bot, theta_top = split_thetahat(uhat[slice_theta(p, pE)], p, pE)
     return theta_bot, theta_top, delta_bot, delta_top
 end
 
@@ -43,8 +76,8 @@ function generate_uhat(
         uhat[slice_delta(p)[slice_delta_top(p)]] = chebyshev_coeffs(delta_top, p.r2r_plan)
     end
     for ne = 1:pE.N_energy
-        theta_bot_ne = chebyshev_coeffs(theta_bot[slice_theta_bot_ne(ne, p)], p.r2r_plan)
-        theta_top_ne = chebyshev_coeffs(theta_top[slice_theta_top_ne(ne, p)], p.r2r_plan)
+        theta_bot_ne = chebyshev_coeffs(theta_bot[(ne-1)*p.N_grid+1:ne*p.N_grid], p.r2r_plan)
+        theta_top_ne = chebyshev_coeffs(theta_top[(ne-1)*p.N_grid+1:ne*p.N_grid], p.r2r_plan)
         uhat[slice_theta(p, pE)[slice_theta_bot_ne(ne, p)]] = theta_bot_ne
         uhat[slice_theta(p, pE)[slice_theta_top_ne(ne, p)]] = theta_top_ne
     end
