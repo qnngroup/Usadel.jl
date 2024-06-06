@@ -12,7 +12,7 @@ using Trapz
 const kB = 1.381e-23 # J/K
 const hbar = 1.054571817e-34 # J*s
 const e = 1.602e-19 # C
-const me = 9.1093e-31; # kg
+const me = 9.1093e-31 # kg
 
 include("numerics.jl")
 include("materials.jl")

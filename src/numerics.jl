@@ -20,16 +20,16 @@ end
 
 function diff(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     return (2^(lambda-1)*factorial(lambda-1)).*spdiagm(lambda => lambda:N-1)
-end;
+end
 
 function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     if lambda >= 1
         return spdiagm(0 => lambda./(lambda .+ collect(0:N-1)), 2 => -lambda./(lambda .+ collect(2:N-1)))
     end
     S0 = spdiagm(0 => ones(N), 2 => -ones(N-2))
-    S0[1,1] = 2;
-    return S0 ./ 2;
-end;
+    S0[1,1] = 2
+    return S0 ./ 2
+end
 
 function chebyshev_coeffs(u_n::Vector{<:Number}, p::FFTW.Plan)::Vector{<:Number}
     # p = FFTW.r2r(u_n, FFTW.REDFT00, 1)
@@ -49,7 +49,7 @@ function chebyshev_values(uhat_k::Vector{<:Number}, p::FFTW.Plan)::Vector{<:Numb
     uhat_k[1] /= 2
     uhat_k[end] /= 2
     return u_n
-end;
+end
 
 function MFGCR(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, Int64}, u0::Vector{<:Number}, pGCR::IterativeParameters)::Tuple{Vector{Float64}, Vector{<:Number}}
     r0 = -feval(u0)
@@ -86,7 +86,7 @@ function MFGCR(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, I
         j = j + 1
     end
     return rnorms[1:j], du
-end;
+end
 
 function Newton(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, Int64}, uprev::Vector{<:Number}, pSolver::JFNKParameters)::Tuple{Vector{Float64}, Vector{<:Number}}
     unext = uprev[:]
@@ -107,7 +107,7 @@ function Newton(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, 
         k = k + 1
     end
     return error[1:k], unext
-end;
+end
 
 function Jacobian_FD(feval::Function, u0::Vector{<:Number}, eps::Float64)::AbstractArray{<:Number}
     Jf = spzeros(eltype(u0), length(u0), length(u0))
@@ -118,4 +118,4 @@ function Jacobian_FD(feval::Function, u0::Vector{<:Number}, eps::Float64)::Abstr
         Jf[:,i] = sparse((1/eps_x).*(feval(u0 + evet.*eps_x)-feval(u0)))
     end
     return Jf
-end;
+end
