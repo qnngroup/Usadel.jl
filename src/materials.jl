@@ -100,40 +100,11 @@ function delta_harmonic_sum(N::Int)::Float64
     return sum(1 ./(2 .* (0:N-1) .+ 1))
 end
 
-function construct_energies(N_unitspaced_energy::Int, E_max::Int, N_energy::Int)::Vector{Int}
+function construct_energies(N_mid::Int, E_max::Int, N_energy::Int)::Vector{Int}
     logspace = Int.(round.(2 .^ range(1.1*log2(N_mid), log2(E_max), N_energy-N_mid)))
     return [0:N_mid-1; logspace]
 end
 
 function delta_harmonic_sum(matsubara_freqs::Vector{Int})::Float64
     return sum(1 ./ (2 .* (0:matsubara_freqs[end]) .+ 1))
-end
-
-# functions for indexing unknown variable
-function slice_delta(p::BilayerParameters)::UnitRange{Int64}
-    return p.ss ? (1:2*p.N_grid) : (1:p.N_grid)
-end
-
-function slice_delta_bot(p::BilayerParameters)::StepRange{Int64, Int64}
-    return p.ss ? (1:2:2*p.N_grid) : (1:p.N_grid)
-end
-
-function slice_delta_top(p::BilayerParameters)::StepRange{Int64, Int64}
-    return 2:2:2*p.N_grid
-end
-
-function slice_theta(p::BilayerParameters, pE::EnergyParameters)::UnitRange{Int64}
-    return (p.ss ? 0 : -p.N_grid) .+ 2*p.N_grid+1:(2*pE.N_energy+2)*p.N_grid
-end
-
-function slice_theta_ne(ne::Int64, p::BilayerParameters)::UnitRange{Int64}
-    return (p.ss ? 0 : -p.N_grid) .+ (2*ne)*p.N_grid+1:(2*ne+2)*p.N_grid
-end
-
-function slice_theta_bot_ne(ne::Int64, p::BilayerParameters)::StepRange{Int64, Int64}
-    return (2*ne-2)*p.N_grid+1:2:2*ne*p.N_grid
-end
-
-function slice_theta_top_ne(ne::Int64, p::BilayerParameters)::StepRange{Int64, Int64}
-    return (2*ne-2)*p.N_grid+2:2:2*ne*p.N_grid
 end
