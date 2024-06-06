@@ -108,12 +108,12 @@ function solve_usadel_simultaneous(
                 )
                 thetahat = u[slice_theta(pUsadel, pEnergy),ti,qi]
                 N_mid = pEnergy.N_unitspaced_energy
-                theta = chebyshev_values(thetahat[slice_theta_bot_ne(N_mid, pUsadel)], pUsadel.r2r_plan)[end]
-                theta_p = chebyshev_values(thetahat[slice_theta_bot_ne(N_mid-1, pUsadel)], pUsadel.r2r_plan)[end]
+                theta = chebyshev_values(thetahat[slice_theta_ne(N_mid, pUsadel, 1)], pUsadel.r2r_plan)[end]
+                theta_p = chebyshev_values(thetahat[slice_theta_ne(N_mid-1, pUsadel, 1)], pUsadel.r2r_plan)[end]
                 midpoint_match = abs(sin(theta)-sin(theta_p)*(N_mid-1)/N_mid)/abs(sin(theta))
                 if midpoint_match < theta_rel_tol
                     println("good match to 1/n at N_mid = $(N_mid): |$(sin(theta))-$(sin(theta_p))*$((N_mid-1)/N_mid)|/|$(sin(theta))| = $(midpoint_match)")
-                    theta_end = chebyshev_values(thetahat[slice_theta_bot_ne(pEnergy.N_energy, pUsadel)], pUsadel.r2r_plan)[end]
+                    theta_end = chebyshev_values(thetahat[slice_theta_ne(pEnergy.N_energy, pUsadel, 1)], pUsadel.r2r_plan)[end]
                     if theta_end < theta_end_tol
                         println("theta_end = $(theta_end) is sufficiently small")
                         converged = true
@@ -212,14 +212,12 @@ function calculate_current(
             sin2_theta = similar(sum_sin2_theta)
             thetahat = uhat[slice_theta(pUsadel, pEnergy),ti,qi]
             for ne = 1:pEnergy.N_energy
-                es_slice = (2*ne-1)*pUsadel.N_grid+1:2:(2*ne+1)*pUsadel.N_grid
-                en_slice = (2*ne-1)*pUsadel.N_grid+2:2:(2*ne+1)*pUsadel.N_grid
-                theta_s = use_spectral ?
-                        chebyshev_values(thetahat[slice_theta_bot_ne(ne, pUsadel)], pUsadel.r2r_plan) : uhat[es_slice,ti,qi]
-                theta_n = use_spectral ?
-                        chebyshev_values(thetahat[slice_theta_top_ne(ne, pUsadel)], pUsadel.r2r_plan) : uhat[en_slice,ti,qi]
-                sin2_theta[1:pUsadel.N_grid] = sin.(theta_s).^2 .* (pUsadel.ls/pUsadel.l)
-                sin2_theta[pUsadel.N_grid+1:end] = sin.(theta_n).^2 .* (pUsadel.ln/pUsadel.l*pUsadel.Dr*pUsadel.Nr)
+                for i=1:2
+                    theta = use_spectral ? chebyshev_values(thetahat[slice_theta_ne(ne, pUsadel, i)], pUsadel.r2r_plan) : thetahat[slice_theta_ne(ne, pUsadel, i)]
+                    l = i == 1 ? pUsadel.ls/pUsadel.l : pUsadel.ln/pUsadel.l
+                    DrNr = i == 1 ? 1 : pUsadel.Dr*pUsadel.Nr
+                    sin2_theta[(i-1)*pUsadel.N_grid+1:i*pUsadel.N_grid] = sin.(theta).^2 .* (l*DrNr)
+                end
                 # 1/n^2 interpolation
                 nm = pEnergy.matsubara_freqs[ne] + 1
                 dH = pEnergy.harmonic_numbers[2,ne+1] - pEnergy.harmonic_numbers[2,ne]
@@ -242,6 +240,7 @@ function calculate_current(
                 current[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sum_sin2_theta[1:pUsadel.N_grid])
                 error[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sin2_theta[1:pUsadel.N_grid])
             end
+            # scale by temperature-dependent depairing current
             current[qi,ti] *= 4*pi/(1.76^1.5)/1.491/(1-t)^1.5
             error[qi,ti] *= 4*pi/(1.76^1.5)/1.491/(1-t)^1.5
         end
