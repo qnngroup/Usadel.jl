@@ -10,11 +10,11 @@ struct Material
     N0::Float64 # single-spin electron density of states at fermi level in normal state in 1/J/m^3
     Tc::Float64 # critical temperature in Kelvin
     function Material(n::Float64, rho::Float64, d::Float64, Tc::Float64)
-        vf = hbar * (3*pi*n)^(1/3) / me
-        l = me*vf/(n*e^2*rho)
-        D = vf*l/3
-        N0 = 1/(2*rho*e^2*D)
-        return new(n, rho, d, D, vf, sqrt(hbar*D/(2*kB*Tc)), N0, Tc)
+        vf = hbar * (3 * pi * n)^(1 / 3) / me
+        l = me * vf / (n * e^2 * rho)
+        D = vf * l / 3
+        N0 = 1 / (2 * rho * e^2 * D)
+        return new(n, rho, d, D, vf, sqrt(hbar * D / (2 * kB * Tc)), N0, Tc)
     end
 end
 
@@ -37,29 +37,42 @@ struct BilayerParameters
     D2::SparseMatrixCSC{Float64,Int}
     S1S0::SparseMatrixCSC{Float64,Int}
     r2r_plan::FFTW.Plan
-    function BilayerParameters(N_grid::Int, N_energy_max::Int, continuous_energy::Bool, S_layer::Material, N_layer::Material)
+    function BilayerParameters(
+        N_grid::Int,
+        N_energy_max::Int,
+        continuous_energy::Bool,
+        S_layer::Material,
+        N_layer::Material,
+    )
         u = rand(continuous_energy ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCT = FFTW.plan_r2r(u, FFTW.REDFT00, 1, flags=FFTW.EXHAUSTIVE)
-        neumann = [(-1).^(1:N_grid).*(0:N_grid-1).^2 (0:N_grid-1).^2]'
-        dirichlet = [(-1).^(0:N_grid-1) ones(N_grid)]'
-        ls = S_layer.d/S_layer.xi
-        ln = N_layer.d/S_layer.xi
-        Dr = N_layer.D/S_layer.D
-        Nr = N_layer.N0/S_layer.N0
-        Tr = N_layer.Tc/S_layer.Tc
+        pDCT = FFTW.plan_r2r(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2 (0:N_grid-1) .^ 2]'
+        dirichlet = [(-1) .^ (0:N_grid-1) ones(N_grid)]'
+        ls = S_layer.d / S_layer.xi
+        ln = N_layer.d / S_layer.xi
+        Dr = N_layer.D / S_layer.D
+        Nr = N_layer.N0 / S_layer.N0
+        Tr = N_layer.Tc / S_layer.Tc
         return new(
             N_grid,
             N_energy_max,
-            ls, ln, ls + ln,
-            Dr, Nr, Tr,
+            ls,
+            ln,
+            ls + ln,
+            Dr,
+            Nr,
+            Tr,
             S_layer.xi,
-            S_layer, N_layer,
+            S_layer,
+            N_layer,
             N_layer.Tc > 0,
-            neumann, dirichlet,
-            diff(N_grid,1), diff(N_grid,2),
-            sconv(N_grid,1)*sconv(N_grid,0),
-            pDCT
+            neumann,
+            dirichlet,
+            diff(N_grid, 1),
+            diff(N_grid, 2),
+            sconv(N_grid, 1) * sconv(N_grid, 0),
+            pDCT,
         )
     end
 end
@@ -73,7 +86,8 @@ struct EnergyParameters
     harmonic_numbers::Array{Float64}
     function EnergyParameters(matsubara_freqs::Vector{Int}, continuous_energy::Bool)
         n = 1
-        while (n < length(matsubara_freqs) - 1) && (matsubara_freqs[n] == matsubara_freqs[n+1] - 1)
+        while (n < length(matsubara_freqs) - 1) &&
+            (matsubara_freqs[n] == matsubara_freqs[n+1] - 1)
             n += 1
         end
         return new(
@@ -82,28 +96,28 @@ struct EnergyParameters
             continuous_energy,
             matsubara_freqs,
             delta_harmonic_sum(matsubara_freqs),
-            harmonic_numbers(matsubara_freqs)
+            harmonic_numbers(matsubara_freqs),
         )
     end
 end
 
 function harmonic_numbers(matsubara_freqs::Vector{Int})::Array{Float64}
-    nums = zeros(2,length(matsubara_freqs)+1)
-    for r=1:2
+    nums = zeros(2, length(matsubara_freqs) + 1)
+    for r = 1:2
         for (m, nm) in enumerate(matsubara_freqs)
-            nums[r,m] = sum(1 ./(1:nm).^r)
+            nums[r, m] = sum(1 ./ (1:nm) .^ r)
         end
-        nums[r,end] = sum(1 ./(1:matsubara_freqs[end]+1).^r)
+        nums[r, end] = sum(1 ./ (1:matsubara_freqs[end]+1) .^ r)
     end
     return nums
 end
 
 function delta_harmonic_sum(N::Int)::Float64
-    return sum(1 ./(2 .* (0:N-1) .+ 1))
+    return sum(1 ./ (2 .* (0:N-1) .+ 1))
 end
 
 function construct_energies(N_mid::Int, E_max::Int, N_energy::Int)::Vector{Int}
-    logspace = Int.(round.(2 .^ range(1.1*log2(N_mid), log2(E_max), N_energy-N_mid)))
+    logspace = Int.(round.(2 .^ range(1.1 * log2(N_mid), log2(E_max), N_energy - N_mid)))
     return [0:N_mid-1; logspace]
 end
 
