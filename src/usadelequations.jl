@@ -149,7 +149,7 @@ function f_theta(
         for ne = 1:pE.N_energy
             # energy term
             E =
-                pE.continuous_energy ? -1im * ne * 10 / pE.N_energy :
+                pE.continuous_energy ? -1im * pE.energies[ne] :
                 2 * pi * t * (2 * pE.matsubara_freqs[ne] + 1)
             # get theta_n/theta_s
             theta_slices = [slice_theta_ne(ne, p, 1) slice_theta_ne(ne, p, 2)]
@@ -194,7 +194,7 @@ function f_theta(
         for ne = 1:pE.N_energy
             # energy term
             E =
-                pE.continuous_energy ? -1im * ne * 10 / pE.N_energy :
+                pE.continuous_energy ? -1im * pE.energies[ne] :
                 2 * pi * t * (2 * pE.matsubara_freqs[ne] + 1)
             # get theta_n/theta_s
             theta_slices = [slice_theta_ne(ne, p, 1) slice_theta_ne(ne, p, 2)]

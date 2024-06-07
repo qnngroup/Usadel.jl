@@ -8,7 +8,7 @@ function theta_preconditioner(
     pUsadel::BilayerParameters,
     pEnergy::EnergyParameters,
 )::SparseMatrixCSC{<:Number,Int}
-    pOneEnergy = EnergyParameters([0], pEnergy.continuous_energy)
+    pOneEnergy = EnergyParameters([0], [0.0], pEnergy.continuous_energy)
     Jf_theta = Jacobian_FD(
         (uh_t) -> f_theta(
             uh_t,
@@ -59,7 +59,8 @@ function solve_usadel_simultaneous(
     size_u_max =
         (pUsadel.ss ? 0 : -pUsadel.N_grid) + (2 * pUsadel.N_energy_max + 2) * pUsadel.N_grid
     u = zeros(Float64, size_u_max, length(tlist), length(qlist))
-    # since number of energies (and specific energies) are variable, save what was used
+    # since number of energies (and specific energies) are variable,
+    # save what was used for each iteration
     matsubara_freqs = zeros(Int, pUsadel.N_energy_max, length(tlist), length(qlist))
     total_energies = zeros(Int, length(tlist), length(qlist))
     # progress bar
@@ -75,7 +76,7 @@ function solve_usadel_simultaneous(
                 # track initial energy info
                 total_energies[ti, qi] = length(energies)
                 matsubara_freqs[1:total_energies[ti, qi], 1, 1] = energies
-                pEnergy = EnergyParameters(energies, false)
+                pEnergy = EnergyParameters(energies, [0.0], false)
                 # generate initial guess
                 # ones for delta, zeros for theta
                 size_uinit = size_u(pUsadel, pEnergy)
@@ -92,10 +93,6 @@ function solve_usadel_simultaneous(
                 )
                 u[1:size_uinit, ti, qi] = uinit
                 # create preconditioner
-                Tinv_usadel = Vector{SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64}}(
-                    undef,
-                    length(tlist),
-                )
                 if pSolver.matrix_free
                     T_theta = theta_preconditioner(uinit, t, q, pSolver, pUsadel, pEnergy)
                     T_usadel = usadel_preconditioner(T_theta, pUsadel, pEnergy)
@@ -170,7 +167,7 @@ function solve_usadel_simultaneous(
                     # update energies
                     total_energies[ti, qi] = length(energies)
                     matsubara_freqs[1:total_energies[ti, qi], ti, qi] = energies
-                    pEnergy = EnergyParameters(energies, false)
+                    pEnergy = EnergyParameters(energies, [0.0], false)
                     # update Jacobian
                     if pSolver.matrix_free
                         Tinv_usadel = lu(usadel_preconditioner(T_theta, pUsadel, pEnergy))
@@ -195,55 +192,69 @@ function solve_usadel_simultaneous(
 end
 
 function solve_theta_continuous_energy(
-    theta_init::Vector{<:Number},
     delta::AbstractArray{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
+    Elist::AbstractArray{Float64},
     pSolver::JFNKParameters,
     pUsadel::BilayerParameters,
 )::AbstractArray{<:Number}
+    pEnergy = EnergyParameters([0], Elist, true)
     # preallocate solution
-    u = zeros(
-        ComplexF64,
-        2 * pUsadel.N_energy * pUsadel.N_grid,
-        length(tlist),
-        length(qlist),
-    )
-
-    # preconditioner
-    Tinv_theta = lu(sparse(1.0I, 2, 2)) # declare it so that it's visible in scope of Newton calls
+    size_u = 2 * length(Elist) * pUsadel.N_grid
+    u = zeros(ComplexF64, size_u, length(tlist), length(qlist))
+    # initial guess: ones for delta, zeros for theta
+    N_theta = pUsadel.N_grid * pEnergy.N_energy
+    N_delta = pUsadel.N_grid
+    uinit = generate_uhat(
+        ones(N_theta),
+        ones(N_theta),
+        ones(N_delta),
+        ones(N_delta),
+        pUsadel,
+        pEnergy,
+        pSolver.use_spectral,
+    )[slice_theta(pUsadel, pEnergy)]
+    # create preconditioner
+    local Tinv_theta
     if pSolver.matrix_free
-        uinit = [delta[:, 1, 1]; theta_init]
-        Tinv = usadel_preconditioner(uinit, tlist[1], qlist[1], pSolver, pUsadel, true)
-        Tinv_theta = lu(Tinv[pUsadel.N_grid+1:end, pUsadel.N_grid+1:end])
+        T_theta = theta_preconditioner(uinit, tlist[1], qlist[1], pSolver, pUsadel, pEnergy)
+        Tinv_theta =
+            lu(kron(sparse(ComplexF64, I, pEnergy.N_energy, pEnergy.N_energy), T_theta))
     end
-    @showprogress for (ti, t) in enumerate(tlist)
+    # progress bar
+    progress = Progress(length(qlist) * length(tlist); dt = 0.1, showspeed = true)
+    ProgressMeter.ijulia_behavior(:clear)
+    Threads.@threads for ti = 1:length(tlist)
+        t = tlist[ti]
         for (qi, q) in enumerate(qlist)
-            if (qi == 1) && (ti == 1)
-                # very first iteration of solver
-                u[:, 1, 1] = theta_init
+            if (qi == 1)
+                u[:, ti, qi] = uinit
             else
-                # use previous guesses to speed up solver
-                if (qi == 1)
-                    u[:, ti, 1] = u[:, ti-1, 1] # initial guess is first qi for previous ti
-                else
-                    u[:, ti, qi] = u[:, ti, qi-1] # initial guess is previous qi
-                end
+                # use previous solution to improve iterative solver convergence
+                u[:, ti, qi] = u[:, ti, qi-1]
             end
-            _, u[:, ti, qi] = Newton(
+            gcr_max_iter, newton_err, u[:, ti, qi] = Newton(
                 (uguess) -> f_theta(
                     uguess,
-                    delta[:, ti, qi],
+                    delta,
                     q,
                     t,
                     pUsadel,
                     pSolver.use_spectral,
-                    true,
+                    pEnergy,
                 ),
                 Tinv_theta,
                 u[:, ti, qi],
                 pSolver,
             )
+            newton_iter = length(newton_err)
+            flush(stdout)
+            next!(
+                progress;
+                showvalues = [(:gcr_max_iter, gcr_max_iter), (:newton_iter, newton_iter)],
+            )
+            flush(stdout)
         end
     end
     return u
@@ -265,8 +276,11 @@ function calculate_current(
     int_Tk[2] = 0
     for (ti, t) in enumerate(tlist)
         for (qi, q) in enumerate(qlist)
-            pEnergy =
-                EnergyParameters(matsubara_freqs[1:total_energies[ti, qi], ti, qi], false)
+            pEnergy = EnergyParameters(
+                matsubara_freqs[1:total_energies[ti, qi], ti, qi],
+                [0.0],
+                false,
+            )
             sum_sin2_theta = zeros(2 * pUsadel.N_grid)
             sin2_theta = similar(sum_sin2_theta)
             thetahat = uhat[slice_theta(pUsadel, pEnergy), ti, qi]

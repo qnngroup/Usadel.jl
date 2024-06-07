@@ -80,21 +80,27 @@ end
 struct EnergyParameters
     N_energy::Int
     N_unitspaced_energy::Int # number of unit-spaced energies
-    continuous_energy::Bool # if true, use iE representation instead of omega_n
+    continuous_energy::Bool
     matsubara_freqs::Vector{Int} # matsubara frequency indices
+    energies::Vector{Float64}
     delta_harmonic_sum::Float64
     harmonic_numbers::Array{Float64}
-    function EnergyParameters(matsubara_freqs::Vector{Int}, continuous_energy::Bool)
+    function EnergyParameters(
+        matsubara_freqs::Vector{<:Number},
+        energies::Vector{Float64},
+        continuous_energy::Bool,
+    )
         n = 1
         while (n < length(matsubara_freqs) - 1) &&
             (matsubara_freqs[n] == matsubara_freqs[n+1] - 1)
             n += 1
         end
         return new(
-            length(matsubara_freqs),
+            continuous_energy ? length(energies) : length(matsubara_freqs),
             n,
             continuous_energy,
             matsubara_freqs,
+            energies,
             delta_harmonic_sum(matsubara_freqs),
             harmonic_numbers(matsubara_freqs),
         )
