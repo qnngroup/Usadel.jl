@@ -1,71 +1,101 @@
 # functions for actually solving the bilayer
 
 function theta_preconditioner(
-        uhat::Vector{<:Number},
-        t::Float64, q::Float64,
-        pSolver::JFNKParameters,
-        pUsadel::BilayerParameters,
-        pEnergy::EnergyParameters)::SparseMatrixCSC{<:Number,Int}
+    uhat::Vector{<:Number},
+    t::Float64,
+    q::Float64,
+    pSolver::JFNKParameters,
+    pUsadel::BilayerParameters,
+    pEnergy::EnergyParameters,
+)::SparseMatrixCSC{<:Number,Int}
     pOneEnergy = EnergyParameters([0], pEnergy.continuous_energy)
     Jf_theta = Jacobian_FD(
-                           (uh_t) -> f_theta(uh_t, uhat[slice_delta(pUsadel)], q, t,
-                                             pUsadel, pSolver.use_spectral, pOneEnergy),
-                           uhat[slice_theta_ne(1, pUsadel)], pSolver.Jf_fd
-                          )
-    Jf_theta_sparse = pSolver.Jf_threshold*sparse(eltype(uhat), I, 2*pUsadel.N_grid, 2*pUsadel.N_grid)
+        (uh_t) -> f_theta(
+            uh_t,
+            uhat[slice_delta(pUsadel)],
+            q,
+            t,
+            pUsadel,
+            pSolver.use_spectral,
+            pOneEnergy,
+        ),
+        uhat[slice_theta_ne(1, pUsadel)],
+        pSolver.Jf_fd,
+    )
+    Jf_theta_sparse =
+        pSolver.Jf_threshold *
+        sparse(eltype(uhat), I, 2 * pUsadel.N_grid, 2 * pUsadel.N_grid)
     for r = 1:2*pUsadel.N_grid
-        N = norm(Jf_theta[r,:], Inf)
-        indices = findall(abs.(Jf_theta[r,:]) .> pSolver.Jf_threshold*N)
-        Jf_theta_sparse[r,indices] = Jf_theta[r,indices]
+        N = norm(Jf_theta[r, :], Inf)
+        indices = findall(abs.(Jf_theta[r, :]) .> pSolver.Jf_threshold * N)
+        Jf_theta_sparse[r, indices] = Jf_theta[r, indices]
     end
     return Jf_theta_sparse
 end
 
 function usadel_preconditioner(
-        theta_preconditioner::SparseMatrixCSC{<:Number,Int},
-        pUsadel::BilayerParameters,
-        pEnergy::EnergyParameters)::SparseMatrixCSC{<:Number,Int}
+    theta_preconditioner::SparseMatrixCSC{<:Number,Int},
+    pUsadel::BilayerParameters,
+    pEnergy::EnergyParameters,
+)::SparseMatrixCSC{<:Number,Int}
     N_unknown = size_u(pUsadel, pEnergy)
     Jf_usadel = sparse(eltype(theta_preconditioner), I, N_unknown, N_unknown)
-    Jf_usadel[slice_theta(pUsadel, pEnergy),slice_theta(pUsadel, pEnergy)] = kron(sparse(eltype(theta_preconditioner), I, pEnergy.N_energy, pEnergy.N_energy), theta_preconditioner)
+    Jf_usadel[slice_theta(pUsadel, pEnergy), slice_theta(pUsadel, pEnergy)] = kron(
+        sparse(eltype(theta_preconditioner), I, pEnergy.N_energy, pEnergy.N_energy),
+        theta_preconditioner,
+    )
     return Jf_usadel
 end
 
 function solve_usadel_simultaneous(
-        tlist::AbstractArray{Float64}, qlist::AbstractArray{Float64},
-        pSolver::JFNKParameters,
-        pUsadel::BilayerParameters,
-        theta_rel_tol::Float64,
-        theta_end_tol::Float64)::Tuple{AbstractArray{<:Number}, AbstractArray{Int}, AbstractArray{Int}}
+    tlist::AbstractArray{Float64},
+    qlist::AbstractArray{Float64},
+    pSolver::JFNKParameters,
+    pUsadel::BilayerParameters,
+    theta_rel_tol::Float64,
+    theta_end_tol::Float64,
+)::Tuple{AbstractArray{<:Number},AbstractArray{Int},AbstractArray{Int}}
     # allocate solution
-    size_u_max = (pUsadel.ss ? 0 : -pUsadel.N_grid) + (2*pUsadel.N_energy_max+2)*pUsadel.N_grid
+    size_u_max =
+        (pUsadel.ss ? 0 : -pUsadel.N_grid) + (2 * pUsadel.N_energy_max + 2) * pUsadel.N_grid
     u = zeros(Float64, size_u_max, length(tlist), length(qlist))
     # since number of energies (and specific energies) are variable, save what was used
     matsubara_freqs = zeros(Int, pUsadel.N_energy_max, length(tlist), length(qlist))
     total_energies = zeros(Int, length(tlist), length(qlist))
     # progress bar
-    progress = Progress(length(qlist)*length(tlist); dt=0.1, showspeed=true)
+    progress = Progress(length(qlist) * length(tlist); dt = 0.1, showspeed = true)
     ProgressMeter.ijulia_behavior(:clear)
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
         local pEnergy, Tinv_usadel, T_theta, energies
-        for (qi, q) = enumerate(qlist)
+        for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 # start with initial guess for number and spacing of energies
                 energies = construct_energies(10, 256, 16)
                 # track initial energy info
-                total_energies[ti,qi] = length(energies)
-                matsubara_freqs[1:total_energies[ti,qi],1,1] = energies
+                total_energies[ti, qi] = length(energies)
+                matsubara_freqs[1:total_energies[ti, qi], 1, 1] = energies
                 pEnergy = EnergyParameters(energies, false)
                 # generate initial guess
                 # ones for delta, zeros for theta
                 size_uinit = size_u(pUsadel, pEnergy)
-                N_theta = pUsadel.N_grid*pEnergy.N_energy
+                N_theta = pUsadel.N_grid * pEnergy.N_energy
                 N_delta = pUsadel.N_grid
-                uinit = generate_uhat(ones(N_theta), ones(N_theta), ones(N_delta), ones(N_delta), pUsadel, pEnergy, pSolver.use_spectral)
-                u[1:size_uinit,ti,qi] = uinit
+                uinit = generate_uhat(
+                    ones(N_theta),
+                    ones(N_theta),
+                    ones(N_delta),
+                    ones(N_delta),
+                    pUsadel,
+                    pEnergy,
+                    pSolver.use_spectral,
+                )
+                u[1:size_uinit, ti, qi] = uinit
                 # create preconditioner
-                Tinv_usadel = Vector{SparseArrays.UMFPACK.UmfpackLU{<:Number, Int64}}(undef, length(tlist))
+                Tinv_usadel = Vector{SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64}}(
+                    undef,
+                    length(tlist),
+                )
                 if pSolver.matrix_free
                     T_theta = theta_preconditioner(uinit, t, q, pSolver, pUsadel, pEnergy)
                     T_usadel = usadel_preconditioner(T_theta, pUsadel, pEnergy)
@@ -73,66 +103,91 @@ function solve_usadel_simultaneous(
                 end
             else
                 # use previous solution to improve iterative solver convergence
-                u[:,ti,qi] = u[:,ti,qi-1]
+                u[:, ti, qi] = u[:, ti, qi-1]
             end
             # adaptively change the matsubara frequency interpolation
             converged = false
             gcr_max_iter = 0
             newton_iter = 0
             while (pEnergy.N_energy < pUsadel.N_energy_max) && (!converged)
-                gcr_max_iter, newton_err, u[1:size_u(pUsadel, pEnergy),ti,qi] = Newton(
-                        (uguess) -> f_usadel(uguess, q, t, pUsadel, pSolver.use_spectral, pEnergy),
-                        Tinv_usadel, u[1:size_u(pUsadel, pEnergy),ti,qi], pSolver
+                gcr_max_iter, newton_err, u[1:size_u(pUsadel, pEnergy), ti, qi] = Newton(
+                    (uguess) ->
+                        f_usadel(uguess, q, t, pUsadel, pSolver.use_spectral, pEnergy),
+                    Tinv_usadel,
+                    u[1:size_u(pUsadel, pEnergy), ti, qi],
+                    pSolver,
                 )
                 newton_iter = length(newton_err)
-                thetahat = u[slice_theta(pUsadel, pEnergy),ti,qi]
+                thetahat = u[slice_theta(pUsadel, pEnergy), ti, qi]
                 N_mid = pEnergy.N_unitspaced_energy
                 if pSolver.use_spectral
-                    theta = chebyshev_values(thetahat[slice_theta_ne(N_mid, pUsadel, 1)], pUsadel.r2r_plan)[end]
-                    theta_p = chebyshev_values(thetahat[slice_theta_ne(N_mid-1, pUsadel, 1)], pUsadel.r2r_plan)[end]
+                    theta = chebyshev_values(
+                        thetahat[slice_theta_ne(N_mid, pUsadel, 1)],
+                        pUsadel.r2r_plan,
+                    )[end]
+                    theta_p = chebyshev_values(
+                        thetahat[slice_theta_ne(N_mid - 1, pUsadel, 1)],
+                        pUsadel.r2r_plan,
+                    )[end]
                 else
                     theta = thetahat[slice_theta_ne(N_mid, pUsadel, 1)][1]
-                    theta_p = thetahat[slice_theta_ne(N_mid-1, pUsadel, 1)][1]
+                    theta_p = thetahat[slice_theta_ne(N_mid - 1, pUsadel, 1)][1]
                 end
-                midpoint_match = abs(sin(theta)-sin(theta_p)*(N_mid-1)/N_mid)/abs(sin(theta))
+                midpoint_match =
+                    abs(sin(theta) - sin(theta_p) * (N_mid - 1) / N_mid) / abs(sin(theta))
                 if midpoint_match < theta_rel_tol
                     thetahat_end = thetahat[slice_theta_ne(pEnergy.N_energy, pUsadel, 1)]
-                    if theta_end_tol > (pSolver.use_spectral ? chebyshev_values(thetahat_end, pUsadel.r2r_plan)[end] : thetahat_end[1])
+                    if theta_end_tol > (
+                        pSolver.use_spectral ?
+                        chebyshev_values(thetahat_end, pUsadel.r2r_plan)[end] :
+                        thetahat_end[1]
+                    )
                         converged = true
                     else
                         # if theta at high energies isn't sufficiently small,
                         # then increase number of energies and try again
                         N_mid_new = N_mid
-                        N_new = clamp(Int(round(N_mid+1.1*(pEnergy.N_energy-N_mid))), 1, pUsadel.N_energy_max)
-                        n_end_new = Int(round(1.5*pEnergy.matsubara_freqs[end]))
+                        N_new = clamp(
+                            Int(round(N_mid + 1.1 * (pEnergy.N_energy - N_mid))),
+                            1,
+                            pUsadel.N_energy_max,
+                        )
+                        n_end_new = Int(round(1.5 * pEnergy.matsubara_freqs[end]))
                     end
                 else
                     # if theta doesn't follow 1/n behavior at N_unitspaced_energy
                     # then increase N_unitspaced_energy
-                    N_mid_new = clamp(Int(round(1.2*N_mid)), 1, pUsadel.N_energy_max - (pEnergy.N_energy - N_mid))
+                    N_mid_new = clamp(
+                        Int(round(1.2 * N_mid)),
+                        1,
+                        pUsadel.N_energy_max - (pEnergy.N_energy - N_mid),
+                    )
                     N_new = pEnergy.N_energy + (N_mid_new - N_mid)
                     n_end_new = pEnergy.matsubara_freqs[end]
                 end
                 if (!converged)
                     energies = construct_energies(N_mid_new, n_end_new, N_new)
                     # update energies
-                    total_energies[ti,qi] = length(energies)
-                    matsubara_freqs[1:total_energies[ti,qi],ti,qi] = energies
+                    total_energies[ti, qi] = length(energies)
+                    matsubara_freqs[1:total_energies[ti, qi], ti, qi] = energies
                     pEnergy = EnergyParameters(energies, false)
                     # update Jacobian
                     if pSolver.matrix_free
                         Tinv_usadel = lu(usadel_preconditioner(T_theta, pUsadel, pEnergy))
                     end
                 else
-                   total_energies[ti,qi] = length(energies)
-                   matsubara_freqs[1:total_energies[ti,qi],ti,qi] = energies
+                    total_energies[ti, qi] = length(energies)
+                    matsubara_freqs[1:total_energies[ti, qi], ti, qi] = energies
                 end
             end
             if (!converged)
                 println("WARNING did not converge: [q=$(q), t=$(t) ")
             end
             flush(stdout)
-            next!(progress; showvalues=[(:gcr_max_iter,gcr_max_iter), (:newton_iter,newton_iter)])
+            next!(
+                progress;
+                showvalues = [(:gcr_max_iter, gcr_max_iter), (:newton_iter, newton_iter)],
+            )
             flush(stdout)
         end
     end
@@ -140,70 +195,98 @@ function solve_usadel_simultaneous(
 end
 
 function solve_theta_continuous_energy(
-        theta_init::Vector{<:Number},
-        delta::AbstractArray{Float64},
-        tlist::AbstractArray{Float64}, qlist::AbstractArray{Float64},
-        pSolver::JFNKParameters,
-        pUsadel::BilayerParameters)::AbstractArray{<:Number}
+    theta_init::Vector{<:Number},
+    delta::AbstractArray{Float64},
+    tlist::AbstractArray{Float64},
+    qlist::AbstractArray{Float64},
+    pSolver::JFNKParameters,
+    pUsadel::BilayerParameters,
+)::AbstractArray{<:Number}
     # preallocate solution
-    u = zeros(ComplexF64, 2*pUsadel.N_energy*pUsadel.N_grid, length(tlist), length(qlist))
-    
+    u = zeros(
+        ComplexF64,
+        2 * pUsadel.N_energy * pUsadel.N_grid,
+        length(tlist),
+        length(qlist),
+    )
+
     # preconditioner
-    Tinv_theta = lu(sparse(1.0I,2,2)) # declare it so that it's visible in scope of Newton calls
+    Tinv_theta = lu(sparse(1.0I, 2, 2)) # declare it so that it's visible in scope of Newton calls
     if pSolver.matrix_free
-        uinit = [delta[:,1,1]; theta_init]
+        uinit = [delta[:, 1, 1]; theta_init]
         Tinv = usadel_preconditioner(uinit, tlist[1], qlist[1], pSolver, pUsadel, true)
-        Tinv_theta = lu(Tinv[pUsadel.N_grid+1:end,pUsadel.N_grid+1:end])
+        Tinv_theta = lu(Tinv[pUsadel.N_grid+1:end, pUsadel.N_grid+1:end])
     end
-    @showprogress for (ti, t) = enumerate(tlist)
-        for (qi, q) = enumerate(qlist)
+    @showprogress for (ti, t) in enumerate(tlist)
+        for (qi, q) in enumerate(qlist)
             if (qi == 1) && (ti == 1)
                 # very first iteration of solver
-                u[:,1,1] = theta_init
+                u[:, 1, 1] = theta_init
             else
                 # use previous guesses to speed up solver
                 if (qi == 1)
-                    u[:,ti,1] = u[:,ti-1,1] # initial guess is first qi for previous ti
+                    u[:, ti, 1] = u[:, ti-1, 1] # initial guess is first qi for previous ti
                 else
-                    u[:,ti,qi] = u[:,ti,qi-1] # initial guess is previous qi
+                    u[:, ti, qi] = u[:, ti, qi-1] # initial guess is previous qi
                 end
             end
-           _, u[:,ti,qi] = Newton((uguess) -> f_theta(uguess, delta[:,ti,qi], q, t, pUsadel, pSolver.use_spectral, true), Tinv_theta, u[:,ti,qi], pSolver)
+            _, u[:, ti, qi] = Newton(
+                (uguess) -> f_theta(
+                    uguess,
+                    delta[:, ti, qi],
+                    q,
+                    t,
+                    pUsadel,
+                    pSolver.use_spectral,
+                    true,
+                ),
+                Tinv_theta,
+                u[:, ti, qi],
+                pSolver,
+            )
         end
     end
     return u
 end
 
 function calculate_current(
-        uhat::AbstractArray{<:Number},
-        matsubara_freqs::AbstractArray{Int64},
-        total_energies::AbstractArray{Int64},
-        tlist::AbstractArray{<:Number},
-        qlist::AbstractArray{<:Number},
-        pUsadel::BilayerParameters,
-        use_spectral::Bool)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number}}
+    uhat::AbstractArray{<:Number},
+    matsubara_freqs::AbstractArray{Int64},
+    total_energies::AbstractArray{Int64},
+    tlist::AbstractArray{<:Number},
+    qlist::AbstractArray{<:Number},
+    pUsadel::BilayerParameters,
+    use_spectral::Bool,
+)::Tuple{AbstractArray{<:Number},AbstractArray{<:Number}}
     current = zeros(length(qlist), length(tlist))
     error = zeros(length(qlist), length(tlist))
     # integral of kth chebyshev T polynomial
-    int_Tk = (1 .+ (-1).^(0:pUsadel.N_grid-1))./(1 .- (0:pUsadel.N_grid-1).^2)
+    int_Tk = (1 .+ (-1) .^ (0:pUsadel.N_grid-1)) ./ (1 .- (0:pUsadel.N_grid-1) .^ 2)
     int_Tk[2] = 0
     for (ti, t) in enumerate(tlist)
         for (qi, q) in enumerate(qlist)
-            pEnergy = EnergyParameters(matsubara_freqs[1:total_energies[ti,qi],ti,qi], false)
-            sum_sin2_theta = zeros(2*pUsadel.N_grid)
+            pEnergy =
+                EnergyParameters(matsubara_freqs[1:total_energies[ti, qi], ti, qi], false)
+            sum_sin2_theta = zeros(2 * pUsadel.N_grid)
             sin2_theta = similar(sum_sin2_theta)
-            thetahat = uhat[slice_theta(pUsadel, pEnergy),ti,qi]
+            thetahat = uhat[slice_theta(pUsadel, pEnergy), ti, qi]
             for ne = 1:pEnergy.N_energy
-                for i=1:2
-                    theta = use_spectral ? chebyshev_values(thetahat[slice_theta_ne(ne, pUsadel, i)], pUsadel.r2r_plan) : thetahat[slice_theta_ne(ne, pUsadel, i)]
-                    l = i == 1 ? pUsadel.ls/pUsadel.l : pUsadel.ln/pUsadel.l
-                    DrNr = i == 1 ? 1 : pUsadel.Dr*pUsadel.Nr
-                    sin2_theta[(i-1)*pUsadel.N_grid+1:i*pUsadel.N_grid] = sin.(theta).^2 .* (l*DrNr)
+                for i = 1:2
+                    theta =
+                        use_spectral ?
+                        chebyshev_values(
+                            thetahat[slice_theta_ne(ne, pUsadel, i)],
+                            pUsadel.r2r_plan,
+                        ) : thetahat[slice_theta_ne(ne, pUsadel, i)]
+                    l = i == 1 ? pUsadel.ls / pUsadel.l : pUsadel.ln / pUsadel.l
+                    DrNr = i == 1 ? 1 : pUsadel.Dr * pUsadel.Nr
+                    sin2_theta[(i-1)*pUsadel.N_grid+1:i*pUsadel.N_grid] =
+                        sin.(theta) .^ 2 .* (l * DrNr)
                 end
                 # 1/n^2 interpolation
                 nm = pEnergy.matsubara_freqs[ne] + 1
-                dH = pEnergy.harmonic_numbers[2,ne+1] - pEnergy.harmonic_numbers[2,ne]
-                sum_sin2_theta += sin2_theta.*(nm^2*dH)
+                dH = pEnergy.harmonic_numbers[2, ne+1] - pEnergy.harmonic_numbers[2, ne]
+                sum_sin2_theta += sin2_theta .* (nm^2 * dH)
             end
             # divide center point by 2 so we average contribution of the two overlapping gridpoints
             sum_sin2_theta[pUsadel.N_grid:pUsadel.N_grid+1] ./= 2
@@ -213,18 +296,28 @@ function calculate_current(
             if use_spectral
                 # perform integration by transforming to coefficient space and using
                 # analytic expression for integral of Chebyshev basis polynomials
-                j = chebyshev_coeffs(q*t*(sum_sin2_theta[1:pUsadel.N_grid]), pUsadel.r2r_plan)
-                current[qi,ti] = sum(int_Tk.*j)/2
+                j = chebyshev_coeffs(
+                    q * t * (sum_sin2_theta[1:pUsadel.N_grid]),
+                    pUsadel.r2r_plan,
+                )
+                current[qi, ti] = sum(int_Tk .* j) / 2
                 # calculate error
-                j_err = chebyshev_coeffs(q*t*(sin2_theta[1:pUsadel.N_grid]), pUsadel.r2r_plan)
-                error[qi,ti] = sum(int_Tk.*j_err)/2
+                j_err = chebyshev_coeffs(
+                    q * t * (sin2_theta[1:pUsadel.N_grid]),
+                    pUsadel.r2r_plan,
+                )
+                error[qi, ti] = sum(int_Tk .* j_err) / 2
             else
-                current[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sum_sin2_theta[1:pUsadel.N_grid])
-                error[qi,ti] = q*t*trapz(range(0,1,pUsadel.N_grid), sin2_theta[1:pUsadel.N_grid])
+                current[qi, ti] =
+                    q *
+                    t *
+                    trapz(range(0, 1, pUsadel.N_grid), sum_sin2_theta[1:pUsadel.N_grid])
+                error[qi, ti] =
+                    q * t * trapz(range(0, 1, pUsadel.N_grid), sin2_theta[1:pUsadel.N_grid])
             end
             # scale by zero-temperature depairing current
-            current[qi,ti] *= 4*pi/(1.76^1.5)/1.491
-            error[qi,ti] *= 4*pi/(1.76^1.5)/1.491
+            current[qi, ti] *= 4 * pi / (1.76^1.5) / 1.491
+            error[qi, ti] *= 4 * pi / (1.76^1.5) / 1.491
         end
     end
     return current, error
