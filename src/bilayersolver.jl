@@ -37,71 +37,46 @@ function solve_usadel_simultaneous(
         pUsadel::BilayerParameters,
         theta_rel_tol::Float64,
         theta_end_tol::Float64)::Tuple{AbstractArray{<:Number}, AbstractArray{Int}, AbstractArray{Int}}
-    # start with initial guess for number and spacing of energies
-    # e.g. 10 unit-spaced and 10 log-spaced up to 1000
-    #energies = [0:9; Int.(round.(2 .^ range(1.1*log2(10), 10, 10)))]
-    energies = construct_energies(10, 256, 16)
-    #energies = [0:29; Int.(round.(1.25.^range(15.5,35,20)))]
-    #energies = [0:19; Int.(round.(2 .^range(1.1*log2(20),10,10)))]
-    #energies = [0:29; Int.(round.(1.25.^range(15.5,35,20)))]
     # allocate solution
     size_u_max = (pUsadel.ss ? 0 : -pUsadel.N_grid) + (2*pUsadel.N_energy_max+2)*pUsadel.N_grid
     u = zeros(Float64, size_u_max, length(tlist), length(qlist))
     # since number of energies (and specific energies) are variable, save what was used
     matsubara_freqs = zeros(Int, pUsadel.N_energy_max, length(tlist), length(qlist))
     total_energies = zeros(Int, length(tlist), length(qlist))
-    # track initial energy info
-    total_energies[1,1] = length(energies)
-    matsubara_freqs[1:total_energies[1,1],1,1] = energies
-    pEnergy = EnergyParameters(energies, false)
-    # generate initial guess
-    # ones for delta, zeros for theta
-    N_theta = pUsadel.N_grid*length(energies)
-    N_delta = pUsadel.N_grid
-    uinit = generate_uhat(ones(N_theta), ones(N_theta), ones(N_delta), ones(N_delta), pUsadel, pEnergy);
-    # create preconditioner
-    Tinv_theta = lu(sparse(1.0I,2,2)) # declare it so that it's visible in scope of Newton calls
-    Tinv_usadel = lu(sparse(1.0I,2,2))
-    if pUsadel.ss
-        Tinv_delta = lu(sparse(1.0I, 2*pUsadel.N_grid, 2*pUsadel.N_grid))
-    else
-        Tinv_delta = lu(sparse(1.0I, pUsadel.N_grid, pUsadel.N_grid))
-    end
-    if pSolver.matrix_free
-        T_theta = theta_preconditioner(uinit, tlist[1], qlist[1], pSolver, pUsadel, pEnergy)
-        T_usadel = usadel_preconditioner(T_theta, pUsadel, pEnergy)
-        Tinv_theta = lu(T_usadel[slice_theta(pUsadel, pEnergy),slice_theta(pUsadel, pEnergy)])
-        Tinv_usadel = lu(T_usadel)
-    end
-    @showprogress for (ti, t) = enumerate(tlist)
+    # progress bar
+    progress = Progress(length(qlist)*length(tlist); dt=0.5, showspeed=true)
+    Threads.@threads for ti = 1:length(tlist)
+        t = tlist[ti]
+        local pEnergy, Tinv_usadel, T_theta, energies
         for (qi, q) = enumerate(qlist)
-            if (qi == 1) && (ti == 1)
-                # very first iteration of solver
-                # compute initial condition to first order by solving for theta
-                # while holding delta constant
-                u[1:size_u(pUsadel, pEnergy),1,1] = uinit
-                _, u[slice_theta(pUsadel, pEnergy),1,1] = Newton(
-                        (uguess) -> f_theta(uguess, u[slice_delta(pUsadel),1,1], q, t,
-                                            pUsadel, pSolver.use_spectral, pEnergy),
-                        Tinv_theta, u[slice_theta(pUsadel, pEnergy),1,1], pSolver
-                )
-                # apply self-consistency equation to get delta from previously-solved-for theta
-                _, u[slice_delta(pUsadel),1,1] = Newton(
-                        (uguess) -> f_delta(uguess, u[slice_theta(pUsadel, pEnergy),1,1], t,
-                                            pUsadel, pSolver.use_spectral, pEnergy),
-                        Tinv_delta, u[slice_delta(pUsadel),1,1], pSolver
-                )
-            else
-                # use previous guesses to speed up solver
-                if (qi == 1)
-                    u[:,ti,1] = u[:,ti-1,1] # initial guess is first qi for previous ti
-                else
-                    u[:,ti,qi] = u[:,ti,qi-1] # initial guess is previous qi
+            if (qi == 1)
+                # start with initial guess for number and spacing of energies
+                energies = construct_energies(10, 256, 16)
+                # track initial energy info
+                total_energies[ti,qi] = length(energies)
+                matsubara_freqs[1:total_energies[ti,qi],1,1] = energies
+                pEnergy = EnergyParameters(energies, false)
+                # generate initial guess
+                # ones for delta, zeros for theta
+                size_uinit = size_u(pUsadel, pEnergy)
+                N_theta = pUsadel.N_grid*pEnergy.N_energy
+                N_delta = pUsadel.N_grid
+                uinit = generate_uhat(ones(N_theta), ones(N_theta), ones(N_delta), ones(N_delta), pUsadel, pEnergy);
+                u[1:size_uinit,ti,qi] = uinit
+                # create preconditioner
+                Tinv_usadel = Vector{SparseArrays.UMFPACK.UmfpackLU{<:Number, Int64}}(undef, length(tlist))
+                if pSolver.matrix_free
+                    T_theta = theta_preconditioner(uinit, t, q, pSolver, pUsadel, pEnergy)
+                    T_usadel = usadel_preconditioner(T_theta, pUsadel, pEnergy)
+                    Tinv_usadel = lu(T_usadel)
                 end
+            else
+                # use previous solution to improve iterative solver convergence
+                u[:,ti,qi] = u[:,ti,qi-1]
             end
+            # adaptively change the matsubara frequency interpolation
             converged = false
             while (pEnergy.N_energy < pUsadel.N_energy_max) && (!converged)
-                println("ti = $(ti), qi = $(qi)")
                 _, u[1:size_u(pUsadel, pEnergy),ti,qi] = Newton(
                         (uguess) -> f_usadel(uguess, q, t, pUsadel, pSolver.use_spectral, pEnergy),
                         Tinv_usadel, u[1:size_u(pUsadel, pEnergy),ti,qi], pSolver
@@ -112,30 +87,25 @@ function solve_usadel_simultaneous(
                 theta_p = chebyshev_values(thetahat[slice_theta_ne(N_mid-1, pUsadel, 1)], pUsadel.r2r_plan)[end]
                 midpoint_match = abs(sin(theta)-sin(theta_p)*(N_mid-1)/N_mid)/abs(sin(theta))
                 if midpoint_match < theta_rel_tol
-                    println("good match to 1/n at N_mid = $(N_mid): |$(sin(theta))-$(sin(theta_p))*$((N_mid-1)/N_mid)|/|$(sin(theta))| = $(midpoint_match)")
-                    theta_end = chebyshev_values(thetahat[slice_theta_ne(pEnergy.N_energy, pUsadel, 1)], pUsadel.r2r_plan)[end]
-                    if theta_end < theta_end_tol
-                        println("theta_end = $(theta_end) is sufficiently small")
+                    thetahat_end = thetahat[slice_theta_ne(pEnergy.N_energy, pUsadel, 1)]
+                    if theta_end_tol > (pSolver.use_spectral ? chebyshev_values(thetahat_end, pUsadel.r2r_plan)[end] : thetahat_end)
                         converged = true
                     else
                         # if theta at high energies isn't sufficiently small,
                         # then increase number of energies and try again
+                        N_mid_new = N_mid
                         N_new = clamp(Int(round(N_mid+1.1*(pEnergy.N_energy-N_mid))), 1, pUsadel.N_energy_max)
-                        energies = construct_energies(N_mid, Int(round(1.5*pEnergy.matsubara_freqs[end])), N_new)
-                        println("theta_end = $(theta_end) is too big, increasing number of energies")
-                        println(energies)
+                        n_end_new = Int(round(1.5*pEnergy.matsubara_freqs[end]))
                     end
                 else
                     # if theta doesn't follow 1/n behavior at N_unitspaced_energy
                     # then increase N_unitspaced_energy
-                    N_logspace = pEnergy.N_energy - N_mid
-                    N_mid_new = clamp(Int(round(1.2*N_mid)), 1, pUsadel.N_energy_max - N_logspace)
+                    N_mid_new = clamp(Int(round(1.2*N_mid)), 1, pUsadel.N_energy_max - (pEnergy.N_energy - N_mid))
                     N_new = pEnergy.N_energy + (N_mid_new - N_mid)
-                    energies = construct_energies(N_mid_new, pEnergy.matsubara_freqs[end], N_new)
-                    println("poor match to 1/n at N_mid = $(N_mid): |$(sin(theta))-$(sin(theta_p))*$((N_mid-1)/N_mid)|/|$(sin(theta))| = $(midpoint_match), increasing number of energies")
-                    println(energies)
+                    n_end_new = pEnergy.matsubara_freqs[end]
                 end
                 if (!converged)
+                    energies = construct_energies(N_mid_new, n_end_new, N_new)
                     # update energies
                     total_energies[ti,qi] = length(energies)
                     matsubara_freqs[1:total_energies[ti,qi],ti,qi] = energies
@@ -150,8 +120,9 @@ function solve_usadel_simultaneous(
                 end
             end
             if (!converged)
-                println("warning: did not  converge")
+                println("[q=$(q), t=$(t)] WARNING did not converge")
             end
+            next!(progress)
         end
     end
     return u, matsubara_freqs, total_energies
