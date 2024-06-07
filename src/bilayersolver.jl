@@ -44,7 +44,8 @@ function solve_usadel_simultaneous(
     matsubara_freqs = zeros(Int, pUsadel.N_energy_max, length(tlist), length(qlist))
     total_energies = zeros(Int, length(tlist), length(qlist))
     # progress bar
-    progress = Progress(length(qlist)*length(tlist); dt=0.5, showspeed=true)
+    progress = Progress(length(qlist)*length(tlist); dt=0.1, showspeed=true)
+    ProgressMeter.ijulia_behavior(:clear)
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
         local pEnergy, Tinv_usadel, T_theta, energies
@@ -61,7 +62,7 @@ function solve_usadel_simultaneous(
                 size_uinit = size_u(pUsadel, pEnergy)
                 N_theta = pUsadel.N_grid*pEnergy.N_energy
                 N_delta = pUsadel.N_grid
-                uinit = generate_uhat(ones(N_theta), ones(N_theta), ones(N_delta), ones(N_delta), pUsadel, pEnergy);
+                uinit = generate_uhat(ones(N_theta), ones(N_theta), ones(N_delta), ones(N_delta), pUsadel, pEnergy, pSolver.use_spectral)
                 u[1:size_uinit,ti,qi] = uinit
                 # create preconditioner
                 Tinv_usadel = Vector{SparseArrays.UMFPACK.UmfpackLU{<:Number, Int64}}(undef, length(tlist))
@@ -76,19 +77,27 @@ function solve_usadel_simultaneous(
             end
             # adaptively change the matsubara frequency interpolation
             converged = false
+            gcr_max_iter = 0
+            newton_iter = 0
             while (pEnergy.N_energy < pUsadel.N_energy_max) && (!converged)
-                _, u[1:size_u(pUsadel, pEnergy),ti,qi] = Newton(
+                gcr_max_iter, newton_err, u[1:size_u(pUsadel, pEnergy),ti,qi] = Newton(
                         (uguess) -> f_usadel(uguess, q, t, pUsadel, pSolver.use_spectral, pEnergy),
                         Tinv_usadel, u[1:size_u(pUsadel, pEnergy),ti,qi], pSolver
                 )
+                newton_iter = length(newton_err)
                 thetahat = u[slice_theta(pUsadel, pEnergy),ti,qi]
                 N_mid = pEnergy.N_unitspaced_energy
-                theta = chebyshev_values(thetahat[slice_theta_ne(N_mid, pUsadel, 1)], pUsadel.r2r_plan)[end]
-                theta_p = chebyshev_values(thetahat[slice_theta_ne(N_mid-1, pUsadel, 1)], pUsadel.r2r_plan)[end]
+                if pSolver.use_spectral
+                    theta = chebyshev_values(thetahat[slice_theta_ne(N_mid, pUsadel, 1)], pUsadel.r2r_plan)[end]
+                    theta_p = chebyshev_values(thetahat[slice_theta_ne(N_mid-1, pUsadel, 1)], pUsadel.r2r_plan)[end]
+                else
+                    theta = thetahat[slice_theta_ne(N_mid, pUsadel, 1)][1]
+                    theta_p = thetahat[slice_theta_ne(N_mid-1, pUsadel, 1)][1]
+                end
                 midpoint_match = abs(sin(theta)-sin(theta_p)*(N_mid-1)/N_mid)/abs(sin(theta))
                 if midpoint_match < theta_rel_tol
                     thetahat_end = thetahat[slice_theta_ne(pEnergy.N_energy, pUsadel, 1)]
-                    if theta_end_tol > (pSolver.use_spectral ? chebyshev_values(thetahat_end, pUsadel.r2r_plan)[end] : thetahat_end)
+                    if theta_end_tol > (pSolver.use_spectral ? chebyshev_values(thetahat_end, pUsadel.r2r_plan)[end] : thetahat_end[1])
                         converged = true
                     else
                         # if theta at high energies isn't sufficiently small,
@@ -120,9 +129,11 @@ function solve_usadel_simultaneous(
                 end
             end
             if (!converged)
-                println("[q=$(q), t=$(t)] WARNING did not converge")
+                println("WARNING did not converge: [q=$(q), t=$(t) ")
             end
-            next!(progress)
+            flush(stdout)
+            next!(progress; showvalues=[(:gcr_max_iter,gcr_max_iter), (:newton_iter,newton_iter)])
+            flush(stdout)
         end
     end
     return u, matsubara_freqs, total_energies
