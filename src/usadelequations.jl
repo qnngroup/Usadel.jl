@@ -37,12 +37,13 @@ end
 function split_thetahat(
         thetahat::Vector{<:Number},
         p::BilayerParameters,
-        pE::EnergyParameters)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number}}
+        pE::EnergyParameters,
+        use_spectral::Bool)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number}}
     theta_bot = zeros(eltype(thetahat), p.N_grid, pE.N_energy)
     theta_top = zeros(eltype(thetahat), p.N_grid, pE.N_energy)
     for ne = 1:pE.N_energy
-        theta_bot[:,ne] = chebyshev_values(thetahat[slice_theta_ne(ne, p, 1)], p.r2r_plan)
-        theta_top[:,ne] = chebyshev_values(thetahat[slice_theta_ne(ne, p, 2)], p.r2r_plan)
+        theta_bot[:,ne] = use_spectral ? chebyshev_values(thetahat[slice_theta_ne(ne, p, 1)], p.r2r_plan) : thetahat[slice_theta_ne(ne, p, 1)]
+        theta_top[:,ne] = use_spectral ? chebyshev_values(thetahat[slice_theta_ne(ne, p, 2)], p.r2r_plan) : thetahat[slice_theta_ne(ne, p, 2)]
     end
     return theta_bot, theta_top
 end
@@ -50,14 +51,15 @@ end
 function split_uhat(
         uhat::Vector{<:Number},
         p::BilayerParameters,
-        pE::EnergyParameters)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number},
+        pE::EnergyParameters,
+        use_spectral::Bool)::Tuple{AbstractArray{<:Number}, AbstractArray{<:Number},
                                      Vector{Float64}, Vector{Float64}}
-    delta_bot = chebyshev_values(uhat[slice_delta(p)[slice_delta(p, 1)]], p.r2r_plan)
+    delta_bot = use_spectral ? chebyshev_values(uhat[slice_delta(p)[slice_delta(p, 1)]], p.r2r_plan) : uhat[slice_delta(p)[slice_delta(p, 1)]]
     delta_top = zeros(p.N_grid)
     if p.ss
-        delta_top = chebyshev_values(uhat[slice_delta(p)[slice_delta(p, 2)]], p.r2r_plan)
+        delta_top = use_spectral ? chebyshev_values(uhat[slice_delta(p)[slice_delta(p, 2)]], p.r2r_plan) : uhat[slice_delta(p)[slice_delta(p, 2)]]
     end
-    theta_bot, theta_top = split_thetahat(uhat[slice_theta(p, pE)], p, pE)
+    theta_bot, theta_top = split_thetahat(uhat[slice_theta(p, pE)], p, pE, use_spectral)
     return theta_bot, theta_top, delta_bot, delta_top
 end
 
@@ -68,16 +70,19 @@ function generate_uhat(
         delta_bot::Vector{Float64},
         delta_top::Vector{Float64},
         p::BilayerParameters,
-        pE::EnergyParameters)::Vector{<:Number}
+        pE::EnergyParameters,
+        use_spectral::Bool)::Vector{<:Number}
     size_uhat = (p.ss ? 0 : -p.N_grid) + (2*pE.N_energy+2)*p.N_grid
     uhat = zeros(eltype(theta_bot), size_uhat)
-    uhat[slice_delta(p)[slice_delta(p, 1)]] = chebyshev_coeffs(delta_bot, p.r2r_plan)
+    uhat[slice_delta(p)[slice_delta(p, 1)]] = use_spectral ? chebyshev_coeffs(delta_bot, p.r2r_plan) : delta_bot
     if p.ss
-        uhat[slice_delta(p)[slice_delta(p, 2)]] = chebyshev_coeffs(delta_top, p.r2r_plan)
+        uhat[slice_delta(p)[slice_delta(p, 2)]] = use_spectral ? chebyshev_coeffs(delta_top, p.r2r_plan) : delta_bot
     end
     for ne = 1:pE.N_energy
-        theta_bot_ne = chebyshev_coeffs(theta_bot[(ne-1)*p.N_grid+1:ne*p.N_grid], p.r2r_plan)
-        theta_top_ne = chebyshev_coeffs(theta_top[(ne-1)*p.N_grid+1:ne*p.N_grid], p.r2r_plan)
+        theta_bot_slice = theta_bot[(ne-1)*p.N_grid+1:ne*p.N_grid]
+        theta_top_slice = theta_top[(ne-1)*p.N_grid+1:ne*p.N_grid]
+        theta_bot_ne = use_spectral ? chebyshev_coeffs(theta_bot_slice, p.r2r_plan) : theta_bot_slice
+        theta_top_ne = use_spectral ? chebyshev_coeffs(theta_top_slice, p.r2r_plan) : theta_top_slice
         uhat[slice_theta(p, pE)[slice_theta_ne(ne, p, 1)]] = theta_bot_ne
         uhat[slice_theta(p, pE)[slice_theta_ne(ne, p, 2)]] = theta_top_ne
     end
@@ -90,8 +95,9 @@ function generate_uhat(
         theta_top::Vector{<:Number},
         delta_bot::Vector{Float64},
         p::BilayerParameters,
-        pE::EnergyParameters)::Vector{<:Number}
-    return generate_uhat(theta_bot, theta_top, delta_bot, zeros(p.N_grid), p, pE)
+        pE::EnergyParameters,
+        use_spectral::Bool)::Vector{<:Number}
+    return generate_uhat(theta_bot, theta_top, delta_bot, zeros(p.N_grid), p, pE, use_spectral)
 end
 
 function f_theta(
@@ -147,8 +153,8 @@ function f_theta(
                 theta = u_theta[theta_slice]
                 l = i == 1 ? p.ls : p.ln
                 Dr = i == 1 ? 1 : p.Dr
-                usadel = (-2*theta[2:end-1] + theta[1:end-2] + theta[3:end]).*(p.N_grid/l)^2 + ((2).*delta[:,i].*cos.(theta) - sin.(theta).*((E .+ (Dr*q^2).*cos(theta))))[2:end-1]
-                f[theta_slice[3:end]] = usadel[1:end-2]
+                usadel = (-2*theta[2:end-1] + theta[1:end-2] + theta[3:end]).*(p.N_grid/l)^2 + (1/Dr) .* ((2).*delta[:,i].*cos.(theta) - sin.(theta).*((E .+ (Dr*q^2).*cos.(theta))))[2:end-1]
+                f[theta_slice[3:end]] = usadel
                 # Neumann BC with vacuum
                 if i == 1
                     f[theta_slice[1]] = p.N_grid*(theta[1] - theta[2])

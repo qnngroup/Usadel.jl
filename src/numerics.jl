@@ -88,15 +88,19 @@ function MFGCR(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, I
     return rnorms[1:j], du
 end
 
-function Newton(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, Int64}, uprev::Vector{<:Number}, pSolver::JFNKParameters)::Tuple{Vector{Float64}, Vector{<:Number}}
+function Newton(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, Int64}, uprev::Vector{<:Number}, pSolver::JFNKParameters)::Tuple{Int, Vector{Float64}, Vector{<:Number}}
     unext = uprev[:]
     unorm = norm(uprev, Inf)
     error = ones(pSolver.pNewton.max_iter)
     k = 1
     dk = similar(unext)
+    gcr_max_iter = 0
     while (error[k] > max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel*unorm)) & (k < pSolver.pNewton.max_iter)
         if (pSolver.matrix_free)
             rGCR, dk = MFGCR(feval, Tinv, unext, pSolver.pGCR)
+            if length(rGCR) > gcr_max_iter
+                gcr_max_iter = length(rGCR)
+            end
         else
             Jf = Jacobian_FD(feval, unext, 1e-6)
             droptol!(Jf, 1e-6)
@@ -106,7 +110,7 @@ function Newton(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, 
         error[k+1] = norm(dk, Inf)
         k = k + 1
     end
-    return error[1:k], unext
+    return gcr_max_iter, error[1:k], unext
 end
 
 function Jacobian_FD(feval::Function, u0::Vector{<:Number}, eps::Float64)::AbstractArray{<:Number}
