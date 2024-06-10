@@ -47,6 +47,7 @@ function usadel_preconditioner(
     return Jf_usadel
 end
 
+
 function solve_usadel_simultaneous(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
@@ -54,6 +55,53 @@ function solve_usadel_simultaneous(
     pUsadel::BilayerParameters,
     theta_rel_tol::Float64,
     theta_end_tol::Float64,
+    progress_bar::Bool,
+)::Tuple{AbstractArray{<:Number},AbstractArray{Int},AbstractArray{Int}}
+    initial_energies = construct_energies(10, 256, 16)
+    return solve_usadel_simultaneous(
+        tlist,
+        qlist,
+        pSolver,
+        pUsadel,
+        theta_rel_tol,
+        theta_end_tol,
+        true,
+        initial_energies,
+        progress_bar,
+    )
+end
+
+function solve_usadel_simultaneous(
+    tlist::AbstractArray{Float64},
+    qlist::AbstractArray{Float64},
+    pSolver::JFNKParameters,
+    pUsadel::BilayerParameters,
+    energies::Vector{Int},
+    progress_bar::Bool,
+)::Tuple{AbstractArray{<:Number},AbstractArray{Int},AbstractArray{Int}}
+    return solve_usadel_simultaneous(
+        tlist,
+        qlist,
+        pSolver,
+        pUsadel,
+        0.0,
+        0.0,
+        false,
+        energies,
+        progress_bar,
+    )
+end
+
+function solve_usadel_simultaneous(
+    tlist::AbstractArray{Float64},
+    qlist::AbstractArray{Float64},
+    pSolver::JFNKParameters,
+    pUsadel::BilayerParameters,
+    theta_rel_tol::Float64,
+    theta_end_tol::Float64,
+    adaptive_energy::Bool,
+    initial_energies::Vector{Int},
+    progress_bar::Bool,
 )::Tuple{AbstractArray{<:Number},AbstractArray{Int},AbstractArray{Int}}
     # allocate solution
     size_u_max =
@@ -72,7 +120,7 @@ function solve_usadel_simultaneous(
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 # start with initial guess for number and spacing of energies
-                energies = construct_energies(10, 256, 16)
+                energies = initial_energies
                 # track initial energy info
                 total_energies[ti, qi] = length(energies)
                 matsubara_freqs[1:total_energies[ti, qi], 1, 1] = energies
@@ -115,6 +163,13 @@ function solve_usadel_simultaneous(
                     pSolver,
                 )
                 newton_iter = length(newton_err)
+                if (!adaptive_energy)
+                    converged = true
+                    # save energy info
+                    total_energies[ti, qi] = length(energies)
+                    matsubara_freqs[1:total_energies[ti, qi], ti, qi] = energies
+                    break
+                end
                 thetahat = u[slice_theta(pUsadel, pEnergy), ti, qi]
                 N_mid = pEnergy.N_unitspaced_energy
                 if pSolver.use_spectral
@@ -180,12 +235,15 @@ function solve_usadel_simultaneous(
             if (!converged)
                 println("WARNING did not converge: [q=$(q), t=$(t) ")
             end
-            flush(stdout)
-            next!(
-                progress;
-                showvalues = [(:gcr_max_iter, gcr_max_iter), (:newton_iter, newton_iter)],
-            )
-            flush(stdout)
+            if (progress_bar)
+                next!(
+                    progress;
+                    showvalues = [
+                        (:gcr_max_iter, gcr_max_iter),
+                        (:newton_iter, newton_iter),
+                    ],
+                )
+            end
         end
     end
     return u, matsubara_freqs, total_energies

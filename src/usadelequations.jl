@@ -140,6 +140,10 @@ function f_theta(
 )::Vector{<:Number}
     # evaluates equations for updating theta, assuming a fixed delta
     f = similar(uhat_theta)
+    theta = zeros(eltype(uhat_theta), p.N_grid)
+    nonlinear = zeros(eltype(uhat_theta), p.N_grid)
+    cos_theta = zeros(eltype(uhat_theta), p.N_grid)
+    sin_theta = zeros(eltype(uhat_theta), p.N_grid)
     if use_spectral
         delta = zeros(p.N_grid, 2)
         delta[:, 1] = chebyshev_values(uhat_delta[slice_delta(p, 1)], p.r2r_plan)
@@ -152,44 +156,39 @@ function f_theta(
                 pE.continuous_energy ? -1im * pE.energies[ne] :
                 2 * pi * t * (2 * pE.matsubara_freqs[ne] + 1)
             # get theta_n/theta_s
-            theta_slices = [slice_theta_ne(ne, p, 1) slice_theta_ne(ne, p, 2)]
             for i = 1:2
-                theta_slice = theta_slices[:, i]
-                theta = chebyshev_values(uhat_theta[theta_slice], p.r2r_plan)
+                theta = chebyshev_values(uhat_theta[slice_theta_ne(ne, p, i)], p.r2r_plan)
+                cos_theta = cos.(theta)
+                sin_theta = sin.(theta)
                 l = i == 1 ? p.ls : p.ln
-                Dr = i == 1 ? 1 : p.Dr
-                usadel =
-                    p.D2 * uhat_theta[theta_slice] +
-                    ((l / 2)^2 / Dr) .* p.S1S0 * chebyshev_coeffs(
-                        (2) .* delta[:, i] .* cos.(theta) -
-                        sin.(theta) .* ((E .+ (Dr * q^2) .* cos.(theta))),
-                        p.r2r_plan,
-                    )
-                f[theta_slice[3:end]] = usadel[1:end-2]
+                Dr = i == 1 ? 1.0 : p.Dr
+                @views nonlinear = @. 2.0 * delta[:, i] * cos_theta -
+                   sin_theta * ((E + (Dr * q^2.0) * cos_theta))
+                @views f[slice_theta_ne(ne, p, i)] =
+                    p.D2 * uhat_theta[slice_theta_ne(ne, p, i)] +
+                    ((l / 2.0)^2.0 / Dr) .* p.S1S0 * chebyshev_coeffs(nonlinear, p.r2r_plan)
                 # Neumann BC with vacuum
-                f[theta_slice[1]] =
-                    (1 / p.N_grid^2) * sum(p.neumann[i, :] .* uhat_theta[theta_slice])
+                @views f[slice_theta_ne(ne, p, i)[end-1]] =
+                    sum(p.neumann[i, :] .* uhat_theta[slice_theta_ne(ne, p, i)])
             end
             # Dirichlet continuity BC
-            f[theta_slices[2, 1]] =
-                (1 / p.N_grid^2) * sum(
-                    p.dirichlet[1, :] .* uhat_theta[theta_slices[:, 2]] .-
-                    p.dirichlet[2, :] .* uhat_theta[theta_slices[:, 1]],
-                )
+            @views f[slice_theta_ne(ne, p, 1)[end]] = sum(
+                p.dirichlet[1, :] .* uhat_theta[slice_theta_ne(ne, p, 2)] .-
+                p.dirichlet[2, :] .* uhat_theta[slice_theta_ne(ne, p, 1)],
+            )
             # Neumann continuity BC
-            f[theta_slices[2, 2]] =
-                (1 / p.N_grid^2) * sum(
-                    (p.ls * p.Dr / p.ln) .*
-                    (p.neumann[1, :] .* uhat_theta[theta_slices[:, 2]]) .-
-                    p.neumann[2, :] .* uhat_theta[theta_slices[:, 1]],
-                )
+            @views f[slice_theta_ne(ne, p, 2)[end]] = sum(
+                (p.ls * p.Dr / p.ln) .*
+                (p.neumann[1, :] .* uhat_theta[slice_theta_ne(ne, p, 2)]) .-
+                p.neumann[2, :] .* uhat_theta[slice_theta_ne(ne, p, 1)],
+            )
         end
     else
         u_theta = uhat_theta
         delta = zeros(p.N_grid, 2)
-        delta[:, 1] = uhat_delta[slice_delta(p, 1)]
+        @views delta[:, 1] = uhat_delta[slice_delta(p, 1)]
         if p.ss
-            delta[:, 2] = uhat_delta[slice_delta(p, 2)]
+            @views delta[:, 2] = uhat_delta[slice_delta(p, 2)]
         end
         for ne = 1:pE.N_energy
             # energy term
@@ -197,36 +196,35 @@ function f_theta(
                 pE.continuous_energy ? -1im * pE.energies[ne] :
                 2 * pi * t * (2 * pE.matsubara_freqs[ne] + 1)
             # get theta_n/theta_s
-            theta_slices = [slice_theta_ne(ne, p, 1) slice_theta_ne(ne, p, 2)]
             for i = 1:2
-                theta_slice = theta_slices[:, i]
-                theta = u_theta[theta_slice]
+                @views theta = u_theta[slice_theta_ne(ne, p, i)]
                 l = i == 1 ? p.ls : p.ln
-                Dr = i == 1 ? 1 : p.Dr
-                usadel =
+                Dr = i == 1 ? 1.0 : p.Dr
+                f[slice_theta_ne(ne, p, i)] =
                     (-2 * theta[2:end-1] + theta[1:end-2] + theta[3:end]) .*
                     (p.N_grid / l)^2 +
-                    (1 / Dr) .* ((2).*delta[
-                        :,
-                        i,
-                    ].*cos.(theta)-sin.(theta).*((E.+(Dr*q^2).*cos.(theta))))[2:end-1]
-                f[theta_slice[3:end]] = usadel
-                # Neumann BC with vacuum
-                if i == 1
-                    f[theta_slice[1]] = p.N_grid * (theta[1] - theta[2])
-                else
-                    f[theta_slice[1]] = p.N_grid * (theta[end] - theta[end-1])
-                end
+                    (1 / Dr) .* (
+                        (2) .* delta[:, i] .* cos.(theta) -
+                        sin.(theta) .* ((E .+ (Dr * q^2) .* cos.(theta)))
+                    )
             end
+            # Neumann BC with vacuum
+            f[slice_theta_ne(ne, p, 1)[1]] = p.N_grid * (theta[1] - theta[2])
+            f[slice_theta_ne(ne, p, 2)[1]] = p.N_grid * (theta[end] - theta[end-1])
             # Dirichlet continuity BC
-            f[theta_slices[2, 1]] =
-                uhat_theta[theta_slices[end, 1]] - uhat_theta[theta_slices[1, 2]]
+            f[slice_theta_ne(ne, p, 1)[end]] =
+                uhat_theta[slice_theta_ne(ne, p, 1)[end]] -
+                uhat_theta[slice_theta_ne(ne, p, 2)[1]]
             # Neumann continuity BC
-            f[theta_slices[2, 2]] =
+            f[slice_theta_ne(ne, p, 2)[end]] =
                 p.N_grid * (
-                    (p.ls * p.Dr / p.ln) *
-                    (uhat_theta[theta_slices[2, 2]] - uhat_theta[theta_slices[1, 2]]) -
-                    (uhat_theta[theta_slices[end, 1]] - uhat_theta[theta_slices[end-1, 1]])
+                    (p.ls * p.Dr / p.ln) * (
+                        uhat_theta[slice_theta_ne(ne, p, 2)[2]] -
+                        uhat_theta[slice_theta_ne(ne, p, 2)[1]]
+                    ) - (
+                        uhat_theta[slice_theta_ne(ne, p, 1)[end]] -
+                        uhat_theta[slice_theta_ne(ne, p, 1)[end-1]]
+                    )
                 )
         end
     end
