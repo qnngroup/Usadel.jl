@@ -34,24 +34,24 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     return S0 ./ 2
 end
 
-function chebyshev_coeffs(u_n::Vector{<:Number}, p::FFTW.Plan)::Vector{<:Number}
+function chebyshev_coeffs!(u_n::Vector{<:Number}, p::FFTW.Plan)
     # p = FFTW.r2r(u_n, FFTW.REDFT00, 1)
-    uhat_k = (p * u_n) / (length(u_n) - 1)
+    p * u_n # in place
+    u_n ./= length(u_n) - 1.0
     # c_0, c_(N-1) = 2, c_k = 1 otherwise
-    uhat_k[1] /= 2
-    uhat_k[end] /= 2
-    return uhat_k
+    u_n[1] /= 2.0
+    u_n[end] /= 2.0
+    nothing
 end
 
-function chebyshev_values(uhat_k::Vector{<:Number}, p::FFTW.Plan)::Vector{<:Number}
+function chebyshev_values!(uhat_k::Vector{<:Number}, p::FFTW.Plan)
     # DCT is its own inverse, so undo division by c_k
-    uhat_k[1] *= 2
-    uhat_k[end] *= 2
+    uhat_k[1] *= 2.0
+    uhat_k[end] *= 2.0
     # p = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
-    u_n = (p * uhat_k) / 2
-    uhat_k[1] /= 2
-    uhat_k[end] /= 2
-    return u_n
+    p * uhat_k
+    uhat_k ./= 2.0
+    nothing
 end
 
 function MFGCR(
