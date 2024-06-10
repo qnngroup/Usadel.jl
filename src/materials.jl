@@ -46,7 +46,7 @@ struct BilayerParameters
     )
         u = rand(continuous_energy ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCT = FFTW.plan_r2r(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        pDCT = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2 (0:N_grid-1) .^ 2]'
         dirichlet = [(-1) .^ (0:N_grid-1) ones(N_grid)]'
         ls = S_layer.d / S_layer.xi

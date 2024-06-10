@@ -130,7 +130,7 @@ function solve_usadel_simultaneous(
                 size_uinit = size_u(pUsadel, pEnergy)
                 N_theta = pUsadel.N_grid * pEnergy.N_energy
                 N_delta = pUsadel.N_grid
-                uinit = generate_uhat(
+                uinit = generate_uhat!(
                     ones(N_theta),
                     ones(N_theta),
                     ones(N_delta),
@@ -173,14 +173,10 @@ function solve_usadel_simultaneous(
                 thetahat = u[slice_theta(pUsadel, pEnergy), ti, qi]
                 N_mid = pEnergy.N_unitspaced_energy
                 if pSolver.use_spectral
-                    theta = chebyshev_values(
-                        thetahat[slice_theta_ne(N_mid, pUsadel, 1)],
-                        pUsadel.r2r_plan,
-                    )[end]
-                    theta_p = chebyshev_values(
-                        thetahat[slice_theta_ne(N_mid - 1, pUsadel, 1)],
-                        pUsadel.r2r_plan,
-                    )[end]
+                    theta = thetahat[slice_theta_ne(N_mid, pUsadel, 1)],
+                    chebyshev_values!(theta, pUsadel.r2r_plan)[end]
+                    theta_p = thetahat[slice_theta_ne(N_mid - 1, pUsadel, 1)]
+                    chebyshev_values!(theta_p, pUsadel.r2r_plan)[end]
                 else
                     theta = thetahat[slice_theta_ne(N_mid, pUsadel, 1)][1]
                     theta_p = thetahat[slice_theta_ne(N_mid - 1, pUsadel, 1)][1]
@@ -189,11 +185,11 @@ function solve_usadel_simultaneous(
                     abs(sin(theta) - sin(theta_p) * (N_mid - 1) / N_mid) / abs(sin(theta))
                 if midpoint_match < theta_rel_tol
                     thetahat_end = thetahat[slice_theta_ne(pEnergy.N_energy, pUsadel, 1)]
-                    if theta_end_tol > (
-                        pSolver.use_spectral ?
-                        chebyshev_values(thetahat_end, pUsadel.r2r_plan)[end] :
-                        thetahat_end[1]
-                    )
+                    if pSolver.use_spectral
+                        chebyshev_values!(thetahat_end, pUsadel.r2r_plan)
+                    end
+                    if theta_end_tol >
+                       (pSolver.use_spectral ? thetahat_end[end] : thetahat_end[1])
                         converged = true
                     else
                         # if theta at high energies isn't sufficiently small,
@@ -264,7 +260,7 @@ function solve_theta_continuous_energy(
     # initial guess: ones for delta, zeros for theta
     N_theta = pUsadel.N_grid * pEnergy.N_energy
     N_delta = pUsadel.N_grid
-    uinit = generate_uhat(
+    uinit = generate_uhat!(
         ones(N_theta),
         ones(N_theta),
         ones(N_delta),
@@ -344,12 +340,10 @@ function calculate_current(
             thetahat = uhat[slice_theta(pUsadel, pEnergy), ti, qi]
             for ne = 1:pEnergy.N_energy
                 for i = 1:2
-                    theta =
-                        use_spectral ?
-                        chebyshev_values(
-                            thetahat[slice_theta_ne(ne, pUsadel, i)],
-                            pUsadel.r2r_plan,
-                        ) : thetahat[slice_theta_ne(ne, pUsadel, i)]
+                    theta = thetahat[slice_theta_ne(ne, pUsadel, i)]
+                    if (use_spectral)
+                        chebyshev_values!(theta, pUsadel.r2r_plan)
+                    end
                     l = i == 1 ? pUsadel.ls / pUsadel.l : pUsadel.ln / pUsadel.l
                     DrNr = i == 1 ? 1 : pUsadel.Dr * pUsadel.Nr
                     sin2_theta[(i-1)*pUsadel.N_grid+1:i*pUsadel.N_grid] =
@@ -368,16 +362,12 @@ function calculate_current(
             if use_spectral
                 # perform integration by transforming to coefficient space and using
                 # analytic expression for integral of Chebyshev basis polynomials
-                j = chebyshev_coeffs(
-                    q * t * (sum_sin2_theta[1:pUsadel.N_grid]),
-                    pUsadel.r2r_plan,
-                )
+                j = q * t * (sum_sin2_theta[1:pUsadel.N_grid])
+                chebyshev_coeffs!(j, pUsadel.r2r_plan)
                 current[qi, ti] = sum(int_Tk .* j) / 2
                 # calculate error
-                j_err = chebyshev_coeffs(
-                    q * t * (sin2_theta[1:pUsadel.N_grid]),
-                    pUsadel.r2r_plan,
-                )
+                j_err = q * t * (sin2_theta[1:pUsadel.N_grid])
+                chebyshev_coeffs!(j_err, pUsadel.r2r_plan)
                 error[qi, ti] = sum(int_Tk .* j_err) / 2
             else
                 current[qi, ti] =
