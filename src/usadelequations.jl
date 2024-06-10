@@ -223,10 +223,13 @@ function f_theta(
                 @views f[slice_theta_ne(ne, p, i)[2:end-1]] =
                     (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end]) .*
                     (p.N_grid / l)^2.0 + (1.0 / Dr) .* nonlinear[2:end-1]
+                # Neumann BC with vacuum
+                if i == 1
+                    f[slice_theta_ne(ne, p, 1)[1]] = theta[1] - theta[2]
+                else
+                    f[slice_theta_ne(ne, p, 2)[1]] = theta[end] - theta[end-1]
+                end
             end
-            # Neumann BC with vacuum
-            f[slice_theta_ne(ne, p, 1)[1]] = theta[1] - theta[2]
-            f[slice_theta_ne(ne, p, 2)[1]] = theta[end] - theta[end-1]
             # Dirichlet continuity BC
             f[slice_theta_ne(ne, p, 1)[end]] =
                 uhat_theta[slice_theta_ne(ne, p, 1)[end]] -
@@ -261,8 +264,7 @@ function f_delta(
     sum_sin_theta_i = zeros(p.N_grid)
     for ne = 1:pE.N_energy
         for i = 1:(p.ss ? 2 : 1)
-            slice = slice_theta_ne(ne, p, i)
-            sin_theta_i = uhat_theta[slice]
+            sin_theta_i = uhat_theta[slice_theta_ne(ne, p, i)]
             if (use_spectral)
                 chebyshev_values!(sin_theta_i, p.r2r_plan)
             end
