@@ -67,26 +67,33 @@ function MFGCR(
     du = zeros(eltype(u0), length(u0))
     p = zeros(eltype(u0), length(u0), pGCR.max_iter)
     Ap = zeros(eltype(u0), length(u0), pGCR.max_iter)
+    dp = zeros(eltype(u0), length(u0))
+    dAp = similar(dp)
     j = 1
     eps_x = 1e-9 * norm(u0, 2)
+    local beta = 0.0
     while (j < pGCR.max_iter)
         eps = eps_x / rnorms[j]
         if (rnorms[j] < max(pGCR.err_abs, rnorms[1] * pGCR.err_rel))
-            #println("GCR converged after $(j) iterations")
             return rnorms[1:j], du
         end
         p[:, j] = r
-        Ap[:, j] = Tinv \ (feval(u0 + eps .* p[:, j]) + r0) .* (1 / eps)
+        Ap[:, j] = (Tinv \ (feval(u0 + (eps .* r)) + r0))
+        @views Ap[:, j] .*= (1.0 / eps)
         if (j > 1)
             for i = 1:j-1
-                beta = Ap[:, j]' * Ap[:, i]
-                p[:, j] = p[:, j] - beta .* p[:, i]
-                Ap[:, j] = Ap[:, j] - beta .* Ap[:, i]
+                @views beta = Ap[:, j]' * Ap[:, i]
+                for k = 1:length(u0)
+                    dp[k] = beta * p[k, i]
+                    dAp[k] = beta * Ap[k, i]
+                    p[k, j] = p[k, j] - dp[k]
+                    Ap[k, j] = Ap[k, j] - dAp[k]
+                end
             end
         end
         norm_Ap = norm(Ap[:, j], 2)
-        Ap[:, j] = Ap[:, j] / norm_Ap
-        p[:, j] = p[:, j] / norm_Ap
+        @views Ap[:, j] = Ap[:, j] / norm_Ap
+        @views p[:, j] = p[:, j] / norm_Ap
         alpha = r' * Ap[:, j]
         du = du + alpha * p[:, j]
         r = r - alpha * Ap[:, j]
