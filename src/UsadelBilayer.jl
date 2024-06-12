@@ -31,7 +31,4 @@ export solve_usadel_simultaneous
 export solve_theta_continuous_energy
 export calculate_current
 
-export chebyshev_coeffs!
-export chebyshev_values!
-
 end
