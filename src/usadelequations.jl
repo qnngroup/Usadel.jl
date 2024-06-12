@@ -222,26 +222,30 @@ function f_theta(
                    sin_theta * ((E + (Dr * q^2.0) * cos_theta))
                 @views f[slice_theta_ne(ne, p, i)[2:end-1]] =
                     (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end]) .*
-                    (p.N_grid / l)^2.0 + (1.0 / Dr) .* nonlinear[2:end-1]
-                # Neumann BC with vacuum
+                    ((p.N_grid - 1.0) / l)^2.0 + (1.0 / Dr) .* nonlinear[2:end-1]
+                # Neumann BC with vacuum (forward/backward difference, 1/N^2 accuracy)
+                # https://en.wikipedia.org/wiki/Finite_difference_coefficient
                 if i == 1
-                    f[slice_theta_ne(ne, p, 1)[1]] = theta[1] - theta[2]
+                    f[slice_theta_ne(ne, p, 1)[1]] = -3 * theta[1] + 4 * theta[2] - theta[3]
                 else
-                    f[slice_theta_ne(ne, p, 2)[1]] = theta[end] - theta[end-1]
+                    f[slice_theta_ne(ne, p, 2)[1]] =
+                        3 * theta[end] - 4 * theta[end-1] + theta[end-2]
                 end
             end
             # Dirichlet continuity BC
             f[slice_theta_ne(ne, p, 1)[end]] =
                 uhat_theta[slice_theta_ne(ne, p, 1)[end]] -
                 uhat_theta[slice_theta_ne(ne, p, 2)[1]]
-            # Neumann continuity BC
+            # Neumann continuity BC (central difference)
             f[slice_theta_ne(ne, p, 2)[end]] =
                 (p.ls * p.Dr / p.ln) * (
-                    uhat_theta[slice_theta_ne(ne, p, 2)[2]] -
-                    uhat_theta[slice_theta_ne(ne, p, 2)[1]]
+                    -3 * uhat_theta[slice_theta_ne(ne, p, 2)[1]] +
+                    4 * uhat_theta[slice_theta_ne(ne, p, 2)[2]] -
+                    uhat_theta[slice_theta_ne(ne, p, 2)[3]]
                 ) - (
-                    uhat_theta[slice_theta_ne(ne, p, 1)[end]] -
-                    uhat_theta[slice_theta_ne(ne, p, 1)[end-1]]
+                    3 * uhat_theta[slice_theta_ne(ne, p, 1)[end]] -
+                    4 * uhat_theta[slice_theta_ne(ne, p, 1)[end-1]] +
+                    uhat_theta[slice_theta_ne(ne, p, 1)[end-2]]
                 )
         end
     end

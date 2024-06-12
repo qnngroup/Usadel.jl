@@ -117,6 +117,7 @@ function solve_usadel_simultaneous(
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
         local pEnergy, Tinv_usadel, T_theta, energies
+        theta = zeros(pUsadel.N_grid)
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 # start with initial guess for number and spacing of energies
@@ -172,24 +173,25 @@ function solve_usadel_simultaneous(
                 end
                 thetahat = u[slice_theta(pUsadel, pEnergy), ti, qi]
                 N_mid = pEnergy.N_unitspaced_energy
+                theta = thetahat[slice_theta_ne(N_mid, pUsadel, 1)]
+                theta_p = thetahat[slice_theta_ne(N_mid - 1, pUsadel, 1)]
                 if pSolver.use_spectral
-                    theta = thetahat[slice_theta_ne(N_mid, pUsadel, 1)],
-                    chebyshev_values!(theta, pUsadel.r2r_plan)[end]
-                    theta_p = thetahat[slice_theta_ne(N_mid - 1, pUsadel, 1)]
-                    chebyshev_values!(theta_p, pUsadel.r2r_plan)[end]
+                    chebyshev_values!(theta, pUsadel.r2r_plan)
+                    chebyshev_values!(theta_p, pUsadel.r2r_plan)
+                    reverse!(theta)
+                    reverse!(theta_p)
                 else
-                    theta = thetahat[slice_theta_ne(N_mid, pUsadel, 1)][1]
-                    theta_p = thetahat[slice_theta_ne(N_mid - 1, pUsadel, 1)][1]
                 end
                 midpoint_match =
-                    abs(sin(theta) - sin(theta_p) * (N_mid - 1) / N_mid) / abs(sin(theta))
+                    abs(sin(theta[1]) - sin(theta_p[1]) * (N_mid - 1) / N_mid) /
+                    abs(sin(theta[1]))
                 if midpoint_match < theta_rel_tol
                     thetahat_end = thetahat[slice_theta_ne(pEnergy.N_energy, pUsadel, 1)]
                     if pSolver.use_spectral
                         chebyshev_values!(thetahat_end, pUsadel.r2r_plan)
+                        reverse!(thetahat_end)
                     end
-                    if theta_end_tol >
-                       (pSolver.use_spectral ? thetahat_end[end] : thetahat_end[1])
+                    if theta_end_tol > thetahat_end[1]
                         converged = true
                     else
                         # if theta at high energies isn't sufficiently small,
@@ -229,16 +231,28 @@ function solve_usadel_simultaneous(
                 end
             end
             if (!converged)
-                println("WARNING did not converge: [q=$(q), t=$(t) ")
+                println("WARNING did not converge: [q=$(q), t=$(t)]")
             end
             if (progress_bar)
-                next!(
-                    progress;
-                    showvalues = [
-                        (:gcr_max_iter, gcr_max_iter),
-                        (:newton_iter, newton_iter),
-                    ],
-                )
+                if (adaptive_energy)
+                    next!(
+                        progress;
+                        showvalues = [
+                            (:gcr_max_iter, gcr_max_iter),
+                            (:newton_iter, newton_iter),
+                            (:N_mid, pEnergy.N_unitspaced_energy),
+                            (:N_energy, pEnergy.N_energy),
+                        ],
+                    )
+                else
+                    next!(
+                        progress;
+                        showvalues = [
+                            (:gcr_max_iter, gcr_max_iter),
+                            (:newton_iter, newton_iter),
+                        ],
+                    )
+                end
             end
         end
     end
