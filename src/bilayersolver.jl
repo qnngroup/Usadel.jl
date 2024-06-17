@@ -155,7 +155,7 @@ function solve_usadel_simultaneous(
             converged = false
             gcr_max_iter = 0
             newton_iter = 0
-            while (pEnergy.N_energy < pUsadel.N_energy_max) && (!converged)
+            while (pEnergy.N_energy <= pUsadel.N_energy_max) && (!converged)
                 gcr_max_iter, newton_err, u[1:size_u(pUsadel, pEnergy), ti, qi] = Newton(
                     (uguess) ->
                         f_usadel(uguess, q, t, pUsadel, pSolver.use_spectral, pEnergy),
@@ -216,6 +216,7 @@ function solve_usadel_simultaneous(
                     n_end_new = pEnergy.matsubara_freqs[end]
                 end
                 if (!converged)
+                    convergence_failure = pEnergy.N_energy == pUsadel.N_energy_max
                     energies = construct_energies(N_mid_new, n_end_new, N_new)
                     # update energies
                     total_energies[ti, qi] = length(energies)
@@ -224,6 +225,9 @@ function solve_usadel_simultaneous(
                     # update Jacobian
                     if pSolver.matrix_free
                         Tinv_usadel = lu(usadel_preconditioner(T_theta, pUsadel, pEnergy))
+                    end
+                    if (convergence_failure)
+                        break
                     end
                 else
                     total_energies[ti, qi] = length(energies)
