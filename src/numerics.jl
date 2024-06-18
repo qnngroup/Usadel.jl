@@ -14,7 +14,6 @@ struct JFNKParameters
     pGCR::IterativeParameters
     Jf_fd::Float64
     Jf_threshold::Float64
-    use_spectral::Bool
     matrix_free::Bool
 end
 

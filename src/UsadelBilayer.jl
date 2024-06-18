@@ -23,6 +23,7 @@ export Material
 export IterativeParameters
 export JFNKParameters
 export BilayerParameters
+export SolverParameters
 
 export split_thetahat!
 export generate_uhat!
