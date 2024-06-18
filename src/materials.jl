@@ -20,7 +20,8 @@ end
 
 struct BilayerParameters
     N_grid::Int # number of gridpoints
-    N_energy_max::Int # maximum number of energies/matsubara frequencies
+    N_energy::Int # number of quadrature points for Matsubara sum
+    N_matsubara::Int # index of Matsubara frequency at which to truncate (N_matsubara >> N_energy)
     ls::Float64 # dimensionless S-layer thickness (in xi)
     ln::Float64 # dimensionless N-layer thickness (in xi)
     l::Float64 # dimensionless total thickness (in xi)
@@ -33,13 +34,15 @@ struct BilayerParameters
     ss::Bool # true if structure is SS' instead of SN
     neumann::Array{Float64}
     dirichlet::Array{Float64}
+    euler_maclaurin::Array{Float64}
     D1::SparseMatrixCSC{Float64,Int}
     D2::SparseMatrixCSC{Float64,Int}
     S1S0::SparseMatrixCSC{Float64,Int}
     r2r_plan::FFTW.Plan
     function BilayerParameters(
         N_grid::Int,
-        N_energy_max::Int,
+        N_energy::Int,
+        N_matsubara::Int,
         continuous_energy::Bool,
         S_layer::Material,
         N_layer::Material,
@@ -49,6 +52,7 @@ struct BilayerParameters
         pDCT = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2 (0:N_grid-1) .^ 2]'
         dirichlet = [(-1) .^ (0:N_grid-1) ones(N_grid)]'
+        euler_maclaurin = construct_euler_maclaurin_terms(N_energy, N_matsubara)
         ls = S_layer.d / S_layer.xi
         ln = N_layer.d / S_layer.xi
         Dr = N_layer.D / S_layer.D
@@ -69,12 +73,46 @@ struct BilayerParameters
             N_layer.Tc > 0,
             neumann,
             dirichlet,
+            euler_maclaurin,
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
             pDCT,
         )
     end
+end
+
+function construct_euler_maclaurin_terms(N_energy::Int, N_matsubara::Int)::Array{Float64}
+    terms = zeros(N_energy)
+    terms[1:2:end] = N_matsubara ./ (1 .- (0:2:N_energy-1) .^ 2)
+    bernoulli_num = bernoulli_terms(2 * N_energy)
+    for n = 0:Int(floor((N_energy - 1) / 2))
+        terms[2*n+1] += -1
+        for k = 1:n
+            mrange = 0:2*k-2
+            terms[2*n+1] +=
+                2 *
+                bernoulli_num[2*k+1] *
+                (2 / N_matsubara)^(2 * k - 1) *
+                prod((4 * n^2 .- mrange .^ 2) ./ (2 .* mrange .+ 1))
+        end
+    end
+    return terms
+end
+
+function bernoulli_terms(N_max)::Array{BigFloat}
+    Bn = Array{BigFloat}(undef, N_max + 1)
+    for n = 0:N_max
+        krange = 0:n-1
+        if (n > 1) & (n % 2 == 1)
+            Bn[n+1] = 0
+        else
+            Bn[n+1] =
+                (n == 0 ? 1 : 0) / factorial(big(n)) -
+                sum(Bn[1:n] ./ (n .- krange .+ 1) ./ factorial.(big.(n .- krange)))
+        end
+    end
+    return Bn
 end
 
 struct EnergyParameters
