@@ -14,108 +14,136 @@ struct JFNKParameters
     pGCR::IterativeParameters
     Jf_fd::Float64
     Jf_threshold::Float64
-    use_spectral::Bool
     matrix_free::Bool
 end
 
 function diff(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
-    return (2^(lambda-1)*factorial(lambda-1)).*spdiagm(lambda => lambda:N-1)
+    return (2^(lambda - 1) * factorial(lambda - 1)) .* spdiagm(lambda => lambda:N-1)
 end
 
 function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     if lambda >= 1
-        return spdiagm(0 => lambda./(lambda .+ collect(0:N-1)), 2 => -lambda./(lambda .+ collect(2:N-1)))
+        return spdiagm(
+            0 => lambda ./ (lambda .+ collect(0:N-1)),
+            2 => -lambda ./ (lambda .+ collect(2:N-1)),
+        )
     end
-    S0 = spdiagm(0 => ones(N), 2 => -ones(N-2))
-    S0[1,1] = 2
+    S0 = spdiagm(0 => ones(N), 2 => -ones(N - 2))
+    S0[1, 1] = 2
     return S0 ./ 2
 end
 
-function chebyshev_coeffs(u_n::Vector{<:Number}, p::FFTW.Plan)::Vector{<:Number}
+function chebyshev_coeffs!(u_n::Vector{<:Number}, p::FFTW.Plan)
     # p = FFTW.r2r(u_n, FFTW.REDFT00, 1)
-    uhat_k = (p*u_n) / (length(u_n) - 1)
+    p * u_n # in place
+    u_n ./= length(u_n) - 1.0
     # c_0, c_(N-1) = 2, c_k = 1 otherwise
-    uhat_k[1] /= 2
-    uhat_k[end] /= 2
-    return uhat_k
+    u_n[1] /= 2.0
+    u_n[end] /= 2.0
+    nothing
 end
 
-function chebyshev_values(uhat_k::Vector{<:Number}, p::FFTW.Plan)::Vector{<:Number}
+function chebyshev_values!(uhat_k::Vector{<:Number}, p::FFTW.Plan)
     # DCT is its own inverse, so undo division by c_k
-    uhat_k[1] *= 2
-    uhat_k[end] *= 2
+    uhat_k[1] *= 2.0
+    uhat_k[end] *= 2.0
     # p = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
-    u_n = (p*uhat_k) / 2
-    uhat_k[1] /= 2
-    uhat_k[end] /= 2
-    return u_n
+    p * uhat_k
+    uhat_k ./= 2.0
+    nothing
 end
 
-function MFGCR(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, Int64}, u0::Vector{<:Number}, pGCR::IterativeParameters)::Tuple{Vector{Float64}, Vector{<:Number}}
+function MFGCR(
+    feval::Function,
+    Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
+    u0::Vector{<:Number},
+    pGCR::IterativeParameters,
+)::Tuple{Vector{Float64},Vector{<:Number}}
     r0 = -feval(u0)
-    r = Tinv\r0[:]
+    r = Tinv \ r0[:]
     rnorms = ones(pGCR.max_iter)
-    rnorms[1] = norm(r0,2)
+    rnorms[1] = norm(r0, 2)
     du = zeros(eltype(u0), length(u0))
-    p = zeros(eltype(u0), length(u0),pGCR.max_iter)
-    Ap = zeros(eltype(u0), length(u0),pGCR.max_iter)
+    p = zeros(eltype(u0), length(u0), pGCR.max_iter)
+    Ap = zeros(eltype(u0), length(u0), pGCR.max_iter)
+    dp = zeros(eltype(u0), length(u0))
+    dAp = similar(dp)
     j = 1
-    eps_x = 1e-9*norm(u0,2)
+    eps_x = 1e-9 * norm(u0, 2)
+    local beta = 0.0
     while (j < pGCR.max_iter)
         eps = eps_x / rnorms[j]
-        if (rnorms[j] < max(pGCR.err_abs, rnorms[1]*pGCR.err_rel))
-            #println("GCR converged after $(j) iterations")
+        if (rnorms[j] < max(pGCR.err_abs, rnorms[1] * pGCR.err_rel))
             return rnorms[1:j], du
         end
-        p[:,j] = r
-        Ap[:,j] = Tinv\(feval(u0 + eps.*p[:,j]) + r0).*(1/eps)
+        p[:, j] = r
+        Ap[:, j] = (Tinv \ (feval(u0 + (eps .* r)) + r0))
+        @views Ap[:, j] .*= (1.0 / eps)
         if (j > 1)
             for i = 1:j-1
-                beta = Ap[:,j]'*Ap[:,i]
-                p[:,j] = p[:,j] - beta.*p[:,i]
-                Ap[:,j] = Ap[:,j] - beta.*Ap[:,i]
+                @views beta = Ap[:, j]' * Ap[:, i]
+                for k = 1:length(u0)
+                    dp[k] = beta * p[k, i]
+                    dAp[k] = beta * Ap[k, i]
+                    p[k, j] = p[k, j] - dp[k]
+                    Ap[k, j] = Ap[k, j] - dAp[k]
+                end
             end
         end
-        norm_Ap = norm(Ap[:,j],2)
-        Ap[:,j] = Ap[:,j]/norm_Ap
-        p[:,j] = p[:,j]/norm_Ap
-        alpha = r'*Ap[:,j]
-        du = du + alpha*p[:,j]
-        r = r - alpha*Ap[:,j]
-        rnorms[j+1] = norm(r,2)
+        norm_Ap = norm(Ap[:, j], 2)
+        @views Ap[:, j] = Ap[:, j] / norm_Ap
+        @views p[:, j] = p[:, j] / norm_Ap
+        alpha = r' * Ap[:, j]
+        du = du + alpha * p[:, j]
+        r = r - alpha * Ap[:, j]
+        rnorms[j+1] = norm(r, 2)
         j = j + 1
     end
     return rnorms[1:j], du
 end
 
-function Newton(feval::Function, Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number, Int64}, uprev::Vector{<:Number}, pSolver::JFNKParameters)::Tuple{Vector{Float64}, Vector{<:Number}}
+function Newton(
+    feval::Function,
+    Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
+    uprev::Vector{<:Number},
+    pSolver::JFNKParameters,
+)::Tuple{Int,Vector{Float64},Vector{<:Number}}
     unext = uprev[:]
     unorm = norm(uprev, Inf)
     error = ones(pSolver.pNewton.max_iter)
     k = 1
     dk = similar(unext)
-    while (error[k] > max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel*unorm)) & (k < pSolver.pNewton.max_iter)
+    gcr_max_iter = 0
+    while (error[k] > max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm)) &
+          (k < pSolver.pNewton.max_iter)
         if (pSolver.matrix_free)
             rGCR, dk = MFGCR(feval, Tinv, unext, pSolver.pGCR)
+            if length(rGCR) > gcr_max_iter
+                gcr_max_iter = length(rGCR)
+            end
         else
             Jf = Jacobian_FD(feval, unext, 1e-6)
             droptol!(Jf, 1e-6)
-            dk = Jf\(-feval(unext))
+            dk = Jf \ (-feval(unext))
         end
         unext = unext + dk
         error[k+1] = norm(dk, Inf)
         k = k + 1
     end
-    return error[1:k], unext
+    return gcr_max_iter, error[1:k], unext
 end
 
-function Jacobian_FD(feval::Function, u0::Vector{<:Number}, eps::Float64)::AbstractArray{<:Number}
+function Jacobian_FD(
+    feval::Function,
+    u0::Vector{<:Number},
+    eps::Float64,
+)::AbstractArray{<:Number}
     Jf = spzeros(eltype(u0), length(u0), length(u0))
-    eps_x = max(norm(u0, Inf)*eps, 1e-12)
-    for i=1:length(u0)
+    eps_x = max(norm(u0, Inf) * eps, 1e-12)
+    for i = 1:length(u0)
         evet = zeros(length(u0))
         evet[i] = 1
-        Jf[:,i] = sparse((1/eps_x).*(feval(u0 + evet.*eps_x)-feval(u0)))
+        Jf[:, i] = sparse((1 / eps_x) .* (feval(u0 + evet .* eps_x) - feval(u0)))
     end
     return Jf
 end
