@@ -14,7 +14,6 @@ struct JFNKParameters
     pGCR::IterativeParameters
     Jf_fd::Float64
     Jf_threshold::Float64
-    use_spectral::Bool
     matrix_free::Bool
 end
 
@@ -34,9 +33,9 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     return S0 ./ 2
 end
 
-function chebyshev_coeffs!(u_n::Vector{<:Number}, p::FFTW.Plan)
-    # p = FFTW.r2r(u_n, FFTW.REDFT00, 1)
-    p * u_n # in place
+function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
+    # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
+    pDCT1 * u_n # in place
     u_n ./= length(u_n) - 1.0
     # c_0, c_(N-1) = 2, c_k = 1 otherwise
     u_n[1] /= 2.0
@@ -44,12 +43,29 @@ function chebyshev_coeffs!(u_n::Vector{<:Number}, p::FFTW.Plan)
     nothing
 end
 
-function chebyshev_values!(uhat_k::Vector{<:Number}, p::FFTW.Plan)
+function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
     # DCT is its own inverse, so undo division by c_k
     uhat_k[1] *= 2.0
     uhat_k[end] *= 2.0
-    # p = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
-    p * uhat_k
+    # pDCT1 = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
+    pDCT1 * uhat_k
+    uhat_k ./= 2.0
+    nothing
+end
+
+function chebyshev_roots_coeffs!(u_n::Vector{<:Number}, pDCT2::FFTW.Plan)
+    # pDCT2 = FFTW.r2r(u_n, FFTW.REDFT10, 1)
+    pDCT2 * u_n # in place
+    u_n ./= length(u_n)
+    # c_0 = 1/2, c_k = 1 otherwise
+    u_n[1] /= 2.0
+    nothing
+end
+
+function chebyshev_roots_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
+    uhat_k[1] *= 2.0
+    # pDCT3 = FFTW.r2r(uhat_k, FFTW.REDFT01, 1)
+    pDCT3 * uhat_k
     uhat_k ./= 2.0
     nothing
 end
