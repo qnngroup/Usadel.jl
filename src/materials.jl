@@ -20,90 +20,156 @@ end
 
 struct SolverParameters
     N_grid::Int # number of gridpoints
-    N_energy::Int # maximum number of energies/matsubara frequencies
-    use_spectral::Bool
+    N_energy_int::Int # number of quadrature points for estimating integral of Euler-Maclaurin formula
+    N_energy_deriv::Int # number of quadrature points for estimating derivative terms
+    N_energy::Int # total number of quadrature points (ordering is int, then deriv)
+    use_spectral::Bool # if true, use spectral representation for spatial dimension
+    use_energy_quadrature::Bool # if true, use Euler-Maclaurin formula with modified Clenshaw-Curtis quadrature to approximate infinite Matsubara sum
 
-    pJFNK::JFNKParameters
+    pJFNK::JFNKParameters # parameters for matrix free newton solver
 
-    continuous_energy::Bool
-    energies::Vector{Float64}
-    delta_harmonic_sum::Float64
+    complex_theta::Bool # if true, treat theta as complex and use imaginary energy
+    energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise integral quadrature points first, then derivative quadrature points
 
-    neumann::Array{Float64}
-    dirichlet::Array{Float64}
-    int_Tn::Array{Float64} # integral of nth Chebyshev T polynomial
-    D1::SparseMatrixCSC{Float64,Int}
-    D2::SparseMatrixCSC{Float64,Int}
-    S1S0::SparseMatrixCSC{Float64,Int}
-    dct1_plan::FFTW.Plan
-    dct2_plan::FFTW.Plan
-    dct3_plan::FFTW.Plan
+    L_ChebyRational::Float64 # scaling parameter for Clenshaw-Curtis quadrature with Chebyshev Rational basis functions
+    M_ChebyT::Float64 # scaling parameter for quadrature points for derivative approximation
+
+    neumann::Array{Float64} # derivative of nth Chebyshev T polynomial at endpoints
+    dirichlet::Array{Float64} # evaluation of nth Chebyshev T polynomial at endpoints
+    x_int_Tn::Array{Float64} # integral of nth Chebyshev T polynomial from [-1,1] for N_grid points
+    e_int_Tn::Array{Float64} # integral of nth Chebyshev T polynomial from [-1,1] for N_energy_int points
+    e_deriv_Tn::Array{Float64} # derivatives of nth Chebyshev T polynomials for N_energy_deriv points
+    D1::SparseMatrixCSC{Float64,Int} # Ultraspherical differentiation matrix
+    D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian (D1*D1)
+    S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (U0) -> Ultraspherical 2 (U2) conversion matrix
+    x_dct_plan::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
+    ederiv_dct_plan::FFTW.Plan # FFT plan for DCT-1 on energy coordinates (length N_energy_deriv)
+    eint_dct_plan::FFTW.Plan # FFT plans for DCT-2 (value->coeff) on energy coordinates (length N_energy_int)
+    # constructor for complex_theta
+    function SolverParameters(
+        N_grid::Int,
+        pJFNK::JFNKParameters,
+        energies::Vector{Float64},
+        use_spectral::Bool,
+    )
+        return SolverParameters(
+            N_grid,
+            1,
+            1,
+            length(energies),
+            pJFNK,
+            energies,
+            true,
+            use_spectral,
+            false,
+            0.0,
+            0.0,
+        )
+    end
+    # constructor for unitspaced energies
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
-        use_spectral::Bool,
         pJFNK::JFNKParameters,
-        continuous_energy::Bool,
-        energies::Vector{Float64},
+        use_spectral::Bool,
     )
-        u = rand(continuous_energy ? ComplexF64 : Float64, N_grid)
+        return SolverParameters(
+            N_grid,
+            1,
+            1,
+            N_energy,
+            pJFNK,
+            Float64.(collect(0:N_energy-1)),
+            false,
+            use_spectral,
+            false,
+            0.0,
+            0.0,
+        )
+    end
+    # constructor for energy quadrature
+    function SolverParameters(
+        N_grid::Int,
+        N_energy_int::Int,
+        N_energy_deriv::Int,
+        pJFNK::JFNKParameters,
+        use_spectral::Bool,
+    )
+        N_energy = N_energy_int + N_energy_deriv
+        L_ChebyRational =
+            1.0 / log(N_energy_int) *
+            tan(pi / (N_energy_int / 2) * (N_energy_int / 4 - 1 / 2))^2
+        M_ChebyT = 1.0 * N_energy_deriv
+        energies_int =
+            L_ChebyRational .*
+            (cot.(pi / (2 * N_energy_int) .* ((0:N_energy_int-1) .+ 0.5))) .^ 2
+        energies_deriv =
+            (M_ChebyT / 2) .* (cos.(pi / (N_energy_deriv - 1) .* (0:N_energy_deriv-1)) .+ 1)
+        energies = [energies_int; energies_deriv]
+        return SolverParameters(
+            N_grid,
+            N_energy_int,
+            N_energy_deriv,
+            N_energy,
+            pJFNK,
+            energies,
+            false,
+            use_spectral,
+            true,
+            L_ChebyRational,
+            M_ChebyT,
+        )
+    end
+    # general constructor
+    function SolverParameters(
+        N_grid::Int,
+        N_energy_int::Int,
+        N_energy_deriv::Int,
+        N_energy::Int,
+        pJFNK::JFNKParameters,
+        energies::Vector{Float64},
+        complex_theta::Bool,
+        use_spectral::Bool,
+        use_energy_quadrature::Bool,
+        L_ChebyRational::Float64,
+        M_ChebyT::Float64,
+    )
+        u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCT1 = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
-        pDCT2 = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
-        pDCT3 = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTx = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        if use_energy_quadrature
+            u = rand(Float64, N_energy_deriv)
+            pDCTederiv = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+            u = rand(Float64, N_energy_int)
+            # DCT-II (value -> coeff)
+            pDCTeint = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+        end
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2 (0:N_grid-1) .^ 2]'
         dirichlet = [(-1) .^ (0:N_grid-1) ones(N_grid)]'
         return new(
             N_grid,
+            N_energy_int,
+            N_energy_deriv,
             N_energy,
             use_spectral,
+            use_energy_quadrature,
             pJFNK,
-            continuous_energy,
+            complex_theta,
             energies,
-            delta_harmonic_sum(energies),
+            L_ChebyRational,
+            M_ChebyT,
             neumann,
             dirichlet,
             int_ChebyTn(N_grid),
+            int_ChebyTn(N_energy_int),
+            (2 / M_ChebyT) .^ (0:N_energy_deriv-1) .*
+            Float64.(deriv_ChebyTn(N_energy_deriv)),
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
-            pDCT1,
-            pDCT2,
-            pDCT3,
-        )
-    end
-end
-
-struct MatsubaraApprox
-    N_energy::Int # maximum number of energies/matsubara frequencies
-    L_ChebyRational::Float64 # length scale for unbounded interval
-    M_ChebyT::Float64 # length of bounded interval
-    derivative_terms::Array{Float64}
-    integral_terms::Array{Float64}
-    dct1_plan::FFTW.Plan
-    dct2_plan::FFTW.Plan
-    dct3_plan::FFTW.Plan
-    function MatsubaraApprox(
-        N_integral::Int,
-        N_derivative::Int,
-        L_ChebyRational::Float64,
-        M_ChebyT::Float64,
-    )
-        u = rand(Float64, N_integral)
-        # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCT2 = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
-        pDCT3 = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
-        u = rand(Float64, N_derivative)
-        pDCT1 = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
-        return new(
-            N_integral + N_derivative,
-            L_ChebyRational,
-            M_ChebyT,
-            euler_maclaurin_derivatives(N_derivative),
-            int_ChebyTn(N_integral),
-            pDCT1,
-            pDCT2,
-            pDCT3,
+            pDCTx,
+            use_energy_quadrature ? pDCTederiv : pDCTx,
+            use_energy_quadrature ? pDCTeint : pDCTx,
         )
     end
 end
@@ -140,10 +206,6 @@ struct BilayerParameters
     end
 end
 
-function delta_harmonic_sum(energies::Vector{<:Number})::Float64
-    return sum(1 ./ (2 .* (0:Int(energies[end])) .+ 1))
-end
-
 function int_ChebyTn(N::Int)::Array{Float64}
     int_Tn = (1 .+ (-1) .^ (0:N-1)) ./ (1 .- (0:N-1) .^ 2)
     if N >= 2
@@ -157,7 +219,7 @@ function int_ChebyTn_sqrt1n(N::Int)::Array{Float64}
     return int_Tn_sqrt1n
 end
 
-function euler_maclaurin_derivatives(N::Int)::Array{BigFloat}
+function deriv_ChebyTn(N::Int)::Array{BigFloat}
     bernoulli_num = bernoulli_over_factorial(N)
     dk_Tn = zeros(BigFloat, N, N)
     for k = 0:N-1

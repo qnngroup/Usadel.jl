@@ -7,14 +7,13 @@ function theta_preconditioner(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::SparseMatrixCSC{<:Number,Int}
-    pOneEnergy = SolverParameters(
-        pSolver.N_grid,
-        1,
-        pSolver.use_spectral,
-        pSolver.pJFNK,
-        pSolver.continuous_energy,
-        pSolver.energies,
-    )
+    if pSolver.complex_theta
+        pOneEnergy =
+            SolverParameters(pSolver.N_grid, pSolver.pJFNK, [0.0], pSolver.use_spectral)
+    else
+        pOneEnergy =
+            SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral)
+    end
     Jf_theta = Jacobian_FD(
         (uh_t) -> f_theta(
             uh_t,
@@ -115,7 +114,7 @@ function solve_usadel_simultaneous(
     return u
 end
 
-function solve_theta_continuous_energy(
+function solve_theta_complex_theta(
     delta::AbstractArray{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
@@ -191,7 +190,7 @@ function calculate_current(
                 for i = 1:2
                     theta = thetahat[slice_theta_ne(ne, pSolver, i)]
                     if (pSolver.use_spectral)
-                        chebyshev_values!(theta, pSolver.dct1_plan)
+                        chebyshev_values!(theta, pSolver.x_dct_plan)
                     end
                     l = i == 1 ? pBilayer.ls / pBilayer.l : pBilayer.ln / pBilayer.l
                     DrNr = i == 1 ? 1 : pBilayer.Dr * pBilayer.Nr
@@ -209,11 +208,11 @@ function calculate_current(
                 # perform integration by transforming to coefficient space and using
                 # analytic expression for integral of Chebyshev basis polynomials
                 j = q * t * (sum_sin2_theta[1:pSolver.N_grid])
-                chebyshev_coeffs!(j, pSolver.dct1_plan)
+                chebyshev_coeffs!(j, pSolver.x_dct_plan)
                 current[qi, ti] = sum(pSolver.int_Tk .* j) / 2
                 # calculate error
                 j_err = q * t * (sin2_theta[1:pSolver.N_grid])
-                chebyshev_coeffs!(j_err, pSolver.dct1_plan)
+                chebyshev_coeffs!(j_err, pSolver.x_dct_plan)
                 error[qi, ti] = sum(pSolver.int_Tk .* j_err) / 2
             else
                 current[qi, ti] =
