@@ -178,54 +178,65 @@ function calculate_current(
     qlist::AbstractArray{<:Number},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)::Tuple{AbstractArray{<:Number},AbstractArray{<:Number}}
+)::AbstractArray{<:Number}
     current = zeros(length(qlist), length(tlist))
     error = zeros(length(qlist), length(tlist))
     for (ti, t) in enumerate(tlist)
         for (qi, q) in enumerate(qlist)
-            sum_sin2_theta = zeros(2 * pSolver.N_grid)
-            sin2_theta = similar(sum_sin2_theta)
+            sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, 2)
+            theta_i = zeros(pSolver.N_grid)
+            total = zeros(pSolver.N_grid, 2)
+            int = zeros(pSolver.N_energy_int)
+            deriv = zeros(pSolver.N_energy_deriv)
             thetahat = uhat[slice_theta(pSolver, pBilayer), ti, qi]
             for ne = 1:pSolver.N_energy
                 for i = 1:2
-                    theta = thetahat[slice_theta_ne(ne, pSolver, i)]
+                    theta_i = thetahat[slice_theta_ne(ne, pSolver, i)]
                     if (pSolver.use_spectral)
-                        chebyshev_values!(theta, pSolver.x_dct_plan)
+                        chebyshev_values!(theta_i, pSolver.x_dct_plan)
                     end
                     l = i == 1 ? pBilayer.ls / pBilayer.l : pBilayer.ln / pBilayer.l
                     DrNr = i == 1 ? 1 : pBilayer.Dr * pBilayer.Nr
-                    sin2_theta[(i-1)*pSolver.N_grid+1:i*pSolver.N_grid] =
-                        sin.(theta) .^ 2 .* (l * DrNr)
+                    sin2_theta[:, ne, i] = sin.(theta_i) .^ 2 .* (l * DrNr)
                 end
-                sum_sin2_theta += sin2_theta
+            end
+            # compute sum
+            if pSolver.use_energy_quadrature
+                scale =
+                    (0.5 / pSolver.L_ChebyRational) .*
+                    (pSolver.energies[1:pSolver.N_energy_int] .+ pSolver.L_ChebyRational) .^
+                    2
+                for i = 1:2
+                    for nx = 1:pSolver.N_grid
+                        # integral term
+                        int = sin2_theta[nx, 1:pSolver.N_energy_int, i] .* scale
+                        chebyshev_roots_coeffs!(int, pSolver.eint_dct_plan)
+                        total[nx, i] = sum(int .* pSolver.e_int_Tn)
+                        # derivative terms
+                        deriv = sin2_theta[nx, pSolver.N_energy_int+1:end, i]
+                        chebyshev_coeffs!(deriv, pSolver.ederiv_dct_plan)
+                        total[nx, i] -= sum(pSolver.e_deriv_Tn * deriv)
+                    end
+                end
+            else
+                total = sum(sin2_theta, dims = 2)[:, 1, :]
             end
             # divide center point by 2 so we average contribution of the two overlapping gridpoints
-            sum_sin2_theta[pSolver.N_grid:pSolver.N_grid+1] ./= 2
-            sum_sin2_theta[1:pSolver.N_grid] += sum_sin2_theta[pSolver.N_grid+1:end]
-            sin2_theta[pSolver.N_grid:pSolver.N_grid+1] ./= 2
-            sin2_theta[1:pSolver.N_grid] += sin2_theta[pSolver.N_grid+1:end]
+            total[end, 1] /= 2
+            total[1, 2] /= 2
+            sum_sin2_theta = sum(total, dims = 2)[:, 1]
             if pSolver.use_spectral
                 # perform integration by transforming to coefficient space and using
                 # analytic expression for integral of Chebyshev basis polynomials
-                j = q * t * (sum_sin2_theta[1:pSolver.N_grid])
+                j = q * t * (sum_sin2_theta)
                 chebyshev_coeffs!(j, pSolver.x_dct_plan)
-                current[qi, ti] = sum(pSolver.int_Tk .* j) / 2
-                # calculate error
-                j_err = q * t * (sin2_theta[1:pSolver.N_grid])
-                chebyshev_coeffs!(j_err, pSolver.x_dct_plan)
-                error[qi, ti] = sum(pSolver.int_Tk .* j_err) / 2
+                current[qi, ti] = sum(pSolver.x_int_Tn .* j) / 2
             else
-                current[qi, ti] =
-                    q *
-                    t *
-                    trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta[1:pSolver.N_grid])
-                error[qi, ti] =
-                    q * t * trapz(range(0, 1, pSolver.N_grid), sin2_theta[1:pSolver.N_grid])
+                current[qi, ti] = q * t * trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta)
             end
             # scale by zero-temperature depairing current
             current[qi, ti] *= 4 * pi / (1.76^1.5) / 1.491
-            error[qi, ti] *= 4 * pi / (1.76^1.5) / 1.491
         end
     end
-    return current, error
+    return current
 end
