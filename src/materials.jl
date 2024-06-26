@@ -31,7 +31,7 @@ struct SolverParameters
 
     neumann::Array{Float64}
     dirichlet::Array{Float64}
-    int_Tk::Array{Float64} # integral of kth chebyshev T polynomial
+    int_Tn::Array{Float64} # integral of nth Chebyshev T polynomial
     D1::SparseMatrixCSC{Float64,Int}
     D2::SparseMatrixCSC{Float64,Int}
     S1S0::SparseMatrixCSC{Float64,Int}
@@ -53,8 +53,6 @@ struct SolverParameters
         pDCT3 = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2 (0:N_grid-1) .^ 2]'
         dirichlet = [(-1) .^ (0:N_grid-1) ones(N_grid)]'
-        int_Tk = (1 .+ (-1) .^ (0:N_grid-1)) ./ (1 .- (0:N_grid-1) .^ 2)
-        int_Tk[2] = 0
         return new(
             N_grid,
             N_energy,
@@ -65,10 +63,44 @@ struct SolverParameters
             delta_harmonic_sum(energies),
             neumann,
             dirichlet,
-            int_Tk,
+            int_ChebyTn(N_grid),
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
+            pDCT1,
+            pDCT2,
+            pDCT3,
+        )
+    end
+end
+
+struct MatsubaraApprox
+    N_energy::Int # maximum number of energies/matsubara frequencies
+    L_ChebyRational::Float64 # length scale for unbounded interval
+    M_ChebyT::Float64 # length of bounded interval
+    derivative_terms::Array{Float64}
+    integral_terms::Array{Float64}
+    dct1_plan::FFTW.Plan
+    dct2_plan::FFTW.Plan
+    dct3_plan::FFTW.Plan
+    function MatsubaraApprox(
+        N_integral::Int,
+        N_derivative::Int,
+        L_ChebyRational::Float64,
+        M_ChebyT::Float64,
+    )
+        u = rand(Float64, N_integral)
+        # https://www.fftw.org/fftw3_doc/Planner-Flags.html
+        pDCT2 = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+        pDCT3 = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
+        u = rand(Float64, N_derivative)
+        pDCT1 = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        return new(
+            N_integral + N_derivative,
+            L_ChebyRational,
+            M_ChebyT,
+            euler_maclaurin_derivatives(N_derivative),
+            int_ChebyTn(N_integral),
             pDCT1,
             pDCT2,
             pDCT3,
@@ -112,25 +144,34 @@ function delta_harmonic_sum(energies::Vector{<:Number})::Float64
     return sum(1 ./ (2 .* (0:Int(energies[end])) .+ 1))
 end
 
-function construct_euler_maclaurin_terms(N_energy::Int, N_matsubara::Int)::Array{Float64}
-    terms = zeros(N_energy)
-    terms[1:2:end] = N_matsubara ./ (1 .- (0:2:N_energy-1) .^ 2)
-    bernoulli_num = bernoulli_terms(2 * N_energy)
-    for n = 0:Int(floor((N_energy - 1) / 2))
-        terms[2*n+1] += -1
-        for k = 1:n
-            mrange = 0:2*k-2
-            terms[2*n+1] +=
-                2 *
-                bernoulli_num[2*k+1] *
-                (2 / N_matsubara)^(2 * k - 1) *
-                prod((4 * n^2 .- mrange .^ 2) ./ (2 .* mrange .+ 1))
-        end
+function int_ChebyTn(N::Int)::Array{Float64}
+    int_Tn = (1 .+ (-1) .^ (0:N-1)) ./ (1 .- (0:N-1) .^ 2)
+    if N >= 2
+        int_Tn[2] = 0
     end
-    return terms
+    return int_Tn
 end
 
-function bernoulli_terms(N_max)::Array{BigFloat}
+function int_ChebyTn_sqrt1n(N::Int)::Array{Float64}
+    int_Tn_sqrt1n = (-1) .^ (1:N) .* (2 * sqrt(2)) ./ ((2 .* (0:N-1)) .^ 2 .- 1)
+    return int_Tn_sqrt1n
+end
+
+function euler_maclaurin_derivatives(N::Int)::Array{BigFloat}
+    bernoulli_num = bernoulli_over_factorial(N)
+    dk_Tn = zeros(BigFloat, N, N)
+    for k = 0:N-1
+        for n = 0:N-1
+            dk_Tn[k+1, n+1] = (-1)^(k + n) * bernoulli_num[k+2]
+            for l = 0:k-1
+                dk_Tn[k+1, n+1] *= big(n^2 - l^2) / big(2 * l + 1)
+            end
+        end
+    end
+    return dk_Tn
+end
+
+function bernoulli_over_factorial(N_max)::Array{BigFloat}
     Bn = Array{BigFloat}(undef, N_max + 1)
     for n = 0:N_max
         krange = 0:n-1

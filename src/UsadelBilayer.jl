@@ -24,6 +24,7 @@ export IterativeParameters
 export JFNKParameters
 export BilayerParameters
 export SolverParameters
+export MatsubaraApprox
 
 export split_thetahat!
 export generate_uhat!
