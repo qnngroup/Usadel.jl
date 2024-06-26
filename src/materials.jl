@@ -96,10 +96,10 @@ struct SolverParameters
         use_spectral::Bool,
     )
         N_energy = N_energy_int + N_energy_deriv
-        L_ChebyRational =
-            1.0 / log(N_energy_int) *
-            tan(pi / (N_energy_int / 2) * (N_energy_int / 4 - 1 / 2))^2
-        M_ChebyT = 1.0 * N_energy_deriv
+        L_ChebyRational = 1.0 * tan(pi / (4 * N_energy_int) * (N_energy_int - 1))^2
+        #0.01 / log(N_energy_int) *
+        #tan(pi / (N_energy_int / 2) * (N_energy_int / 4 - 1 / 2))^2
+        M_ChebyT = 4.0#1.0 * N_energy_deriv#1000.0#1.0 * N_energy_deriv
         energies_int =
             L_ChebyRational .*
             (cot.(pi / (2 * N_energy_int) .* ((0:N_energy_int-1) .+ 0.5))) .^ 2
