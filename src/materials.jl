@@ -96,9 +96,7 @@ struct SolverParameters
         use_spectral::Bool,
     )
         N_energy = N_energy_int + N_energy_deriv
-        L_ChebyRational = 1.0 * tan(pi / (4 * N_energy_int) * (N_energy_int - 1))^2
-        #0.01 / log(N_energy_int) *
-        #tan(pi / (N_energy_int / 2) * (N_energy_int / 4 - 1 / 2))^2
+        L_ChebyRational = 1.0
         M_ChebyT = 4.0#1.0 * N_energy_deriv#1000.0#1.0 * N_energy_deriv
         energies_int =
             L_ChebyRational .*
@@ -162,8 +160,8 @@ struct SolverParameters
             dirichlet,
             int_ChebyTn(N_grid),
             int_ChebyTn(N_energy_int),
-            (2 / M_ChebyT) .^ (0:N_energy_deriv-1) .*
-            Float64.(deriv_ChebyTn(N_energy_deriv)),
+            #(2 / M_ChebyT) .^ (0:N_energy_deriv-1) .*
+            Float64.(deriv_ChebyTn(M_ChebyT, N_energy_deriv)),
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
@@ -219,14 +217,14 @@ function int_ChebyTn_sqrt1n(N::Int)::Array{Float64}
     return int_Tn_sqrt1n
 end
 
-function deriv_ChebyTn(N::Int)::Array{BigFloat}
+function deriv_ChebyTn(M::Float64, N::Int)::Array{BigFloat}
     bernoulli_num = bernoulli_over_factorial(N)
     dk_Tn = zeros(BigFloat, N, N)
     for k = 0:N-1
         for n = 0:N-1
             dk_Tn[k+1, n+1] = (-1)^(k + n) * bernoulli_num[k+2]
             for l = 0:k-1
-                dk_Tn[k+1, n+1] *= big(n^2 - l^2) / big(2 * l + 1)
+                dk_Tn[k+1, n+1] *= big(2 / M) * big(n^2 - l^2) / big(2 * l + 1)
             end
         end
     end
@@ -246,4 +244,66 @@ function bernoulli_over_factorial(N_max)::Array{BigFloat}
         end
     end
     return Bn
+end
+
+function rational_jacobian(N::BigInt)::BigFloat
+    # assumes L = 1
+    return N == 0 ? 0 : factorial(N) * (-1)^(N + 1) / 2^(N)
+end
+
+function bell_term(x::Function, k::BigInt, p::BigInt)::BigFloat
+    if k == 0
+        return p == 0 ? 1 : 0
+    elseif p == 0
+        return 0
+    end
+    s = 0
+    for i = 0:k-p
+        s += binomial(k - 1, i) * x(i + 1) * bell_term(x, k - 1 - i, p - 1)
+    end
+    return s
+end
+
+function bell_term_array(x::Function, K::BigInt, P::BigInt)::Array{BigFloat}
+    B = zeros(BigFloat, K, P)
+    B[1, 1] = 1
+    for p = 1:P-1
+        for k = 1:K-1
+            for i = max(k - p, 0):-1:0
+                B[k+1, p+1] += binomial(k - 1, i) * x(i + 1) * B[k-1-i+1, p-1+1]
+            end
+        end
+    end
+    return B
+end
+
+function dyk_Tn(x::Function, N::BigInt, K::BigInt)::Array{BigFloat}
+    derivatives = zeros(BigFloat, N, K)
+    Bkp = bell_term_array(x, K, K)
+    tnp_list = [1 0 -1 0]
+    derivatives[:, 1] = tnp_list[((0:N-1).%4).+1]
+    for n = 1:N-1
+        for k = 1:K-1
+            for p = 0:min(n, k) # derivatives of Tn(x) of order n or higher are zero
+                if (n - p) % 2 == 0
+                    m = Int((n - p) / 2)
+                    # pth x-derivative of Tn(x)
+                    tnp =
+                        p == 0 ? tnp_list[(p%4)+1] :
+                        2.0^(p - 1) * n * factorial(p - 1) * (-1)^m
+                    for q = 0:m-1
+                        tnp *= (p + q) / (q + 1)
+                    end
+                    derivatives[n+1, k+1] += tnp * Bkp[k+1, p+1]
+                end
+            end
+        end
+    end
+    return derivatives
+end
+
+function euler_maclaurin_derivatives(N::BigInt, K::BigInt)::Array{BigFloat}
+    derivatives = dyk_Tn(rational_jacobian, N, K)
+    bernoulli = bernoulli_over_factorial(K)
+    return derivatives .* bernoulli[2:end]'
 end

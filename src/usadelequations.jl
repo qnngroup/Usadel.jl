@@ -309,7 +309,10 @@ function f_delta(
                 # derivative terms
                 deriv = summand[nx, pSolver.N_energy_int+1:end, i]
                 chebyshev_coeffs!(deriv, pSolver.ederiv_dct_plan)
-                total[nx, i] -= sum(pSolver.e_deriv_Tn * deriv)
+                deriv_term = sum(pSolver.e_deriv_Tn[1:16, :] * deriv)
+                if abs(deriv_term) < 1e5 * abs(total[nx, i])
+                    total[nx, i] -= deriv_term
+                end
             end
         end
     else

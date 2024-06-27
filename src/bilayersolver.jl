@@ -61,11 +61,12 @@ function solve_usadel_simultaneous(
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pBilayer), length(tlist), length(qlist))
     # progress bar
-    progress = Progress(length(qlist) * length(tlist); dt = 0.1, showspeed = true)
-    ProgressMeter.ijulia_behavior(:clear)
+    #progress = Progress(length(qlist) * length(tlist); dt = 0.1, showspeed = true)
+    #ProgressMeter.ijulia_behavior(:clear)
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, T_theta
+        local Tinv_usadel, T_theta, current_prev
+        current_prev = 0
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 # generate initial guess
@@ -100,15 +101,26 @@ function solve_usadel_simultaneous(
                 pSolver.pJFNK,
             )
             newton_iter = length(newton_err)
-            if (progress_bar)
-                next!(
-                    progress;
-                    showvalues = [
-                        (:gcr_max_iter, gcr_max_iter),
-                        (:newton_iter, newton_iter),
-                    ],
-                )
+            println(
+                "newton_iter = $(newton_iter), gcr_max_iter = $(gcr_max_iter) [t = $(t)]",
+            )
+            # get current
+            current = abs(
+                calculate_current(u[:, ti, qi], q, t, pSolver, pBilayer) / (1 - t^2)^1.5,
+            )
+            if current < current_prev / 1e2
+                break
             end
+            current_prev = current
+            #if (progress_bar)
+            #    next!(
+            #        progress;
+            #        showvalues = [
+            #            (:gcr_max_iter, gcr_max_iter),
+            #            (:newton_iter, newton_iter),
+            #        ],
+            #    )
+            #end
         end
     end
     return u
@@ -174,68 +186,77 @@ end
 
 function calculate_current(
     uhat::AbstractArray{<:Number},
+    q::Float64,
+    t::Float64,
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+)::Float64
+    sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, 2)
+    theta_i = zeros(pSolver.N_grid)
+    total = zeros(pSolver.N_grid, 2)
+    int = zeros(pSolver.N_energy_int)
+    deriv = zeros(pSolver.N_energy_deriv)
+    thetahat = uhat[slice_theta(pSolver, pBilayer)]
+    for ne = 1:pSolver.N_energy
+        for i = 1:2
+            theta_i = thetahat[slice_theta_ne(ne, pSolver, i)]
+            if (pSolver.use_spectral)
+                chebyshev_values!(theta_i, pSolver.x_dct_plan)
+            end
+            l = i == 1 ? pBilayer.ls / pBilayer.l : pBilayer.ln / pBilayer.l
+            DrNr = i == 1 ? 1 : pBilayer.Dr * pBilayer.Nr
+            sin2_theta[:, ne, i] = sin.(theta_i) .^ 2 .* (l * DrNr)
+        end
+    end
+    # compute sum
+    if pSolver.use_energy_quadrature
+        scale =
+            (0.5 / pSolver.L_ChebyRational) .*
+            (pSolver.energies[1:pSolver.N_energy_int] .+ pSolver.L_ChebyRational) .^ 2
+        for i = 1:2
+            for nx = 1:pSolver.N_grid
+                # integral term
+                int = sin2_theta[nx, 1:pSolver.N_energy_int, i] .* scale
+                chebyshev_roots_coeffs!(int, pSolver.eint_dct_plan)
+                total[nx, i] = sum(int .* pSolver.e_int_Tn)
+                # derivative terms
+                deriv = sin2_theta[nx, pSolver.N_energy_int+1:end, i]
+                chebyshev_coeffs!(deriv, pSolver.ederiv_dct_plan)
+                total[nx, i] -= sum(pSolver.e_deriv_Tn * deriv)
+            end
+        end
+    else
+        total = sum(sin2_theta, dims = 2)[:, 1, :]
+    end
+    # divide center point by 2 so we average contribution of the two overlapping gridpoints
+    total[end, 1] /= 2
+    total[1, 2] /= 2
+    sum_sin2_theta = sum(total, dims = 2)[:, 1]
+    if pSolver.use_spectral
+        # perform integration by transforming to coefficient space and using
+        # analytic expression for integral of Chebyshev basis polynomials
+        j = q * t * (sum_sin2_theta)
+        chebyshev_coeffs!(j, pSolver.x_dct_plan)
+        current = sum(pSolver.x_int_Tn .* j) / 2
+    else
+        current = q * t * trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta)
+    end
+    # scale by zero-temperature depairing current
+    current *= 4 * pi / (1.76^1.5) / 1.491
+    return current
+end
+
+function calculate_current(
+    uhat::AbstractArray{<:Number},
     tlist::AbstractArray{<:Number},
     qlist::AbstractArray{<:Number},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)::AbstractArray{<:Number}
+)::Array{Float64}
     current = zeros(length(qlist), length(tlist))
-    error = zeros(length(qlist), length(tlist))
     for (ti, t) in enumerate(tlist)
         for (qi, q) in enumerate(qlist)
-            sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, 2)
-            theta_i = zeros(pSolver.N_grid)
-            total = zeros(pSolver.N_grid, 2)
-            int = zeros(pSolver.N_energy_int)
-            deriv = zeros(pSolver.N_energy_deriv)
-            thetahat = uhat[slice_theta(pSolver, pBilayer), ti, qi]
-            for ne = 1:pSolver.N_energy
-                for i = 1:2
-                    theta_i = thetahat[slice_theta_ne(ne, pSolver, i)]
-                    if (pSolver.use_spectral)
-                        chebyshev_values!(theta_i, pSolver.x_dct_plan)
-                    end
-                    l = i == 1 ? pBilayer.ls / pBilayer.l : pBilayer.ln / pBilayer.l
-                    DrNr = i == 1 ? 1 : pBilayer.Dr * pBilayer.Nr
-                    sin2_theta[:, ne, i] = sin.(theta_i) .^ 2 .* (l * DrNr)
-                end
-            end
-            # compute sum
-            if pSolver.use_energy_quadrature
-                scale =
-                    (0.5 / pSolver.L_ChebyRational) .*
-                    (pSolver.energies[1:pSolver.N_energy_int] .+ pSolver.L_ChebyRational) .^
-                    2
-                for i = 1:2
-                    for nx = 1:pSolver.N_grid
-                        # integral term
-                        int = sin2_theta[nx, 1:pSolver.N_energy_int, i] .* scale
-                        chebyshev_roots_coeffs!(int, pSolver.eint_dct_plan)
-                        total[nx, i] = sum(int .* pSolver.e_int_Tn)
-                        # derivative terms
-                        deriv = sin2_theta[nx, pSolver.N_energy_int+1:end, i]
-                        chebyshev_coeffs!(deriv, pSolver.ederiv_dct_plan)
-                        total[nx, i] -= sum(pSolver.e_deriv_Tn * deriv)
-                    end
-                end
-            else
-                total = sum(sin2_theta, dims = 2)[:, 1, :]
-            end
-            # divide center point by 2 so we average contribution of the two overlapping gridpoints
-            total[end, 1] /= 2
-            total[1, 2] /= 2
-            sum_sin2_theta = sum(total, dims = 2)[:, 1]
-            if pSolver.use_spectral
-                # perform integration by transforming to coefficient space and using
-                # analytic expression for integral of Chebyshev basis polynomials
-                j = q * t * (sum_sin2_theta)
-                chebyshev_coeffs!(j, pSolver.x_dct_plan)
-                current[qi, ti] = sum(pSolver.x_int_Tn .* j) / 2
-            else
-                current[qi, ti] = q * t * trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta)
-            end
-            # scale by zero-temperature depairing current
-            current[qi, ti] *= 4 * pi / (1.76^1.5) / 1.491
+            current[qi, ti] = calculate_current(uhat[:, ti, qi], q, t, pSolver, pBilayer)
         end
     end
     return current
