@@ -51,6 +51,39 @@ function usadel_preconditioner(
     return Jf_usadel
 end
 
+function generate_uinit(
+    t::Float64,
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+)::Vector{<:Number}
+    N_g = pSolver.N_grid
+    N_eu = pSolver.N_energy_unit
+    N_eq = pSolver.N_energy_quad
+    vec_energy = e -> vec(ones(N_g) ./ (1 .+ e .* (2 * t))')
+    #vec_energy = e -> vec(ones(N_g)./ones(size(e))')
+    if pSolver.use_energy_quadrature
+        e_unit = pSolver.energies[1:pSolver.N_energy_unit]
+        e_quad = pSolver.energies[1+pSolver.N_energy_unit:end]
+        return generate_uhat!(
+            [vec_energy(e_unit); vec_energy(e_quad)],
+            [vec_energy(e_unit); vec_energy(e_quad)],
+            1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g),
+            1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g),
+            pSolver,
+            pBilayer,
+        )
+    else
+        return generate_uhat!(
+            vec_energy(0:N_eu-1),
+            vec_energy(0:N_eu-1),
+            1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g),
+            1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g),
+            pSolver,
+            pBilayer,
+        )
+    end
+end
+
 function solve_usadel_simultaneous(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
@@ -70,17 +103,7 @@ function solve_usadel_simultaneous(
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 # generate initial guess
-                # ones for delta, zeros for theta
-                N_theta = pSolver.N_grid * pSolver.N_energy
-                N_delta = pSolver.N_grid
-                uinit = generate_uhat!(
-                    ones(N_theta),
-                    ones(N_theta),
-                    ones(N_delta),
-                    ones(N_delta),
-                    pSolver,
-                    pBilayer,
-                )
+                uinit = generate_uinit(t, pSolver, pBilayer)
                 u[:, ti, qi] = uinit
                 # create preconditioner
                 if pSolver.pJFNK.matrix_free
@@ -136,17 +159,6 @@ function solve_theta_complex_theta(
     # preallocate solution
     size_theta = 2 * pSolver.N_energy * pSolver.N_grid
     u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
-    # initial guess: ones for delta, zeros for theta
-    N_theta = pSolver.N_grid * pSolver.N_energy
-    N_delta = pSolver.N_grid
-    uinit = generate_uhat!(
-        ones(N_theta),
-        ones(N_theta),
-        ones(N_delta),
-        ones(N_delta),
-        pSolver,
-        pBilayer,
-    )[slice_theta(pSolver, pBilayer)]
     # create preconditioner
     local Tinv_theta
     if pSolver.pJFNK.matrix_free
@@ -161,7 +173,9 @@ function solve_theta_complex_theta(
         t = tlist[ti]
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
-                u[:, ti, qi] = uinit
+                # initial guess
+                u[:, ti, qi] =
+                    generate_uinit(t, pSolver, pBilayer)[slice_theta(pSolver, pBilayer)]
             else
                 # use previous solution to improve iterative solver convergence
                 u[:, ti, qi] = u[:, ti, qi-1]
@@ -194,8 +208,9 @@ function calculate_current(
     sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, 2)
     theta_i = zeros(pSolver.N_grid)
     total = zeros(pSolver.N_grid, 2)
-    int = zeros(pSolver.N_energy_int)
-    deriv = zeros(pSolver.N_energy_deriv)
+    int = zeros(pSolver.N_energy)
+    deriv = zeros(pSolver.N_energy)
+    deriv_terms = zeros(Int(floor(pSolver.K_deriv / 2)) + 1)
     thetahat = uhat[slice_theta(pSolver, pBilayer)]
     for ne = 1:pSolver.N_energy
         for i = 1:2
@@ -210,19 +225,26 @@ function calculate_current(
     end
     # compute sum
     if pSolver.use_energy_quadrature
-        scale =
-            (0.5 / pSolver.L_ChebyRational) .*
-            (pSolver.energies[1:pSolver.N_energy_int] .+ pSolver.L_ChebyRational) .^ 2
         for i = 1:2
             for nx = 1:pSolver.N_grid
-                # integral term
-                int = sin2_theta[nx, 1:pSolver.N_energy_int, i] .* scale
-                chebyshev_roots_coeffs!(int, pSolver.eint_dct_plan)
-                total[nx, i] = sum(int .* pSolver.e_int_Tn)
+                # manual sum terms
+                total[nx, i] = sum(sin2_theta[nx, 1:pSolver.N_energy_unit, i])
                 # derivative terms
-                deriv = sin2_theta[nx, pSolver.N_energy_int+1:end, i]
-                chebyshev_coeffs!(deriv, pSolver.ederiv_dct_plan)
-                total[nx, i] -= sum(pSolver.e_deriv_Tn * deriv)
+                xslice = sin2_theta[nx, pSolver.N_energy_unit+1:end, i]
+                chebyshev_roots_coeffs!(xslice, pSolver.e_dct_plan)
+                deriv_terms = pSolver.e_deriv_Tn' * xslice
+                total[nx, i] -= deriv_terms[1] + (pSolver.K_deriv > 1 ? deriv_terms[2] : 0)
+                for k = 3:length(deriv_terms)
+                    if abs(deriv_terms[k]) > abs(deriv_terms[k-2])
+                        break
+                    end
+                    total[nx, i] -= deriv_terms[k]
+                end
+                # integral term
+                xslice =
+                    sin2_theta[nx, pSolver.N_energy_unit+1:end, i] .* pSolver.scale_ChebyInt
+                chebyshev_roots_coeffs!(xslice, pSolver.e_dct_plan)
+                total[nx, i] += pSolver.e_int_Tn' * xslice
             end
         end
     else

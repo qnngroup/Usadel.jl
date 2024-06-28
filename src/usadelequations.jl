@@ -279,8 +279,8 @@ function f_delta(
     N_layers = pBilayer.ss ? 2 : 1
     summand = zeros(pSolver.N_grid, pSolver.N_energy, N_layers)
     total = zeros(pSolver.N_grid, N_layers)
-    int = zeros(pSolver.N_energy_int)
-    deriv = zeros(pSolver.N_energy_deriv)
+    xslice = zeros(pSolver.N_energy_quad)
+    deriv_terms = zeros(Int(floor(pSolver.K_deriv / 2)) + 1)
     sin_theta_i = zeros(pSolver.N_grid)
     delta_i = zeros(pSolver.N_grid)
     for ne = 1:pSolver.N_energy
@@ -297,22 +297,26 @@ function f_delta(
     end
     # compute sum
     if pSolver.use_energy_quadrature
-        scale =
-            (0.5 / pSolver.L_ChebyRational) .*
-            (pSolver.energies[1:pSolver.N_energy_int] .+ pSolver.L_ChebyRational) .^ 2
         for i = 1:N_layers
             for nx = 1:pSolver.N_grid
-                # integral term
-                int = summand[nx, 1:pSolver.N_energy_int, i] .* scale
-                chebyshev_roots_coeffs!(int, pSolver.eint_dct_plan)
-                total[nx, i] = sum(int .* pSolver.e_int_Tn)
+                # manual sum terms
+                total[nx, i] = sum(summand[nx, 1:pSolver.N_energy_unit, i])
                 # derivative terms
-                deriv = summand[nx, pSolver.N_energy_int+1:end, i]
-                chebyshev_coeffs!(deriv, pSolver.ederiv_dct_plan)
-                deriv_term = sum(pSolver.e_deriv_Tn[1:16, :] * deriv)
-                if abs(deriv_term) < 1e5 * abs(total[nx, i])
-                    total[nx, i] -= deriv_term
+                xslice = summand[nx, pSolver.N_energy_unit+1:end, i]
+                chebyshev_roots_coeffs!(xslice, pSolver.e_dct_plan)
+                deriv_terms = pSolver.e_deriv_Tn' * xslice
+                total[nx, i] -= deriv_terms[1] + (pSolver.K_deriv > 1 ? deriv_terms[2] : 0)
+                for k = 3:length(deriv_terms)
+                    if abs(deriv_terms[k]) > abs(deriv_terms[k-2])
+                        break
+                    end
+                    total[nx, i] -= deriv_terms[k]
                 end
+                # integral term
+                xslice =
+                    summand[nx, pSolver.N_energy_unit+1:end, i] .* pSolver.scale_ChebyInt
+                chebyshev_roots_coeffs!(xslice, pSolver.e_dct_plan)
+                total[nx, i] += pSolver.e_int_Tn' * xslice
             end
         end
     else
