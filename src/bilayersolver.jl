@@ -94,12 +94,17 @@ function solve_usadel_simultaneous(
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pBilayer), length(tlist), length(qlist))
     # progress bar
-    #progress = Progress(length(qlist) * length(tlist); dt = 0.1, showspeed = true)
-    #ProgressMeter.ijulia_behavior(:clear)
+    progress = Progress(
+        length(qlist) * length(tlist);
+        dt = 0.1,
+        showspeed = true,
+        enabled = progress_bar,
+    )
+    ProgressMeter.ijulia_behavior(:clear)
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, T_theta, current_prev
-        current_prev = 0
+        local Tinv_usadel, T_theta, current_peak
+        current_peak = 0
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 # generate initial guess
@@ -115,35 +120,35 @@ function solve_usadel_simultaneous(
                 # use previous solution to improve iterative solver convergence
                 u[:, ti, qi] = u[:, ti, qi-1]
             end
-            gcr_max_iter = 0
-            newton_iter = 0
-            gcr_max_iter, newton_err, u[:, ti, qi] = Newton(
+            gcr_iter, newton_err, u[:, ti, qi] = Newton(
                 (uguess) -> f_usadel(uguess, q, t, pSolver, pBilayer),
                 Tinv_usadel,
                 u[:, ti, qi],
                 pSolver.pJFNK,
             )
-            newton_iter = length(newton_err)
-            println(
-                "newton_iter = $(newton_iter), gcr_max_iter = $(gcr_max_iter) [t = $(t)]",
-            )
             # get current
             current = abs(
                 calculate_current(u[:, ti, qi], q, t, pSolver, pBilayer) / (1 - t^2)^1.5,
             )
-            if current < current_prev / 1e2
+            next!(
+                progress;
+                showvalues = [
+                    (:t, t),
+                    (:q, q),
+                    (:gcr_iter, gcr_iter),
+                    (:newton_err, round.(newton_err, sigdigits = 3)),
+                ],
+            )
+            if (newton_err[end] > newton_err[1]) || (current < current_peak / 1e2)
+                # finish progress bar so it finishes at 100%
+                for i = qi+1:length(qlist)
+                    next!(progress)
+                end
                 break
             end
-            current_prev = current
-            #if (progress_bar)
-            #    next!(
-            #        progress;
-            #        showvalues = [
-            #            (:gcr_max_iter, gcr_max_iter),
-            #            (:newton_iter, newton_iter),
-            #        ],
-            #    )
-            #end
+            if current > current_peak
+                current_peak = current
+            end
         end
     end
     return u
@@ -155,6 +160,7 @@ function solve_theta_complex_theta(
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
+    progress_bar::Bool,
 )::AbstractArray{<:Number}
     # preallocate solution
     size_theta = 2 * pSolver.N_energy * pSolver.N_grid
@@ -167,7 +173,12 @@ function solve_theta_complex_theta(
             lu(kron(sparse(ComplexF64, I, pSolver.N_energy, pSolver.N_energy), T_theta))
     end
     # progress bar
-    progress = Progress(length(qlist) * length(tlist); dt = 0.1, showspeed = true)
+    progress = Progress(
+        length(qlist) * length(tlist);
+        dt = 0.1,
+        showspeed = true,
+        enabled = progress_bar,
+    )
     ProgressMeter.ijulia_behavior(:clear)
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
@@ -180,19 +191,28 @@ function solve_theta_complex_theta(
                 # use previous solution to improve iterative solver convergence
                 u[:, ti, qi] = u[:, ti, qi-1]
             end
-            gcr_max_iter, newton_err, u[:, ti, qi] = Newton(
+            gcr_iter, newton_err, u[:, ti, qi] = Newton(
                 (uguess) -> f_theta(uguess, delta, q, t, pSolver, pBilayer),
                 Tinv_theta,
                 u[:, ti, qi],
                 pSolver.pJFNK,
             )
-            newton_iter = length(newton_err)
-            flush(stdout)
             next!(
                 progress;
-                showvalues = [(:gcr_max_iter, gcr_max_iter), (:newton_iter, newton_iter)],
+                showvalues = [
+                    (:t, t),
+                    (:q, q),
+                    (:gcr_iter, gcr_iter),
+                    (:newton_err, round.(newton_err, sigdigits = 3)),
+                ],
             )
-            flush(stdout)
+            if newton_err[end] > newton_err[1]
+                # finish progress bar so it finishes at 100%
+                for i = qi+1:length(qlist)
+                    next!(progress)
+                end
+                break
+            end
         end
     end
     return u
