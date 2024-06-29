@@ -90,7 +90,7 @@ function solve_usadel_simultaneous(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
     progress_bar::Bool,
-)::AbstractArray{<:Number}
+)::Tuple{AbstractArray{<:Number},Array{Array{Float64}},Array{Array{Int}}}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pBilayer), length(tlist), length(qlist))
     # progress bar
@@ -101,6 +101,9 @@ function solve_usadel_simultaneous(
         enabled = progress_bar,
     )
     ProgressMeter.ijulia_behavior(:clear)
+    # solver stats
+    newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
+    gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv_usadel, T_theta, current_peak
@@ -120,12 +123,37 @@ function solve_usadel_simultaneous(
                 # use previous solution to improve iterative solver convergence
                 u[:, ti, qi] = u[:, ti, qi-1]
             end
-            gcr_iter, newton_err, u[:, ti, qi] = Newton(
-                (uguess) -> f_usadel(uguess, q, t, pSolver, pBilayer),
-                Tinv_usadel,
-                u[:, ti, qi],
-                pSolver.pJFNK,
-            )
+            converged = false
+            q_iter = 0
+            q_solve = q
+            dq = qlist[2] - qlist[1]
+            while !converged && q_iter < 10
+                gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = Newton(
+                    (uguess) -> f_usadel(uguess, q_solve, t, pSolver, pBilayer),
+                    Tinv_usadel,
+                    u[:, ti, qi],
+                    pSolver.pJFNK,
+                )
+                if length(newton_err[ti, qi]) == pSolver.pJFNK.pNewton.max_iter
+                    print(
+                        "newton did not converge, decreasing q [t = $(t) q = $(q_solve) -> ",
+                    )
+                    u[:, ti, qi] = qi == 1 ? uinit : u[:, ti, qi-1]
+                    dq /= 2
+                    q_solve = max((qi == 1 ? 0 : qlist[qi-1]), q_solve - dq)
+                    println(q_solve)
+                else
+                    if q_solve == q
+                        converged = true
+                    else
+                        print("newton converged, increasing q [t = $(t) q = $(q_solve) -> ")
+                        dq = min(q - (qi == 1 ? 0 : qlist[qi-1]), 1.5 * dq)
+                        q_solve = min(q, q_solve + dq)
+                        println(q_solve)
+                    end
+                end
+                q_iter += 1
+            end
             # get current
             current = abs(
                 calculate_current(u[:, ti, qi], q, t, pSolver, pBilayer) / (1 - t^2)^1.5,
@@ -135,11 +163,13 @@ function solve_usadel_simultaneous(
                 showvalues = [
                     (:t, t),
                     (:q, q),
-                    (:gcr_iter, gcr_iter),
-                    (:newton_err, round.(newton_err, sigdigits = 3)),
+                    (:q_step_iter, q_iter),
+                    (:gcr_iter, gcr_iter[ti, qi]),
+                    (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
                 ],
             )
-            if (newton_err[end] > newton_err[1]) || (current < current_peak / 1e2)
+            if (newton_err[ti, qi][end] > newton_err[ti, qi][1]) ||
+               (current < current_peak / 1e2)
                 # finish progress bar so it finishes at 100%
                 for i = qi+1:length(qlist)
                     next!(progress)
@@ -151,7 +181,7 @@ function solve_usadel_simultaneous(
             end
         end
     end
-    return u
+    return u, newton_err, gcr_iter
 end
 
 function solve_theta_complex_theta(

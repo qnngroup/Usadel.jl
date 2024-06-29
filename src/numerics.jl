@@ -127,12 +127,12 @@ function Newton(
 )::Tuple{Vector{Int},Vector{Float64},Vector{<:Number}}
     unext = uprev[:]
     unorm = norm(uprev, Inf)
-    gcr_iter = zeros(pSolver.pNewton.max_iter)
-    error = ones(pSolver.pNewton.max_iter)
+    gcr_iter = zeros(pSolver.pNewton.max_iter + 1)
+    error = ones(pSolver.pNewton.max_iter + 1)
     k = 1
     dk = similar(unext)
     while (error[k] > max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm)) &
-          (k < pSolver.pNewton.max_iter)
+          (k <= pSolver.pNewton.max_iter)
         if (pSolver.matrix_free)
             rGCR, dk = MFGCR(feval, Tinv, unext, pSolver.pGCR)
             gcr_iter[k] = length(rGCR)
