@@ -123,37 +123,12 @@ function solve_usadel_simultaneous(
                 # use previous solution to improve iterative solver convergence
                 u[:, ti, qi] = u[:, ti, qi-1]
             end
-            converged = false
-            q_iter = 0
-            q_solve = q
-            dq = qlist[2] - qlist[1]
-            while !converged && q_iter < 10
-                gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = Newton(
-                    (uguess) -> f_usadel(uguess, q_solve, t, pSolver, pBilayer),
-                    Tinv_usadel,
-                    u[:, ti, qi],
-                    pSolver.pJFNK,
-                )
-                if length(newton_err[ti, qi]) == pSolver.pJFNK.pNewton.max_iter
-                    print(
-                        "newton did not converge, decreasing q [t = $(t) q = $(q_solve) -> ",
-                    )
-                    u[:, ti, qi] = qi == 1 ? uinit : u[:, ti, qi-1]
-                    dq /= 2
-                    q_solve = max((qi == 1 ? 0 : qlist[qi-1]), q_solve - dq)
-                    println(q_solve)
-                else
-                    if q_solve == q
-                        converged = true
-                    else
-                        print("newton converged, increasing q [t = $(t) q = $(q_solve) -> ")
-                        dq = min(q - (qi == 1 ? 0 : qlist[qi-1]), 1.5 * dq)
-                        q_solve = min(q, q_solve + dq)
-                        println(q_solve)
-                    end
-                end
-                q_iter += 1
-            end
+            gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = Newton(
+                (uguess) -> f_usadel(uguess, q, t, pSolver, pBilayer),
+                Tinv_usadel,
+                u[:, ti, qi],
+                pSolver.pJFNK,
+            )
             # get current
             current = abs(
                 calculate_current(u[:, ti, qi], q, t, pSolver, pBilayer) / (1 - t^2)^1.5,
@@ -163,7 +138,6 @@ function solve_usadel_simultaneous(
                 showvalues = [
                     (:t, t),
                     (:q, q),
-                    (:q_step_iter, q_iter),
                     (:gcr_iter, gcr_iter[ti, qi]),
                     (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
                 ],
