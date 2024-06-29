@@ -32,6 +32,7 @@ struct SolverParameters
     complex_theta::Bool # if true, treat theta as complex and use imaginary energy
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise integral quadrature points first, then derivative quadrature points
 
+    L_ChebyRational::Float64 # length scale of semi-infinite interval for Chebyshev Rational functions
     scale_ChebyInt::Array{Float64} # (y + N_energy_quad)^2/(2N_energy_quad) scaling factor to ensure convergence of integral of Chebyshev Rational functions
 
     neumann::Array{Float64} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
@@ -57,6 +58,7 @@ struct SolverParameters
             length(energies),
             0,
             0,
+            0.0,
             pJFNK,
             energies,
             true,
@@ -76,6 +78,7 @@ struct SolverParameters
             N_energy,
             0,
             0,
+            0.0,
             pJFNK,
             Float64.(collect(0:N_energy-1)),
             false,
@@ -89,12 +92,13 @@ struct SolverParameters
         N_energy_unit::Int,
         N_energy_quad::Int,
         K_deriv::Int,
+        L_ChebyRational::Float64,
         pJFNK::JFNKParameters,
         use_spectral::Bool,
     )
         energies = [
             (0:N_energy_unit-1)
-            N_energy_unit .*
+            L_ChebyRational .*
             (cot.(pi / (2 * N_energy_quad) .* ((0:N_energy_quad-1) .+ 0.5))) .^ 2
         ]
         return SolverParameters(
@@ -102,6 +106,7 @@ struct SolverParameters
             N_energy_unit,
             N_energy_quad,
             K_deriv,
+            L_ChebyRational,
             pJFNK,
             energies,
             false,
@@ -115,6 +120,7 @@ struct SolverParameters
         N_energy_unit::Int,
         N_energy_quad::Int,
         K_deriv::Int,
+        L_ChebyRational::Float64,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         complex_theta::Bool,
@@ -129,6 +135,9 @@ struct SolverParameters
             # DCT-II (value -> coeff)
             pDCTe = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
         end
+        # starting index of Euler Maclaurin formula
+        x_alpha =
+            big(N_energy_unit - L_ChebyRational) / big(N_energy_unit + L_ChebyRational)
         # boundary conditions
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2 (0:N_grid-1) .^ 2]'
         dirichlet = [(-1) .^ (0:N_grid-1) ones(N_grid)]'
@@ -143,12 +152,19 @@ struct SolverParameters
             pJFNK,
             complex_theta,
             energies,
-            (0.5 / N_energy_unit) .* (energies[1+N_energy_unit:end] .+ N_energy_unit) .^ 2,
+            L_ChebyRational,
+            (0.5 / L_ChebyRational) .*
+            (energies[1+N_energy_unit:end] .+ L_ChebyRational) .^ 2,
             neumann,
             dirichlet,
             int_ChebyTn(N_grid),
-            half_int_ChebyTn(N_energy_quad),
-            euler_maclaurin_derivatives(N_energy_unit, big(N_energy_quad), big(K_deriv)),
+            partial_int_ChebyTn(Float64(x_alpha), N_energy_quad),
+            euler_maclaurin_derivatives(
+                x_alpha,
+                L_ChebyRational,
+                big(N_energy_quad),
+                big(K_deriv),
+            ),
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
@@ -198,13 +214,15 @@ function int_ChebyTn(N::Int)::Array{Float64}
     return int_Tn
 end
 
-function half_int_ChebyTn(N::Int)::Array{Float64}
-    # integral of Chebyshev T polynomials over [0,1]
-    osc = [0 1 0 -1]
+function partial_int_ChebyTn(x_alpha::Float64, N::Int)::Array{Float64}
+    # integral of Chebyshev T polynomials over [x_alpha,1]
     n = 0:N-1
-    int = (n .* osc[(n.%4).+1] .- 1) ./ (n .^ 2 .- 1)
+    theta = n .* acos(x_alpha)
+    int =
+        (1 .- x_alpha .* cos.(theta) .- n .* sqrt(1 - x_alpha^2) .* sin.(theta)) ./
+        (1 .- n .^ 2)
     if N > 1
-        int[2] = 0.5
+        int[2] = 0.5 - x_alpha^2 / 2
     end
     return int
 end
@@ -239,41 +257,65 @@ function bell_terms(Jx_y::Function, K::BigInt, P::BigInt)::Array{BigFloat}
     return B
 end
 
-function dyk_Tn(Jx_y::Function, N::BigInt, K::BigInt)::Array{BigFloat}
+function gegenbauer_C(n_max::Int, m_families::Array{Int}, x::BigFloat)::Array{BigFloat}
+    # don't really need big float, but might as well do full-precision since
+    # it will get promoted in dyk_Tn
+    C = zeros(BigFloat, n_max + 1, length(m_families))
+    C[1, :] .= 1
+    for (mi, m) in enumerate(m_families)
+        C[2, mi] = 2 * m * x
+        for n = 2:n_max
+            C[n+1, mi] =
+                2 * x * (n - 1 + m) / n * C[n, mi] - (n + 2 * (m - 1)) / n * C[n-1, mi]
+        end
+    end
+    return C
+end
+
+function chebyshev_T(n_max::Int, x::BigFloat)::Array{BigFloat}
+    Tn = zeros(BigFloat, n_max + 1)
+    Tn[1] = 1
+    Tn[2] = x
+    for n = 2:n_max
+        Tn[n+1] = 2 * x * Tn[n] - Tn[n-1]
+    end
+    return Tn
+end
+
+function dyk_Tn(alpha::BigFloat, Jx_y::Function, N::BigInt, K::BigInt)::Array{BigFloat}
     # kth y derivative of Tn(x(y)) with the y-derivative of the
     # coordinate transformation x(y) determined by Jx_y
     derivatives = zeros(BigFloat, N, K)
     Bkp = bell_terms(Jx_y, K, K)
-    Tn_0 = [1 0 -1 0] # Tn(0) is periodic in n
-    derivatives[:, 1] = Tn_0[((0:N-1).%4).+1]
+    Tn = chebyshev_T(Int(N - 1), alpha)
+    Cnm = gegenbauer_C(Int(N - 1), collect(0:Int(K)-1), alpha)
+    derivatives[:, 1] = Tn
     for n = 1:N-1
         for k = 1:K-1
             for p = 0:min(n, k) # derivatives of Tn(x) of order n or higher are zero
-                if (n - p) % 2 == 0
-                    m = Int((n - p) / 2)
-                    # pth x-derivative of Tn(x)
-                    dxp_Tn =
-                        p == 0 ? Tn_0[(p%4)+1] : 2.0^(p - 1) * n * factorial(p - 1) * (-1)^m
-                    for q = 0:m-1
-                        dxp_Tn *= (p + q) / (q + 1)
-                    end
-                    derivatives[n+1, k+1] += dxp_Tn * Bkp[k+1, p+1]
-                end
+                dxp_Tn =
+                    p == 0 ? Tn[n+1] : 2^(p - 1) * n * factorial(p - 1) * Cnm[n-p+1, p+1]
+                derivatives[n+1, k+1] += dxp_Tn * Bkp[k+1, p+1]
             end
         end
     end
     return derivatives
 end
 
-function euler_maclaurin_derivatives(L::Int, N::BigInt, K::BigInt)::Array{Float64}
+function euler_maclaurin_derivatives(
+    alpha::BigFloat,
+    L::Float64,
+    N::BigInt,
+    K::BigInt,
+)::Array{Float64}
     # Matrix which evaluates nonzero derivatives up to order K of
     # Chebyshev T polynomials under the transformation x(y) = (y - L)/(y + L)
     # derivatives are evaluated at the endpoint y = L (x = 0)
     if N == 0
         return [0]
     end
-    rational_jacobian = n -> n == 0 ? 0 : factorial(n) * (-1)^(n + 1) / (2^n * L^(n + 1))
-    derivatives = dyk_Tn(rational_jacobian, N, K)
+    rational_jacobian = k -> k == 0 ? alpha : factorial(k) * (alpha - 1)^(k + 1) / (2 * L)^k
+    derivatives = dyk_Tn(alpha, rational_jacobian, N, K)
     bernoulli = bernoulli_over_factorial(K)
     mat = derivatives .* bernoulli[2:end]'
     nonzero_bernoulli = [1; 2:2:K]
