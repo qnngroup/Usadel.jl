@@ -70,7 +70,7 @@ function chebyshev_roots_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
     nothing
 end
 
-function MFGCR(
+function mfgcr(
     feval::Function,
     Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
     u0::Vector{<:Number},
@@ -78,13 +78,13 @@ function MFGCR(
 )::Tuple{Vector{Float64},Vector{<:Number}}
     r0 = -feval(u0)
     r = Tinv \ r0[:]
-    rnorms = ones(pGCR.max_iter)
+    rnorms = Array{Float64}(undef, pGCR.max_iter)
     rnorms[1] = norm(r0, 2)
-    du = zeros(eltype(u0), length(u0))
-    p = zeros(eltype(u0), length(u0), pGCR.max_iter)
-    Ap = zeros(eltype(u0), length(u0), pGCR.max_iter)
-    dp = zeros(eltype(u0), length(u0))
-    dAp = similar(dp)
+    p = Array{eltype(u0)}(undef, length(u0), pGCR.max_iter)
+    Ap = similar(p)
+    du = zeros(eltype(u0), length(u0)) # does actually need to be initialized to zero
+    dp = similar(du)
+    dAp = similar(du)
     j = 1
     eps_x = 1e-9 * norm(u0, 2)
     local beta = 0.0
@@ -119,22 +119,25 @@ function MFGCR(
     return rnorms[1:j], du
 end
 
-function Newton(
+function newton(
     feval::Function,
     Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
     uprev::Vector{<:Number},
     pSolver::JFNKParameters,
-)::Tuple{Vector{Int},Vector{Float64},Vector{<:Number}}
+)::Tuple{Bool,Vector{Int},Vector{Float64},Vector{<:Number}}
     unext = uprev[:]
     unorm = norm(uprev, Inf)
-    gcr_iter = zeros(pSolver.pNewton.max_iter + 1)
-    error = ones(pSolver.pNewton.max_iter + 1)
+    gcr_iter = Array{Int}(undef, pSolver.pNewton.max_iter + 1)
+    error = Array{Float64}(undef, pSolver.pNewton.max_iter + 1)
+    error[1] = unorm
     k = 1
     dk = similar(unext)
-    while (error[k] > max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm)) &
-          (k <= pSolver.pNewton.max_iter)
+    while (k <= pSolver.pNewton.max_iter)
+        if (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
+            return true, gcr_iter[1:k-1], error[2:k], unext
+        end
         if (pSolver.matrix_free)
-            rGCR, dk = MFGCR(feval, Tinv, unext, pSolver.pGCR)
+            rGCR, dk = mfgcr(feval, Tinv, unext, pSolver.pGCR)
             gcr_iter[k] = length(rGCR)
         else
             Jf = Jacobian_FD(feval, unext, 1e-6)
@@ -145,7 +148,7 @@ function Newton(
         error[k+1] = norm(dk, Inf)
         k = k + 1
     end
-    return gcr_iter[1:k-1], error[2:k], unext
+    return false, gcr_iter[1:k-1], error[2:k], unext
 end
 
 function Jacobian_FD(

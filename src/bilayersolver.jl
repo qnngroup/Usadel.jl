@@ -87,10 +87,11 @@ end
 function solve_usadel_simultaneous(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
+    max_q_steps::Int,
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
     progress_bar::Bool,
-)::Tuple{AbstractArray{<:Number},Array{Array{Float64}},Array{Array{Int}}}
+)::Tuple{AbstractArray{<:Number},Array{Int},Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pBilayer), length(tlist), length(qlist))
     # progress bar
@@ -102,33 +103,63 @@ function solve_usadel_simultaneous(
     )
     ProgressMeter.ijulia_behavior(:clear)
     # solver stats
-    newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
+    q_steps = Array{Int}(undef, length(tlist), length(qlist))
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
-    Threads.@threads for ti = 1:length(tlist)
+    newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
+    #Threads.@threads for ti = 1:length(tlist)
+    for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv_usadel, T_theta, current_peak
         current_peak = 0
+        # generate initial guess
+        uinit = generate_uinit(t, pSolver, pBilayer)
+        # create preconditioner
+        if pSolver.pJFNK.matrix_free
+            T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
+            T_usadel = usadel_preconditioner(T_theta, pSolver, pBilayer)
+            Tinv_usadel = lu(T_usadel)
+        end
         for (qi, q) in enumerate(qlist)
-            if (qi == 1)
-                # generate initial guess
-                uinit = generate_uinit(t, pSolver, pBilayer)
-                u[:, ti, qi] = uinit
-                # create preconditioner
-                if pSolver.pJFNK.matrix_free
-                    T_theta = theta_preconditioner(uinit, t, q, pSolver, pBilayer)
-                    T_usadel = usadel_preconditioner(T_theta, pSolver, pBilayer)
-                    Tinv_usadel = lu(T_usadel)
+            converged = false
+            dq = qlist[2] - qlist[1]
+            q_solve = q
+            q_steps[ti, qi] = 0
+            u_guess = qi == 1 ? uinit : u[:, ti, qi-1]
+            prev_converged = 0
+            while (q_steps[ti, qi] < max_q_steps)
+                converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
+                    (uguess) -> f_usadel(uguess, q_solve, t, pSolver, pBilayer),
+                    Tinv_usadel,
+                    u_guess,
+                    pSolver.pJFNK,
+                )
+                q_steps[ti, qi] += 1
+                if converged
+                    #println("q = $(qlist[qi]), $(q): converged with q_solve = $(q_solve)")
+                    u_guess = u[:, ti, qi]
+                    if q_solve == q
+                        break
+                    end
+                    if prev_converged > 1
+                        q_solve = min(q, q_solve + dq)
+                        dq = min(qlist[2] - qlist[1], 2dq)
+                    else
+                        q_solve = min(q, q_solve + dq / 2)
+                    end
+                    prev_converged += 1
+                else
+                    prev_converged = 0
+                    #println("q = $(qlist[qi]), $(q): didn't converge with q_solve = $(q_solve)")
+                    if qi == 1
+                        # can't resolve by q-stepping
+                        break
+                    end
+                    dq /= 2
+                    q_solve = max(qlist[qi-1], q_solve - dq)
+                    #println("new q_solve = $(q_solve), dq = $(dq)")
                 end
-            else
-                # use previous solution to improve iterative solver convergence
-                u[:, ti, qi] = u[:, ti, qi-1]
             end
-            gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = Newton(
-                (uguess) -> f_usadel(uguess, q, t, pSolver, pBilayer),
-                Tinv_usadel,
-                u[:, ti, qi],
-                pSolver.pJFNK,
-            )
+            #println("q = $(qlist[qi]), $(q): q-stepping complete")
             # get current
             current = abs(
                 calculate_current(u[:, ti, qi], q, t, pSolver, pBilayer) / (1 - t^2)^1.5,
@@ -138,12 +169,12 @@ function solve_usadel_simultaneous(
                 showvalues = [
                     (:t, t),
                     (:q, q),
+                    (:q_steps, q_steps[ti, qi]),
                     (:gcr_iter, gcr_iter[ti, qi]),
                     (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
                 ],
             )
-            if (newton_err[ti, qi][end] > newton_err[ti, qi][1]) ||
-               (current < current_peak / 1e2)
+            if (!converged) || (current < current_peak / 1e3)
                 # finish progress bar so it finishes at 100%
                 for i = qi+1:length(qlist)
                     next!(progress)
@@ -155,7 +186,7 @@ function solve_usadel_simultaneous(
             end
         end
     end
-    return u, newton_err, gcr_iter
+    return u, q_steps, gcr_iter, newton_err
 end
 
 function solve_theta_complex_theta(
@@ -195,7 +226,7 @@ function solve_theta_complex_theta(
                 # use previous solution to improve iterative solver convergence
                 u[:, ti, qi] = u[:, ti, qi-1]
             end
-            gcr_iter, newton_err, u[:, ti, qi] = Newton(
+            gcr_iter, newton_err, u[:, ti, qi] = newton(
                 (uguess) -> f_theta(uguess, delta, q, t, pSolver, pBilayer),
                 Tinv_theta,
                 u[:, ti, qi],

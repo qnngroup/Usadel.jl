@@ -33,7 +33,7 @@ struct SolverParameters
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise integral quadrature points first, then derivative quadrature points
 
     L_ChebyRational::Float64 # length scale of semi-infinite interval for Chebyshev Rational functions
-    scale_ChebyInt::Array{Float64} # (y + N_energy_quad)^2/(2N_energy_quad) scaling factor to ensure convergence of integral of Chebyshev Rational functions
+    scale_ChebyInt::Vector{Float64} # (y + N_energy_quad)^2/(2N_energy_quad) scaling factor to ensure convergence of integral of Chebyshev Rational functions
 
     neumann::Array{Float64} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
     dirichlet::Array{Float64} # evaluation of nth Chebyshev T polynomial at endpoints (N_grid)
@@ -139,8 +139,8 @@ struct SolverParameters
         x_alpha =
             big(N_energy_unit - L_ChebyRational) / big(N_energy_unit + L_ChebyRational)
         # boundary conditions
-        neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2 (0:N_grid-1) .^ 2]'
-        dirichlet = [(-1) .^ (0:N_grid-1) ones(N_grid)]'
+        neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2 (0:N_grid-1) .^ 2]
+        dirichlet = [(-1) .^ (0:N_grid-1) ones(N_grid)]
         return new(
             N_grid,
             N_energy_unit + N_energy_quad,
