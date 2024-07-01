@@ -1,12 +1,12 @@
 # functions for actually solving the bilayer
 
 function theta_preconditioner(
-    uhat::Vector{Float64},
+    uhat::Vector{<:Number},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)::SparseMatrixCSC{Float64,Int}
+)::SparseMatrixCSC{<:Number,Int}
     if pSolver.complex_theta
         pOneEnergy =
             SolverParameters(pSolver.N_grid, pSolver.pJFNK, [0.0], pSolver.use_spectral)
@@ -38,10 +38,10 @@ function theta_preconditioner(
 end
 
 function usadel_preconditioner(
-    theta_preconditioner::SparseMatrixCSC{Float64,Int},
+    theta_preconditioner::SparseMatrixCSC{<:Number,Int},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)::SparseMatrixCSC{Float64,Int}
+)::SparseMatrixCSC{<:Number,Int}
     N_unknown = size_u(pSolver, pBilayer)
     Jf_usadel = sparse(eltype(theta_preconditioner), I, N_unknown, N_unknown)
     Jf_usadel[slice_theta(pSolver, pBilayer), slice_theta(pSolver, pBilayer)] = kron(
@@ -60,7 +60,6 @@ function generate_uinit(
     N_eu = pSolver.N_energy_unit
     N_eq = pSolver.N_energy_quad
     vec_energy = e -> vec(ones(N_g) ./ (1 .+ e .* (2 * t))')
-    #vec_energy = e -> vec(ones(N_g)./ones(size(e))')
     if pSolver.use_energy_quadrature
         e_unit = pSolver.energies[1:pSolver.N_energy_unit]
         e_quad = pSolver.energies[1+pSolver.N_energy_unit:end]
@@ -91,7 +90,7 @@ function solve_usadel_simultaneous(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
     progress_bar::Bool,
-)::Tuple{AbstractArray{Float64},Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+)::Tuple{Array{Float64},Array{Int},Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pBilayer), length(tlist), length(qlist))
     # progress bar
@@ -190,13 +189,13 @@ function solve_usadel_simultaneous(
 end
 
 function solve_theta_complex_theta(
-    delta::AbstractArray{Float64},
+    delta::Array{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
     progress_bar::Bool,
-)::AbstractArray{Float64}
+)::Array{ComplexF64}
     # preallocate solution
     size_theta = 2 * pSolver.N_energy * pSolver.N_grid
     u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
@@ -254,7 +253,7 @@ function solve_theta_complex_theta(
 end
 
 function calculate_current(
-    uhat::AbstractArray{Float64},
+    uhat::Array{Float64},
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
@@ -324,7 +323,7 @@ function calculate_current(
 end
 
 function calculate_current(
-    uhat::AbstractArray{Float64},
+    uhat::Array{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,

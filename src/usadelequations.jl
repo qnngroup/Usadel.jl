@@ -55,12 +55,12 @@ end
 end
 
 function split_thetahat!(
-    thetahat::Vector{Float64},
+    thetahat::Vector{<:Number},
     pSolver::SolverParameters,
-)::Tuple{AbstractArray{Float64},AbstractArray{Float64}}
-    theta_bot = zeros(eltype(thetahat), pSolver.N_grid, pSolver.N_energy)
-    theta_top = zeros(eltype(thetahat), pSolver.N_grid, pSolver.N_energy)
-    theta = zeros(eltype(thetahat), pSolver.N_grid)
+)::Tuple{Array{<:Number},Array{<:Number}}
+    theta_bot = Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy)
+    theta_top = Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy)
+    theta = Array{eltype(thetahat)}(undef, pSolver.N_grid)
     for ne = 1:pSolver.N_energy
         for i = 1:2
             theta = thetahat[slice_theta_ne(ne, pSolver, i)]
@@ -79,10 +79,10 @@ function split_thetahat!(
 end
 
 function split_uhat!(
-    uhat::Vector{Float64},
+    uhat::Vector{<:Number},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)::Tuple{AbstractArray{Float64},AbstractArray{Float64},Vector{Float64},Vector{Float64}}
+)::Tuple{Array{<:Number},Array{<:Number},Vector{<:Number},Vector{<:Number}}
     delta_bot = uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, 1)]]
     if (pSolver.use_spectral)
         chebyshev_values!(delta_bot, pSolver.x_dct_plan)
@@ -102,14 +102,14 @@ end
 
 # general definition for SN and SS' bilayers (delta_top is taken to be zero in SN bilayer)
 function generate_uhat!(
-    theta_bot::Vector{Float64},
-    theta_top::Vector{Float64},
-    delta_bot::Vector{Float64},
-    delta_top::Vector{Float64},
+    theta_bot::Vector{<:Number},
+    theta_top::Vector{<:Number},
+    delta_bot::Vector{<:Number},
+    delta_top::Vector{<:Number},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)::Vector{Float64}
-    uhat = zeros(eltype(theta_bot), size_u(pSolver, pBilayer))
+)::Vector{<:Number}
+    uhat = Vector{eltype(theta_bot)}(undef, size_u(pSolver, pBilayer))
     if (pSolver.use_spectral)
         reverse!(delta_bot)
         chebyshev_coeffs!(delta_bot, pSolver.x_dct_plan)
@@ -141,12 +141,12 @@ end
 
 # overload definition for SN bilayer
 function generate_uhat!(
-    theta_bot::Vector{Float64},
-    theta_top::Vector{Float64},
-    delta_bot::Vector{Float64},
+    theta_bot::Vector{<:Number},
+    theta_top::Vector{<:Number},
+    delta_bot::Vector{<:Number},
     pBilayer::BilayerParameters,
     pSolver::SolverParameters,
-)::Vector{Float64}
+)::Vector{<:Number}
     return generate_uhat!(
         theta_bot,
         theta_top,
@@ -158,13 +158,13 @@ function generate_uhat!(
 end
 
 function f_theta(
-    uhat_theta::Vector{Float64},
-    uhat_delta::Vector{Float64},
+    uhat_theta::Vector{<:Number},
+    uhat_delta::Vector{<:Number},
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)::Vector{Float64}
+)::Vector{<:Number}
     # evaluates equations for updating theta, assuming a fixed delta
     f = similar(uhat_theta)
     theta = Array{eltype(uhat_theta)}(undef, pSolver.N_grid)
@@ -344,12 +344,12 @@ function f_delta(
 end
 
 function f_usadel(
-    uhat::Vector{Float64},
+    uhat::Vector{<:Number},
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)::Vector{Float64}
+)::Vector{<:Number}
     # evaluate both theta and delta to simultaneously solve
     f = similar(uhat)
     f[slice_delta(pSolver, pBilayer)] = f_delta(

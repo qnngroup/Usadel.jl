@@ -33,7 +33,7 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     return S0 ./ 2
 end
 
-function chebyshev_coeffs!(u_n::Vector{Float64}, pDCT1::FFTW.Plan)
+function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
     # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
     pDCT1 * u_n # in place
     u_n ./= length(u_n) - 1.0
@@ -43,7 +43,7 @@ function chebyshev_coeffs!(u_n::Vector{Float64}, pDCT1::FFTW.Plan)
     nothing
 end
 
-function chebyshev_values!(uhat_k::Vector{Float64}, pDCT1::FFTW.Plan)
+function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
     # DCT is its own inverse, so undo division by c_k
     uhat_k[1] *= 2.0
     uhat_k[end] *= 2.0
@@ -53,7 +53,7 @@ function chebyshev_values!(uhat_k::Vector{Float64}, pDCT1::FFTW.Plan)
     nothing
 end
 
-function chebyshev_roots_coeffs!(u_n::Vector{Float64}, pDCT2::FFTW.Plan)
+function chebyshev_roots_coeffs!(u_n::Vector{<:Number}, pDCT2::FFTW.Plan)
     # pDCT2 = FFTW.r2r(u_n, FFTW.REDFT10, 1)
     pDCT2 * u_n # in place
     u_n ./= length(u_n)
@@ -62,7 +62,7 @@ function chebyshev_roots_coeffs!(u_n::Vector{Float64}, pDCT2::FFTW.Plan)
     nothing
 end
 
-function chebyshev_roots_values!(uhat_k::Vector{Float64}, pDCT3::FFTW.Plan)
+function chebyshev_roots_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
     uhat_k[1] *= 2.0
     # pDCT3 = FFTW.r2r(uhat_k, FFTW.REDFT01, 1)
     pDCT3 * uhat_k
@@ -72,10 +72,10 @@ end
 
 function mfgcr(
     feval::Function,
-    Tinv::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64},
-    u0::Vector{Float64},
+    Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
+    u0::Vector{<:Number},
     pGCR::IterativeParameters,
-)::Tuple{Vector{Float64},Vector{Float64}}
+)::Tuple{Vector{Float64},Vector{<:Number}}
     r0 = -feval(u0)
     r = Tinv \ r0[:]
     rnorms = Array{Float64}(undef, pGCR.max_iter)
@@ -132,10 +132,10 @@ end
 
 function newton(
     feval::Function,
-    Tinv::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64},
-    uprev::Vector{Float64},
+    Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
+    uprev::Vector{<:Number},
     pSolver::JFNKParameters,
-)::Tuple{Bool,Vector{Int},Vector{Float64},Vector{Float64}}
+)::Tuple{Bool,Vector{Int},Vector{Float64},Vector{<:Number}}
     unext = uprev[:]
     unorm = norm(uprev, Inf)
     gcr_iter = Array{Int}(undef, pSolver.pNewton.max_iter + 1)
@@ -162,12 +162,8 @@ function newton(
     return false, gcr_iter[1:k-1], error[2:k], unext
 end
 
-function Jacobian_FD(
-    feval::Function,
-    u0::Vector{Float64},
-    eps::Float64,
-)::AbstractArray{Float64}
-    Jf = spzeros(eltype(u0), length(u0), length(u0))
+function Jacobian_FD(feval::Function, u0::Vector{<:Number}, eps::Float64)::Array{<:Number}
+    Jf = Array{eltype(u0)}(undef, length(u0), length(u0))
     eps_x = max(norm(u0, Inf) * eps, 1e-12)
     for i = 1:length(u0)
         evet = zeros(length(u0))
