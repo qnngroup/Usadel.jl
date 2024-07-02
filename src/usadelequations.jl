@@ -19,7 +19,7 @@ end
     layer::Int,
 )::StepRange{Int64,Int64}
     if layer == 1
-        return pBilayer.ss ? (1:2:2*pSolver.N_grid) : (1:pSolver.N_grid)
+        return pBilayer.ss ? (1:2:2*pSolver.N_grid) : (1:1:pSolver.N_grid)
     else
         return 2:2:2*pSolver.N_grid
     end

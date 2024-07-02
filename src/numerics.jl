@@ -83,8 +83,6 @@ function mfgcr(
     p = Array{eltype(u0)}(undef, length(u0), pGCR.max_iter)
     Ap = similar(p)
     du = zeros(eltype(u0), length(u0)) # does actually need to be initialized to zero
-    dp = similar(du)
-    dAp = similar(du)
     temp1 = similar(du)
     temp2 = similar(du)
     j = 1
@@ -107,10 +105,10 @@ function mfgcr(
             for i = 1:j-1
                 @views beta = Ap[:, j]' * Ap[:, i]
                 for k = 1:length(u0)
-                    dp[k] = beta * p[k, i]
-                    dAp[k] = beta * Ap[k, i]
-                    p[k, j] = p[k, j] - dp[k]
-                    Ap[k, j] = Ap[k, j] - dAp[k]
+                    dp = beta * p[k, i]
+                    dAp = beta * Ap[k, i]
+                    p[k, j] = p[k, j] - dp
+                    Ap[k, j] = Ap[k, j] - dAp
                 end
             end
         end
