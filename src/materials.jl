@@ -99,7 +99,7 @@ struct SolverParameters
         energies = [
             (0:N_energy_unit-1)
             L_ChebyRational .*
-            (cot.(pi / (2 * N_energy_quad) .* ((0:N_energy_quad-1) .+ 0.5))) .^ 2
+            (cot.(pi / (2 * N_energy_quad) .* ((0:N_energy_quad-1) .+ 0.5))) .^ 4
         ]
         return SolverParameters(
             N_grid,
@@ -137,7 +137,9 @@ struct SolverParameters
         end
         # starting index of Euler Maclaurin formula
         x_alpha =
-            big(N_energy_unit - L_ChebyRational) / big(N_energy_unit + L_ChebyRational)
+            (sqrt(big(N_energy_unit)) - sqrt(big(L_ChebyRational))) /
+            (sqrt(big(N_energy_unit)) + sqrt(big(L_ChebyRational)))
+        #big(N_energy_unit - L_ChebyRational) / big(N_energy_unit + L_ChebyRational)
         # boundary conditions
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2, (0:N_grid-1) .^ 2]
         dirichlet = [(-1) .^ (0:N_grid-1), ones(N_grid)]
@@ -153,8 +155,10 @@ struct SolverParameters
             complex_theta,
             energies,
             L_ChebyRational,
-            (0.5 / L_ChebyRational) .*
-            (energies[1+N_energy_unit:end] .+ L_ChebyRational) .^ 2,
+            sqrt.(energies[1+N_energy_unit:end] ./ L_ChebyRational) .*
+            (sqrt.(energies[1+N_energy_unit:end]) .+ sqrt(L_ChebyRational)) .^ 2,
+            #(0.5 / L_ChebyRational) .*
+            #(energies[1+N_energy_unit:end] .+ L_ChebyRational) .^ 2,
             neumann,
             dirichlet,
             int_ChebyTn(N_grid),
@@ -302,6 +306,17 @@ function dyk_Tn(alpha::BigFloat, Jx_y::Function, N::BigInt, K::BigInt)::Array{Bi
     return derivatives
 end
 
+function dyk_g(alpha::BigFloat, L::Float64, K::BigInt)::Array{BigFloat}
+    M = L * (1 + alpha)^2 / (1 - alpha)^2
+    Bkp = bell_terms(i -> M^(1 / 2 - i) * prod(1 / 2 .- (0:i-1)), K, K)
+    derivatives = zeros(BigFloat, K)
+    for k = 1:K
+        dyk_r = factorial(k) * (alpha - 1)^(k + 1) / (2 * L)^k
+        derivatives[k] = dyk_r * sum(Bkp[k, 1:k])
+    end
+    return derivatives
+end
+
 function euler_maclaurin_derivatives(
     alpha::BigFloat,
     L::Float64,
@@ -314,8 +329,10 @@ function euler_maclaurin_derivatives(
     if N == 0
         return [0]
     end
-    rational_jacobian = k -> k == 0 ? alpha : factorial(k) * (alpha - 1)^(k + 1) / (2 * L)^k
-    derivatives = dyk_Tn(alpha, rational_jacobian, N, K)
+    coord_jacobian = dyk_g(alpha, L, K)
+    Jx_y = k -> coord_jacobian[k]
+    #rational_jacobian = k -> k == 0 ? alpha : factorial(k) * (alpha - 1)^(k + 1) / (2 * L)^k
+    derivatives = dyk_Tn(alpha, Jx_y, N, K)
     bernoulli = bernoulli_over_factorial(K)
     mat = derivatives .* bernoulli[2:end]'
     nonzero_bernoulli = [1; 2:2:K]
