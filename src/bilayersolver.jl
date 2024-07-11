@@ -59,7 +59,19 @@ function generate_uinit(
     N_g = pSolver.N_grid
     N_eu = pSolver.N_energy_unit
     N_eq = pSolver.N_energy_quad
-    vec_energy = e -> vec(ones(N_g) ./ (1 .+ e .* (2 * t))')
+    #vec_energy = e -> vec(ones(N_g) ./ (1 .+ e .* (2 * t))')
+    #vec_energy = e -> vec(ones(N_g) ./ ((t) .* (1 .+ 2e))')
+
+    vec_energy =
+        e -> vec(
+            ones(N_g) .*
+            asin.(
+                1 ./ (
+                    1 .+
+                    ((pi * t) .* (2 .* e .+ 1)) ./ (1.764 * tanh(1.74 * sqrt(1 / t - 1)))
+                )
+            )',
+        )
     if pSolver.use_energy_quadrature
         e_unit = pSolver.energies[1:pSolver.N_energy_unit]
         e_quad = pSolver.energies[1+pSolver.N_energy_unit:end]
