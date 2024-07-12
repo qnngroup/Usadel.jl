@@ -120,7 +120,7 @@ function solve_usadel_simultaneous(
     #Threads.@threads for ti = 1:length(tlist)
     for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, T_theta, current_peak
+        local Tinv_usadel, Tinv_theta, Tinv_delta, T_theta, current_peak
         current_peak = 0
         # generate initial guess
         uinit = generate_uinit(t, pSolver, pBilayer)
@@ -129,13 +129,59 @@ function solve_usadel_simultaneous(
             T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
             T_usadel = usadel_preconditioner(T_theta, pSolver, pBilayer)
             Tinv_usadel = lu(T_usadel)
+            Tinv_theta =
+                lu(T_usadel[slice_theta(pSolver, pBilayer), slice_theta(pSolver, pBilayer)])
+            Tinv_delta = lu(
+                sparse(
+                    1.0I,
+                    pSolver.N_grid * (pBilayer.ss ? 2 : 1),
+                    pSolver.N_grid * (pBilayer.ss ? 2 : 1),
+                ),
+            )
         end
         for (qi, q) in enumerate(qlist)
+            if (qi == 1)
+                u_guess = uinit
+                if (pSolver.use_energy_quadrature)
+                    converged = false
+                    for i = 1:1
+                        converged, _, _, u_guess[slice_theta(pSolver, pBilayer)] = newton(
+                            (uguess) -> f_theta(
+                                uguess,
+                                u_guess[slice_delta(pSolver, pBilayer)],
+                                q,
+                                t,
+                                pSolver,
+                                pBilayer,
+                            ),
+                            Tinv_theta,
+                            u_guess[slice_theta(pSolver, pBilayer)],
+                            pSolver.pJFNK,
+                        )
+                        converged, _, _, u_guess[slice_delta(pSolver, pBilayer)] = newton(
+                            (uguess) -> f_delta(
+                                uguess,
+                                u_guess[slice_theta(pSolver, pBilayer)],
+                                t,
+                                pSolver,
+                                pBilayer,
+                            ),
+                            Tinv_delta,
+                            u_guess[slice_delta(pSolver, pBilayer)],
+                            pSolver.pJFNK,
+                        )
+                    end
+                    if (~converged)
+                        break
+                    end
+                end
+            else
+                u_guess = u[:, ti, qi-1]
+            end
             converged = false
             dq = qlist[2] - qlist[1]
             q_solve = q
             q_steps[ti, qi] = 0
-            u_guess = qi == 1 ? uinit : u[:, ti, qi-1]
             prev_converged = 0
             while (q_steps[ti, qi] < max_q_steps)
                 converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
