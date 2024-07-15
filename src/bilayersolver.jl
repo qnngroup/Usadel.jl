@@ -131,46 +131,24 @@ function solve_usadel_simultaneous(
             Tinv_usadel = lu(T_usadel)
             Tinv_theta =
                 lu(T_usadel[slice_theta(pSolver, pBilayer), slice_theta(pSolver, pBilayer)])
-            Tinv_delta = lu(
-                sparse(
-                    1.0I,
-                    pSolver.N_grid * (pBilayer.ss ? 2 : 1),
-                    pSolver.N_grid * (pBilayer.ss ? 2 : 1),
-                ),
-            )
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 u_guess = uinit
                 if (pSolver.use_energy_quadrature)
-                    converged = false
-                    for i = 1:1
-                        converged, _, _, u_guess[slice_theta(pSolver, pBilayer)] = newton(
-                            (uguess) -> f_theta(
-                                uguess,
-                                u_guess[slice_delta(pSolver, pBilayer)],
-                                q,
-                                t,
-                                pSolver,
-                                pBilayer,
-                            ),
-                            Tinv_theta,
-                            u_guess[slice_theta(pSolver, pBilayer)],
-                            pSolver.pJFNK,
-                        )
-                        converged, _, _, u_guess[slice_delta(pSolver, pBilayer)] = newton(
-                            (uguess) -> f_delta(
-                                uguess,
-                                u_guess[slice_theta(pSolver, pBilayer)],
-                                t,
-                                pSolver,
-                                pBilayer,
-                            ),
-                            Tinv_delta,
+                    converged, _, _, u_guess[slice_theta(pSolver, pBilayer)] = newton(
+                        (uguess) -> f_theta(
+                            uguess,
                             u_guess[slice_delta(pSolver, pBilayer)],
-                            pSolver.pJFNK,
-                        )
-                    end
+                            q,
+                            t,
+                            pSolver,
+                            pBilayer,
+                        ),
+                        Tinv_theta,
+                        u_guess[slice_theta(pSolver, pBilayer)],
+                        pSolver.pJFNK,
+                    )
                     if (~converged)
                         break
                     end
@@ -179,7 +157,11 @@ function solve_usadel_simultaneous(
                 u_guess = u[:, ti, qi-1]
             end
             converged = false
-            dq = qlist[2] - qlist[1]
+            if length(qlist) > 1
+                dq = qlist[2] - qlist[1]
+            else
+                dq = 0
+            end
             q_solve = q
             q_steps[ti, qi] = 0
             prev_converged = 0
@@ -192,7 +174,6 @@ function solve_usadel_simultaneous(
                 )
                 q_steps[ti, qi] += 1
                 if converged
-                    #println("q = $(qlist[qi]), $(q): converged with q_solve = $(q_solve)")
                     u_guess = u[:, ti, qi]
                     if q_solve == q
                         break
@@ -206,17 +187,14 @@ function solve_usadel_simultaneous(
                     prev_converged += 1
                 else
                     prev_converged = 0
-                    #println("q = $(qlist[qi]), $(q): didn't converge with q_solve = $(q_solve)")
                     if qi == 1
                         # can't resolve by q-stepping
                         break
                     end
                     dq /= 2
                     q_solve = max(qlist[qi-1], q_solve - dq)
-                    #println("new q_solve = $(q_solve), dq = $(dq)")
                 end
             end
-            #println("q = $(qlist[qi]), $(q): q-stepping complete")
             # get current
             current = abs(
                 calculate_current(u[:, ti, qi], q, t, pSolver, pBilayer) / (1 - t^2)^1.5,

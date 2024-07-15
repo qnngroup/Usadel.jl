@@ -208,12 +208,18 @@ function f_theta(
                 if i == 1
                     # Dirichlet continuity BC
                     temp[pSolver.N_grid] =
-                        pSolver.dirichlet[1]' * uhat_theta[slice_theta_ne(ne, pSolver, 2)] -
-                        pSolver.dirichlet[2]' * uhat_theta[slice_theta_ne(ne, pSolver, 1)]
+                        (pBilayer.gamma * 2 / pBilayer.ln) *
+                        (pSolver.neumann[1]' * uhat_theta[slice_theta_ne(ne, pSolver, 2)]) +
+                        sin(
+                            pSolver.dirichlet[2]' *
+                            uhat_theta[slice_theta_ne(ne, pSolver, 1)] -
+                            pSolver.dirichlet[1]' *
+                            uhat_theta[slice_theta_ne(ne, pSolver, 2)],
+                        )
                 else
                     # Neumann continuity BC
                     temp[pSolver.N_grid] =
-                        (pBilayer.ls * pBilayer.Dr / pBilayer.ln) *
+                        (pBilayer.ls * pBilayer.Dr * pBilayer.Nr / pBilayer.ln) *
                         pSolver.neumann[1]' *
                         uhat_theta[slice_theta_ne(ne, pSolver, 2)] -
                         pSolver.neumann[2]' * uhat_theta[slice_theta_ne(ne, pSolver, 1)]
@@ -238,8 +244,8 @@ function f_theta(
                 Dr = i == 1 ? 1.0 : pBilayer.Dr
                 for xi = 1:pSolver.N_grid
                     nonlinear[xi] =
-                        2.0 * delta[xi, i] * cos(theta[i]) -
-                        sin(theta[i]) * (E + (Dr * q^2) * cos(theta[i]))
+                        2.0 * delta[xi, i] * cos(theta[xi]) -
+                        sin(theta[xi]) * (E + (Dr * q^2) * cos(theta[xi]))
                 end
                 @views f[slice_theta_ne(ne, pSolver, i)[2:end-1]] .=
                     (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end]) .*
@@ -254,13 +260,9 @@ function f_theta(
                         3 * theta[end] - 4 * theta[end-1] + theta[end-2]
                 end
             end
-            # Dirichlet continuity BC
-            f[slice_theta_ne(ne, pSolver, 1)[end]] =
-                uhat_theta[slice_theta_ne(ne, pSolver, 1)[end]] -
-                uhat_theta[slice_theta_ne(ne, pSolver, 2)[1]]
-            # Neumann continuity BC (central difference)
+            # Neumann continuity BC (1/N^2 accuracy)
             f[slice_theta_ne(ne, pSolver, 2)[end]] =
-                (pBilayer.ls * pBilayer.Dr / pBilayer.ln) * (
+                (pBilayer.ls * pBilayer.Dr * pBilayer.Nr / pBilayer.ln) * (
                     -3 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[1]] +
                     4 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[2]] -
                     uhat_theta[slice_theta_ne(ne, pSolver, 2)[3]]
@@ -268,6 +270,18 @@ function f_theta(
                     3 * uhat_theta[slice_theta_ne(ne, pSolver, 1)[end]] -
                     4 * uhat_theta[slice_theta_ne(ne, pSolver, 1)[end-1]] +
                     uhat_theta[slice_theta_ne(ne, pSolver, 1)[end-2]]
+                )
+            # Dirichlet continuity BC (1/N^2 accuracy)
+            f[slice_theta_ne(ne, pSolver, 1)[end]] =
+                pBilayer.gamma *
+                ((pSolver.N_grid - 1.0) / pBilayer.ln) *
+                (
+                    -1.5 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[1]] +
+                    2 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[2]] -
+                    0.5 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[3]]
+                ) - sin(
+                    uhat_theta[slice_theta_ne(ne, pSolver, 1)[end]] -
+                    uhat_theta[slice_theta_ne(ne, pSolver, 2)[1]],
                 )
         end
     end
@@ -331,7 +345,7 @@ function f_delta(
     else
         total = sum(summand, dims = 2)[:, 1, :]
     end
-    for i = 1:(pBilayer.ss ? 2 : 1)
+    for i = 1:N_layers
         Tr = i == 1 ? 1.0 : pBilayer.Tr
         delta_i = uhat_delta[slice_delta(pSolver, pBilayer, i)]
         if (pSolver.use_spectral)

@@ -18,6 +18,40 @@ struct Material
     end
 end
 
+struct BilayerParameters
+    ls::Float64 # dimensionless S-layer thickness (in xi)
+    ln::Float64 # dimensionless N-layer thickness (in xi)
+    l::Float64 # dimensionless total thickness (in xi)
+    Dr::Float64 # dimensionless ratio of diffusivities (DN/DS)
+    Nr::Float64 # dimensionless ratio of single-spin electron DOS at fermi level in normal state (N0N/N0S)
+    Tr::Float64 # dimensionless ratio of critical temperatures for SS' bilayer (Tc0,S'/Tc0,S)
+    xi::Float64
+    S_layer::Material
+    N_layer::Material
+    ss::Bool # true if structure is SS' instead of SN
+    gamma::Float64 # interfacial resistance/transparency -> 0 = perfect interface
+    function BilayerParameters(S_layer::Material, N_layer::Material, gamma::Float64)
+        ls = S_layer.d / S_layer.xi
+        ln = N_layer.d / S_layer.xi
+        Dr = N_layer.D / S_layer.D
+        Nr = N_layer.N0 / S_layer.N0
+        Tr = N_layer.Tc / S_layer.Tc
+        return new(
+            ls,
+            ln,
+            ls + ln,
+            Dr,
+            Nr,
+            Tr,
+            S_layer.xi,
+            S_layer,
+            N_layer,
+            N_layer.Tc > 0,
+            gamma,
+        )
+    end
+end
+
 struct SolverParameters
     N_grid::Int # number of gridpoints
     N_energy::Int # total number of energies to solve at
@@ -170,38 +204,6 @@ struct SolverParameters
             sconv(N_grid, 1) * sconv(N_grid, 0),
             pDCTx,
             use_energy_quadrature ? pDCTe : pDCTx,
-        )
-    end
-end
-
-struct BilayerParameters
-    ls::Float64 # dimensionless S-layer thickness (in xi)
-    ln::Float64 # dimensionless N-layer thickness (in xi)
-    l::Float64 # dimensionless total thickness (in xi)
-    Dr::Float64 # dimensionless ratio of diffusivities (DN/DS)
-    Nr::Float64 # dimensionless ratio of single-spin electron DOS at fermi level in normal state (N0N/N0S)
-    Tr::Float64 # dimensionless ratio of critical temperatures for SS' bilayer (Tc0,S'/Tc0,S)
-    xi::Float64
-    S_layer::Material
-    N_layer::Material
-    ss::Bool # true if structure is SS' instead of SN
-    function BilayerParameters(S_layer::Material, N_layer::Material)
-        ls = S_layer.d / S_layer.xi
-        ln = N_layer.d / S_layer.xi
-        Dr = N_layer.D / S_layer.D
-        Nr = N_layer.N0 / S_layer.N0
-        Tr = N_layer.Tc / S_layer.Tc
-        return new(
-            ls,
-            ln,
-            ls + ln,
-            Dr,
-            Nr,
-            Tr,
-            S_layer.xi,
-            S_layer,
-            N_layer,
-            N_layer.Tc > 0,
         )
     end
 end
