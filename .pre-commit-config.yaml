@@ -3,6 +3,10 @@ repos:
   rev: v0.2.0                # use the most recent version
   hooks:
   - id: julia-format         # formatter for Julia code
+- repo: https://github.com/kynan/nbstripout
+  rev: 0.5.0
+  hooks:
+    - id: nbstripout
 - repo: https://github.com/pre-commit/pre-commit-hooks
   rev: v4.5.0
   hooks:
