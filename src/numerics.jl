@@ -33,9 +33,9 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     return S0 ./ 2
 end
 
-function chebyshev_coeffs!(u_n::Vector{<:Number}, p::FFTW.Plan)
-    # p = FFTW.r2r(u_n, FFTW.REDFT00, 1)
-    p * u_n # in place
+function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
+    # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
+    pDCT1 * u_n # in place
     u_n ./= length(u_n) - 1.0
     # c_0, c_(N-1) = 2, c_k = 1 otherwise
     u_n[1] /= 2.0
@@ -43,17 +43,34 @@ function chebyshev_coeffs!(u_n::Vector{<:Number}, p::FFTW.Plan)
     nothing
 end
 
-function chebyshev_values!(uhat_k::Vector{<:Number}, p::FFTW.Plan)
+function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
     # DCT is its own inverse, so undo division by c_k
     uhat_k[1] *= 2.0
     uhat_k[end] *= 2.0
-    # p = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
-    p * uhat_k
+    # pDCT1 = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
+    pDCT1 * uhat_k
     uhat_k ./= 2.0
     nothing
 end
 
-function MFGCR(
+function chebyshev_roots_coeffs!(u_n::Vector{<:Number}, pDCT2::FFTW.Plan)
+    # pDCT2 = FFTW.r2r(u_n, FFTW.REDFT10, 1)
+    pDCT2 * u_n # in place
+    u_n ./= length(u_n)
+    # c_0 = 1/2, c_k = 1 otherwise
+    u_n[1] /= 2.0
+    nothing
+end
+
+function chebyshev_roots_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
+    uhat_k[1] *= 2.0
+    # pDCT3 = FFTW.r2r(uhat_k, FFTW.REDFT01, 1)
+    pDCT3 * uhat_k
+    uhat_k ./= 2.0
+    nothing
+end
+
+function mfgcr(
     feval::Function,
     Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
     u0::Vector{<:Number},
@@ -61,13 +78,13 @@ function MFGCR(
 )::Tuple{Vector{Float64},Vector{<:Number}}
     r0 = -feval(u0)
     r = Tinv \ r0[:]
-    rnorms = ones(pGCR.max_iter)
+    rnorms = Array{Float64}(undef, pGCR.max_iter)
     rnorms[1] = norm(r0, 2)
-    du = zeros(eltype(u0), length(u0))
-    p = zeros(eltype(u0), length(u0), pGCR.max_iter)
-    Ap = zeros(eltype(u0), length(u0), pGCR.max_iter)
-    dp = zeros(eltype(u0), length(u0))
-    dAp = similar(dp)
+    p = Array{eltype(u0)}(undef, length(u0), pGCR.max_iter)
+    Ap = similar(p)
+    du = zeros(eltype(u0), length(u0)) # does actually need to be initialized to zero
+    temp1 = similar(du)
+    temp2 = similar(du)
     j = 1
     eps_x = 1e-9 * norm(u0, 2)
     local beta = 0.0
@@ -77,50 +94,60 @@ function MFGCR(
             return rnorms[1:j], du
         end
         p[:, j] = r
-        Ap[:, j] = (Tinv \ (feval(u0 + (eps .* r)) + r0))
+        temp1 = eps .* r
+        temp2 = u0 + temp1
+        temp1 = feval(temp2)
+        temp2 = temp1 + r0
+        temp1 = Tinv \ temp2
+        Ap[:, j] = temp1 #(Tinv \ (feval(u0 + (eps .* r)) + r0))
         @views Ap[:, j] .*= (1.0 / eps)
         if (j > 1)
             for i = 1:j-1
                 @views beta = Ap[:, j]' * Ap[:, i]
                 for k = 1:length(u0)
-                    dp[k] = beta * p[k, i]
-                    dAp[k] = beta * Ap[k, i]
-                    p[k, j] = p[k, j] - dp[k]
-                    Ap[k, j] = Ap[k, j] - dAp[k]
+                    dp = beta * p[k, i]
+                    dAp = beta * Ap[k, i]
+                    p[k, j] = p[k, j] - dp
+                    Ap[k, j] = Ap[k, j] - dAp
                 end
             end
         end
-        norm_Ap = norm(Ap[:, j], 2)
-        @views Ap[:, j] = Ap[:, j] / norm_Ap
-        @views p[:, j] = p[:, j] / norm_Ap
-        alpha = r' * Ap[:, j]
-        du = du + alpha * p[:, j]
-        r = r - alpha * Ap[:, j]
+        @views norm_Ap = norm(Ap[:, j], 2)
+        for i = 1:length(u0)
+            Ap[i, j] /= norm_Ap
+            p[i, j] /= norm_Ap
+        end
+        @views alpha = r' * Ap[:, j]
+        for i = 1:length(u0)
+            du[i] += alpha * p[i, j]
+            r[i] -= alpha * Ap[i, j]
+        end
         rnorms[j+1] = norm(r, 2)
         j = j + 1
     end
     return rnorms[1:j], du
 end
 
-function Newton(
+function newton(
     feval::Function,
     Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
     uprev::Vector{<:Number},
     pSolver::JFNKParameters,
-)::Tuple{Int,Vector{Float64},Vector{<:Number}}
+)::Tuple{Bool,Vector{Int},Vector{Float64},Vector{<:Number}}
     unext = uprev[:]
     unorm = norm(uprev, Inf)
-    error = ones(pSolver.pNewton.max_iter)
+    gcr_iter = Array{Int}(undef, pSolver.pNewton.max_iter + 1)
+    error = Array{Float64}(undef, pSolver.pNewton.max_iter + 1)
+    error[1] = unorm
     k = 1
     dk = similar(unext)
-    gcr_max_iter = 0
-    while (error[k] > max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm)) &
-          (k < pSolver.pNewton.max_iter)
+    while (k <= pSolver.pNewton.max_iter)
+        if (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
+            return true, gcr_iter[1:k-1], error[2:k], unext
+        end
         if (pSolver.matrix_free)
-            rGCR, dk = MFGCR(feval, Tinv, unext, pSolver.pGCR)
-            if length(rGCR) > gcr_max_iter
-                gcr_max_iter = length(rGCR)
-            end
+            rGCR, dk = mfgcr(feval, Tinv, unext, pSolver.pGCR)
+            gcr_iter[k] = length(rGCR)
         else
             Jf = Jacobian_FD(feval, unext, 1e-6)
             droptol!(Jf, 1e-6)
@@ -130,15 +157,11 @@ function Newton(
         error[k+1] = norm(dk, Inf)
         k = k + 1
     end
-    return gcr_max_iter, error[1:k], unext
+    return false, gcr_iter[1:k-1], error[2:k], unext
 end
 
-function Jacobian_FD(
-    feval::Function,
-    u0::Vector{<:Number},
-    eps::Float64,
-)::AbstractArray{<:Number}
-    Jf = spzeros(eltype(u0), length(u0), length(u0))
+function Jacobian_FD(feval::Function, u0::Vector{<:Number}, eps::Float64)::Array{<:Number}
+    Jf = Array{eltype(u0)}(undef, length(u0), length(u0))
     eps_x = max(norm(u0, Inf) * eps, 1e-12)
     for i = 1:length(u0)
         evet = zeros(length(u0))

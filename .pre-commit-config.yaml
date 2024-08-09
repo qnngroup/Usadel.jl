@@ -3,3 +3,11 @@ repos:
   rev: v0.2.0                # use the most recent version
   hooks:
   - id: julia-format         # formatter for Julia code
+- repo: https://github.com/pre-commit/pre-commit-hooks
+  rev: v4.5.0
+  hooks:
+    - id: no-commit-to-branch
+      args: ['--branch', 'main']
+    - id: check-added-large-files
+      args: ['--maxkb=1000']
+    - id: check-merge-conflict
