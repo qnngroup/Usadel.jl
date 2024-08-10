@@ -25,11 +25,12 @@ export JFNKParameters
 export BilayerParameters
 export SolverParameters
 
+export chebyshev_extrema
 export split_thetahat!
 export generate_uhat!
 export split_uhat!
 export solve_usadel_simultaneous
-export solve_theta_continuous_energy
+export solve_theta_quasiparticle_energies
 export calculate_current
 
 end

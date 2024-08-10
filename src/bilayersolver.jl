@@ -224,24 +224,17 @@ function solve_usadel_simultaneous(
     return u, q_steps, gcr_iter, newton_err
 end
 
-function solve_theta_complex_theta(
+function solve_theta_quasiparticle_energies(
     delta::Array{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
     progress_bar::Bool,
-)::Array{ComplexF64}
+)::Tuple{Array{ComplexF64},Array{ComplexF64},Array{Array{Int}},Array{Array{Float64}}}
     # preallocate solution
     size_theta = 2 * pSolver.N_energy * pSolver.N_grid
     u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
-    # create preconditioner
-    local Tinv_theta
-    if pSolver.pJFNK.matrix_free
-        T_theta = theta_preconditioner(uinit, tlist[1], qlist[1], pSolver, pBilayer)
-        Tinv_theta =
-            lu(kron(sparse(ComplexF64, I, pSolver.N_energy, pSolver.N_energy), T_theta))
-    end
     # progress bar
     progress = Progress(
         length(qlist) * length(tlist);
@@ -250,19 +243,43 @@ function solve_theta_complex_theta(
         enabled = progress_bar,
     )
     ProgressMeter.ijulia_behavior(:clear)
-    Threads.@threads for ti = 1:length(tlist)
+    # solver stats
+    gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
+    newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
+    # Threads.@threads for ti = 1:length(tlist)
+    local uinit
+    for ti = 1:length(tlist)
         t = tlist[ti]
+        local Tinv_theta
+        # generate initial guess
+        theta_init = zeros(ComplexF64, size_theta)
+        for i = 1:2
+            for ne = 1:pSolver.N_energy
+                theta_init_slice =
+                    (pSolver.N_energy + 1 - ne) / pSolver.N_energy *
+                    ones(ComplexF64, pSolver.N_grid)
+                chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
+                theta_init[slice_theta_ne(ne, pSolver, i)] = theta_init_slice
+            end
+        end
+        uinit = [delta[:, 1, 1]; theta_init]
+        # create preconditioner
+        if pSolver.pJFNK.matrix_free
+            T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
+            Tinv_theta = lu(kron(sparse(1.0I, pSolver.N_energy, pSolver.N_energy), T_theta))
+        else
+            Tinv_theta = lu(sparse(1.0I, 2, 2))
+        end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 # initial guess
-                u[:, ti, qi] =
-                    generate_uinit(t, pSolver, pBilayer)[slice_theta(pSolver, pBilayer)]
+                u[:, ti, qi] = uinit[end-size_theta+1:end]
             else
                 # use previous solution to improve iterative solver convergence
                 u[:, ti, qi] = u[:, ti, qi-1]
             end
-            gcr_iter, newton_err, u[:, ti, qi] = newton(
-                (uguess) -> f_theta(uguess, delta, q, t, pSolver, pBilayer),
+            converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
+                (uguess) -> f_theta(uguess, delta[:, ti, qi], q, t, pSolver, pBilayer),
                 Tinv_theta,
                 u[:, ti, qi],
                 pSolver.pJFNK,
@@ -272,11 +289,11 @@ function solve_theta_complex_theta(
                 showvalues = [
                     (:t, t),
                     (:q, q),
-                    (:gcr_iter, gcr_iter),
-                    (:newton_err, round.(newton_err, sigdigits = 3)),
+                    (:gcr_iter, gcr_iter[ti, qi]),
+                    (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
                 ],
             )
-            if newton_err[end] > newton_err[1]
+            if (!converged)
                 # finish progress bar so it finishes at 100%
                 for i = qi+1:length(qlist)
                     next!(progress)
@@ -285,7 +302,7 @@ function solve_theta_complex_theta(
             end
         end
     end
-    return u
+    return u, uinit, gcr_iter, newton_err
 end
 
 function calculate_current(
@@ -306,7 +323,7 @@ function calculate_current(
         for i = 1:2
             theta_i = thetahat[slice_theta_ne(ne, pSolver, i)]
             if (pSolver.use_spectral)
-                chebyshev_values!(theta_i, pSolver.x_dct_plan)
+                chebyshev_values!(theta_i, pSolver.x_dct_plan_theta)
             end
             l = i == 1 ? pBilayer.ls / pBilayer.l : pBilayer.ln / pBilayer.l
             DrNr = i == 1 ? 1 : pBilayer.Dr * pBilayer.Nr
@@ -348,7 +365,7 @@ function calculate_current(
         # perform integration by transforming to coefficient space and using
         # analytic expression for integral of Chebyshev basis polynomials
         j = q * t * (sum_sin2_theta)
-        chebyshev_coeffs!(j, pSolver.x_dct_plan)
+        chebyshev_coeffs!(j, pSolver.x_dct_plan_delta)
         current = sum(pSolver.x_int_Tn .* j) / 2
     else
         current = q * t * trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta)

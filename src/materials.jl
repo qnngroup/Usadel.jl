@@ -78,7 +78,8 @@ struct SolverParameters
     D1::SparseMatrixCSC{Float64,Int} # Ultraspherical differentiation matrix
     D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian (D1*D1)
     S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (U0) -> Ultraspherical 2 (U2) conversion matrix
-    x_dct_plan::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
+    x_dct_plan_delta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
+    x_dct_plan_theta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
     e_dct_plan::FFTW.Plan # FFT plan for DCT-2 (value->coeff) on energy coordinates (length N_energy_quad)
     # constructor for complex_theta
     function SolverParameters(
@@ -161,9 +162,12 @@ struct SolverParameters
         use_spectral::Bool,
         use_energy_quadrature::Bool,
     )
+        u = rand(Float64, N_grid)
+        # https://www.fftw.org/fftw3_doc/Planner-Flags.html
+        pDCTxDelta = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
         u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTx = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTxTheta = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
         if use_energy_quadrature
             u = rand(Float64, N_energy_quad)
             # DCT-II (value -> coeff)
@@ -202,8 +206,10 @@ struct SolverParameters
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
-            pDCTx,
-            use_energy_quadrature ? pDCTe : pDCTx,
+            pDCTxDelta,
+            pDCTxTheta,
+            # doesn't actually matter what we pass if use_energy_quadrature is false
+            use_energy_quadrature ? pDCTe : pDCTxDelta,
         )
     end
 end

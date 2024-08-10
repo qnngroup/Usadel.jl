@@ -33,6 +33,12 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     return S0 ./ 2
 end
 
+function chebyshev_extrema(N_grid::Int64)::Vector{Float64}
+    x_n = cos.(pi / (N_grid - 1) .* (0:N_grid-1))
+    reverse!(x_n)
+    return x_n
+end
+
 function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
     # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
     pDCT1 * u_n # in place
@@ -150,7 +156,7 @@ function newton(
             gcr_iter[k] = length(rGCR)
         else
             Jf = Jacobian_FD(feval, unext, 1e-6)
-            droptol!(Jf, 1e-6)
+            droptol!(sparse(Jf), 1e-6)
             dk = Jf \ (-feval(unext))
         end
         unext = unext + dk

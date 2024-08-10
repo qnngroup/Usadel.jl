@@ -65,7 +65,7 @@ function split_thetahat!(
         for i = 1:2
             theta = thetahat[slice_theta_ne(ne, pSolver, i)]
             if (pSolver.use_spectral)
-                chebyshev_values!(theta, pSolver.x_dct_plan)
+                chebyshev_values!(theta, pSolver.x_dct_plan_theta)
                 reverse!(theta)
             end
             if i == 1
@@ -85,14 +85,14 @@ function split_uhat!(
 )::Tuple{Array{<:Number},Array{<:Number},Vector{<:Number},Vector{<:Number}}
     delta_bot = uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, 1)]]
     if (pSolver.use_spectral)
-        chebyshev_values!(delta_bot, pSolver.x_dct_plan)
+        chebyshev_values!(delta_bot, pSolver.x_dct_plan_delta)
         reverse!(delta_bot)
     end
     delta_top = zeros(pSolver.N_grid)
     if pBilayer.ss
         delta_top = uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, 2)]]
         if (pSolver.use_spectral)
-            chebyshev_values!(delta_top, pSolver.x_dct_plan)
+            chebyshev_values!(delta_top, pSolver.x_dct_plan_delta)
             reverse!(delta_top)
         end
     end
@@ -112,13 +112,13 @@ function generate_uhat!(
     uhat = Vector{eltype(theta_bot)}(undef, size_u(pSolver, pBilayer))
     if (pSolver.use_spectral)
         reverse!(delta_bot)
-        chebyshev_coeffs!(delta_bot, pSolver.x_dct_plan)
+        chebyshev_coeffs!(delta_bot, pSolver.x_dct_plan_delta)
     end
     uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, 1)]] = delta_bot
     if pBilayer.ss
         if (pSolver.use_spectral)
             reverse!(delta_top)
-            chebyshev_coeffs!(delta_top, pSolver.x_dct_plan)
+            chebyshev_coeffs!(delta_top, pSolver.x_dct_plan_delta)
         end
         uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, 2)]] = delta_top
     end
@@ -128,8 +128,8 @@ function generate_uhat!(
         if (pSolver.use_spectral)
             reverse!(theta_bot_slice)
             reverse!(theta_top_slice)
-            chebyshev_coeffs!(theta_bot_slice, pSolver.x_dct_plan)
-            chebyshev_coeffs!(theta_top_slice, pSolver.x_dct_plan)
+            chebyshev_coeffs!(theta_bot_slice, pSolver.x_dct_plan_theta)
+            chebyshev_coeffs!(theta_top_slice, pSolver.x_dct_plan_theta)
         end
         uhat[slice_theta(pSolver, pBilayer)[slice_theta_ne(ne, pSolver, 1)]] =
             theta_bot_slice
@@ -177,18 +177,18 @@ function f_theta(
     if pSolver.use_spectral
         for i = 1:(pBilayer.ss ? 2 : 1)
             delta_i = uhat_delta[slice_delta(pSolver, pBilayer, i)]
-            chebyshev_values!(delta_i, pSolver.x_dct_plan)
+            chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
             delta[:, i] = delta_i
         end
         for ne = 1:pSolver.N_energy
             # energy term
             E =
-                pSolver.complex_theta ? -1im * pSolver.energies[ne] :
+                pSolver.complex_theta ? -2im * pSolver.energies[ne] :
                 2 * pi * t * (2 * pSolver.energies[ne] + 1)
             # get theta_n/theta_s
             for i = 1:2
                 theta = uhat_theta[slice_theta_ne(ne, pSolver, i)]
-                chebyshev_values!(theta, pSolver.x_dct_plan)
+                chebyshev_values!(theta, pSolver.x_dct_plan_theta)
                 l = i == 1 ? pBilayer.ls : pBilayer.ln
                 Dr = i == 1 ? 1.0 : pBilayer.Dr
                 for xi = 1:pSolver.N_grid
@@ -197,7 +197,7 @@ function f_theta(
                         sin(theta[xi]) * (E + (Dr * q^2) * cos(theta[xi]))
                 end
                 # convert nonlinear term back to ultraspherical basis
-                chebyshev_coeffs!(nonlinear, pSolver.x_dct_plan)
+                chebyshev_coeffs!(nonlinear, pSolver.x_dct_plan_theta)
                 temp = pSolver.S1S0 * nonlinear
                 nonlinear = ((l / 2)^2) / Dr * temp
                 theta = uhat_theta[slice_theta_ne(ne, pSolver, i)]
@@ -235,7 +235,7 @@ function f_theta(
         for ne = 1:pSolver.N_energy
             # energy term
             E =
-                pSolver.complex_theta ? -1im * pSolver.energies[ne] :
+                pSolver.complex_theta ? -2im * pSolver.energies[ne] :
                 2 * pi * t * (2 * pSolver.energies[ne] + 1)
             # get theta_n/theta_s
             for i = 1:2
@@ -309,8 +309,8 @@ function f_delta(
             theta_i = uhat_theta[slice_theta_ne(ne, pSolver, i)]
             delta_i = uhat_delta[slice_delta(pSolver, pBilayer, i)]
             if (pSolver.use_spectral)
-                chebyshev_values!(theta_i, pSolver.x_dct_plan)
-                chebyshev_values!(delta_i, pSolver.x_dct_plan)
+                chebyshev_values!(theta_i, pSolver.x_dct_plan_theta)
+                chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
             end
             omega_n = t * pi * (2 * pSolver.energies[ne] + 1)
             for nx = 1:pSolver.N_grid
@@ -349,7 +349,7 @@ function f_delta(
         Tr = i == 1 ? 1.0 : pBilayer.Tr
         delta_i = uhat_delta[slice_delta(pSolver, pBilayer, i)]
         if (pSolver.use_spectral)
-            chebyshev_values!(delta_i, pSolver.x_dct_plan)
+            chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
         end
         f[slice_delta(pSolver, pBilayer, i)] =
             log(t / Tr) .* delta_i - (2.0 * pi * t) .* total[:, i]
