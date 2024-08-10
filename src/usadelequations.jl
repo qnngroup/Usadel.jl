@@ -183,7 +183,7 @@ function f_theta(
         for ne = 1:pSolver.N_energy
             # energy term
             E =
-                pSolver.complex_theta ? -1im * pSolver.energies[ne] :
+                pSolver.complex_theta ? -2im * pSolver.energies[ne] :
                 2 * pi * t * (2 * pSolver.energies[ne] + 1)
             # get theta_n/theta_s
             for i = 1:2
@@ -235,7 +235,7 @@ function f_theta(
         for ne = 1:pSolver.N_energy
             # energy term
             E =
-                pSolver.complex_theta ? -1im * pSolver.energies[ne] :
+                pSolver.complex_theta ? -2im * pSolver.energies[ne] :
                 2 * pi * t * (2 * pSolver.energies[ne] + 1)
             # get theta_n/theta_s
             for i = 1:2
