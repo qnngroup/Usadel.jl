@@ -168,8 +168,8 @@ end
 
 function Jacobian_FD(feval::Function, u0::Vector{<:Number}, eps::Float64)::Array{<:Number}
     Jf = Array{eltype(u0)}(undef, length(u0), length(u0))
-    eps_x = max(norm(u0, Inf) * eps, 1e-12)
     for i = 1:length(u0)
+        eps_x = max(abs(u0[i] * eps), 1e-12)
         evet = zeros(length(u0))
         evet[i] = 1
         Jf[:, i] = sparse((1 / eps_x) .* (feval(u0 + evet .* eps_x) - feval(u0)))

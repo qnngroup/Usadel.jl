@@ -180,6 +180,9 @@ function f_theta(
             chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
             delta[:, i] = delta_i
         end
+        if !pBilayer.ss
+            delta[:, 2] = zeros(pSolver.N_grid)
+        end
         for ne = 1:pSolver.N_energy
             # energy term
             E =
