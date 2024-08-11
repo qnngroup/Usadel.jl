@@ -131,6 +131,9 @@ function solve_usadel_simultaneous(
             Tinv_usadel = lu(T_usadel)
             Tinv_theta =
                 lu(T_usadel[slice_theta(pSolver, pBilayer), slice_theta(pSolver, pBilayer)])
+        else
+            Tinv_usadel = lu(sparse(1.0I, 2, 2))
+            Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
@@ -256,7 +259,7 @@ function solve_theta_quasiparticle_energies(
         for i = 1:2
             for ne = 1:pSolver.N_energy
                 theta_init_slice =
-                    (pSolver.N_energy + 1 - ne) / pSolver.N_energy *
+                    (pSolver.N_energy - ne + 1) / pSolver.N_energy *
                     ones(ComplexF64, pSolver.N_grid)
                 chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
                 theta_init[slice_theta_ne(ne, pSolver, i)] = theta_init_slice
