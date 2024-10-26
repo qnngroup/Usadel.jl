@@ -1,10 +1,7 @@
-using UsadelBilayer
 using Test
 
-@testset "UsadelBilayer.jl" begin
-    # TODO add tests:
-    # check Chebyshev grid<->coeff transforms
-    # check ultraspherical differentiation/conversion matrices
-    # check Newton method on toy problem
-    # check MFGCR against Julia \ direct solve
+@testset verbose = true "UsadelBilayer" begin
+    include("numerics.jl")
+
+    include("bcs.jl")
 end
