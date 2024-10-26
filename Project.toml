@@ -1,7 +1,7 @@
 name = "UsadelBilayer"
 uuid = "3d014096-09f8-4fef-9ee9-7a5551c10e0d"
 authors = ["Reed Foster", "Alejandro Simon"]
-version = "1.0.0-DEV"
+version = "0.1.0"
 
 [deps]
 FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
@@ -15,6 +15,7 @@ julia = "1.6.7"
 
 [extras]
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 
 [targets]
-test = ["Test"]
+test = ["Test", "Plots"]
