@@ -39,6 +39,12 @@ function chebyshev_extrema(N_grid::Int64)::Vector{Float64}
     return x_n
 end
 
+function chebyshev_roots(N_grid::Int64)::Vector{Float64}
+    x_n = cos.((pi / N_grid) .* ((0:N_grid-1) .+ 0.5))
+    reverse!(x_n)
+    return x_n
+end
+
 function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
     # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
     pDCT1 * u_n # in place

@@ -32,6 +32,7 @@ function check_equilibrium(
             end
         end
     end
+    nothing
 end
 
 @testset verbose = true "bcs" begin
