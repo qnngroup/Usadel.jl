@@ -9,7 +9,7 @@ function check_equilibrium(
     pBilayer::BilayerParameters,
 )
     u, _, _, newton_err =
-        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, true)
+        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, false)
     for (ti, t) in enumerate(tlist)
         # check that we converged
         @test newton_err[ti, 1][end] < 1e-8
