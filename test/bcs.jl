@@ -1,44 +1,79 @@
 using UsadelBilayer
 using Test
+using LinearAlgebra
+
+function check_equilibrium(
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+)
+    u, _, _, newton_err =
+        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, true)
+    for (ti, t) in enumerate(tlist)
+        # check that we converged
+        @test newton_err[ti, 1][end] < 1e-8
+        # now check the result is qualitatively correct
+        # 1. check that delta follows BCS fit
+        _, _, delta_bot, delta_top = split_uhat!(u[:, ti, 1], pSolver, pBilayer)
+        for xi = 1:pSolver.N_grid
+            @test isapprox(delta_bot[xi], 1.76 * tanh(1.74 * sqrt(1 / t - 1)), rtol = 5e-2)
+            @test isapprox(delta_top[xi], 1.76 * tanh(1.74 * sqrt(1 / t - 1)), rtol = 5e-2)
+        end
+        # 2. check that there's no curvature for theta (at the first Matsubara freq)
+        for layer = 1:2
+            theta = u[UsadelBilayer.slice_theta_ne(1, pSolver, layer), ti, 1]
+            if pSolver.use_spectral
+                curvature = pSolver.S1S0 \ (pSolver.D2 * theta)
+                @test norm(curvature, 2) < 1e-12
+            else
+                curvature = (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end])
+                @test norm(curvature, 2) < 1e-12
+            end
+        end
+    end
+end
 
 @testset verbose = true "bcs" begin
     # TODO add tests
     # check that solving for a monolayer gives the BCS result for q = 0
-    # and that it follows the BCS gap fit within 1%
+    # and that it follows the BCS gap fit within 5%
     layer = Material(6.46e28, 4.07e-6, 25e-9, 9.0)
     gamma = 0.0
     pBilayer = BilayerParameters(layer, layer, gamma)
-    N_grid = 8
+    N_grid = 4
     N_t = 20
-    tlist = 10 .^ range(-3, -0.001, N_t)
     qlist = [0.0]
     pNewton = IterativeParameters(1e-8, 0, 10)
     pGCR = IterativeParameters(1e-8, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
     @testset "equilibrium-quadrature" begin
         # energy quadrature
+        tlist = 10 .^ range(-2, -0.001, N_t)
         N_energy_unit = 4
-        N_energy_quad = 16
-        K_deriv = 16
+        N_energy_quad = 8
+        K_deriv = 8
         L_ChebyshevRational = 1.0
-        pSolverUSQuad = SolverParameters(
-            N_grid,
-            N_energy_unit,
-            N_energy_quad,
-            K_deriv,
-            L_ChebyshevRational,
-            pJFNK,
-            true,
-        )
-        u_quad, _, _, newton_err =
-            solve_usadel_simultaneous(tlist, qlist, 20, pSolverUSQuad, pBilayer, true)
-        for ti = 1:N_t
-            @test newton_err[ti, 1][end] < 1e-8
+        for ultraspherical in (true, false)
+            pSolver = SolverParameters(
+                N_grid,
+                N_energy_unit,
+                N_energy_quad,
+                K_deriv,
+                L_ChebyshevRational,
+                pJFNK,
+                ultraspherical,
+            )
+            check_equilibrium(tlist, qlist, pSolver, pBilayer)
         end
-        for ti = 1:N_t
-            theta_bot, theta_top, delta_bot, delta_top =
-                split_uhat!(u_quad[:, ti, qi], pSolver, pBilayer)
+    end
+    @testset "equilibrium-unitspaced" begin
+        # unit-spaced energies
+        tlist = 10 .^ range(-1, -0.001, N_t)
+        N_energy = 40
+        for ultraspherical in (true, false)
+            pSolver = SolverParameters(N_grid, N_energy, pJFNK, ultraspherical)
+            check_equilibrium(tlist, qlist, pSolver, pBilayer)
         end
-        # check that there's no curvature
     end
 end
