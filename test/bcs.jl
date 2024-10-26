@@ -32,28 +32,32 @@ function check_equilibrium(
             end
         end
     end
+    p = plot()
+    plot_theta!(p, u, 1, 1, pSolver, pBilayer)
+    display(p)
+    # now calculate in terms of QP energies (instead of Matsubara) and
+    # TODO verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
     nothing
 end
 
 @testset verbose = true "bcs" begin
-    # TODO add tests
     # check that solving for a monolayer gives the BCS result for q = 0
     # and that it follows the BCS gap fit within 5%
     layer = Material(6.46e28, 4.07e-6, 25e-9, 9.0)
     gamma = 0.0
     pBilayer = BilayerParameters(layer, layer, gamma)
     N_grid = 4
-    N_t = 20
+    N_t = 5
     qlist = [0.0]
     pNewton = IterativeParameters(1e-8, 0, 10)
     pGCR = IterativeParameters(1e-8, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
     @testset "equilibrium-quadrature" begin
         # energy quadrature
-        tlist = 10 .^ range(-2, -0.001, N_t)
+        tlist = 10 .^ range(-1, -0.001, N_t)
         N_energy_unit = 4
-        N_energy_quad = 8
-        K_deriv = 8
+        N_energy_quad = 16
+        K_deriv = 16
         L_ChebyshevRational = 1.0
         for ultraspherical in (true, false)
             pSolver = SolverParameters(

@@ -34,4 +34,8 @@ export solve_usadel_simultaneous
 export solve_theta_quasiparticle_energies
 export calculate_current
 
+# plotting methods (defined in ext/UsadelPlot.jl)
+function plot_theta!() end
+export plot_theta!
+
 end
