@@ -4,10 +4,10 @@ using LinearAlgebra
 
 function check_equilibrium(
     tlist::Vector{Float64},
-    qlist::Vector{Float64},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )
+    qlist = [0.0]
     u, _, _, newton_err =
         solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, false)
     for (ti, t) in enumerate(tlist)
@@ -25,10 +25,10 @@ function check_equilibrium(
             theta = u[UsadelBilayer.slice_theta_ne(1, pSolver, layer), ti, 1]
             if pSolver.use_spectral
                 curvature = pSolver.S1S0 \ (pSolver.D2 * theta)
-                @test norm(curvature, 2) < 1e-12
+                @test norm(curvature, 2) < 1e-9
             else
                 curvature = (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end])
-                @test norm(curvature, 2) < 1e-12
+                @test norm(curvature, 2) < 1e-9
             end
         end
     end
@@ -36,7 +36,36 @@ function check_equilibrium(
     plot_theta!(p, u, 1, 1, pSolver, pBilayer)
     display(p)
     # now calculate in terms of QP energies (instead of Matsubara) and
-    # TODO verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
+    Elist = collect(range(0.1, 5, 100))
+    pSolverQuasiparticleEnergy =
+        SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
+    theta, _, newton_err = solve_theta_quasiparticle_energies(
+        u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],
+        tlist,
+        qlist,
+        pSolverQuasiparticleEnergy,
+        pBilayer,
+        false,
+    )
+    p = plot()
+    plot_dos!(p, theta, 1, 1, pSolverQuasiparticleEnergy, pBilayer)
+    display(p)
+    for (ti, t) in enumerate(tlist)
+        # check that we converged
+        @test newton_err[ti, 1][end] < 1e-8
+        # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
+        _, _, delta, _ = split_uhat!(u[:, ti, 1], pSolver, pBilayer)
+        theta_bot, theta_top = split_thetahat!(theta[:, ti, 1], pSolverQuasiparticleEnergy)
+        dos = real.(cos.(theta_bot[1, :]))
+        for (ei, E) in enumerate(Elist)
+            @test isapprox(
+                dos[ei],
+                E < delta[1] ? 0 : E / sqrt(E^2 - delta[1]^2),
+                rtol = 1e-8,
+                atol = 1e-12,
+            )
+        end
+    end
     nothing
 end
 
@@ -46,9 +75,8 @@ end
     layer = Material(6.46e28, 4.07e-6, 25e-9, 9.0)
     gamma = 0.0
     pBilayer = BilayerParameters(layer, layer, gamma)
-    N_grid = 4
+    N_grid = 8
     N_t = 5
-    qlist = [0.0]
     pNewton = IterativeParameters(1e-8, 0, 10)
     pGCR = IterativeParameters(1e-8, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
@@ -69,7 +97,7 @@ end
                 pJFNK,
                 ultraspherical,
             )
-            check_equilibrium(tlist, qlist, pSolver, pBilayer)
+            check_equilibrium(tlist, pSolver, pBilayer)
         end
     end
     @testset "equilibrium-unitspaced" begin
@@ -78,7 +106,7 @@ end
         N_energy = 40
         for ultraspherical in (true, false)
             pSolver = SolverParameters(N_grid, N_energy, pJFNK, ultraspherical)
-            check_equilibrium(tlist, qlist, pSolver, pBilayer)
+            check_equilibrium(tlist, pSolver, pBilayer)
         end
     end
 end

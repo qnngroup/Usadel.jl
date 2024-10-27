@@ -59,9 +59,6 @@ function generate_uinit(
     N_g = pSolver.N_grid
     N_eu = pSolver.N_energy_unit
     N_eq = pSolver.N_energy_quad
-    #vec_energy = e -> vec(ones(N_g) ./ (1 .+ e .* (2 * t))')
-    #vec_energy = e -> vec(ones(N_g) ./ ((t) .* (1 .+ 2e))')
-
     vec_energy =
         e -> vec(
             ones(N_g) .*
@@ -95,6 +92,39 @@ function generate_uinit(
     end
 end
 
+function generate_thetainit(
+    delta::Array{Float64},
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+)::Vector{ComplexF64}
+    delta_layer = zeros(Float64, pSolver.N_grid)
+    size_theta = 2 * pSolver.N_energy * pSolver.N_grid
+    theta_init = zeros(ComplexF64, size_theta)
+    theta_init_slice = zeros(ComplexF64, pSolver.N_grid)
+    for layer = 1:2
+        delta_layer =
+            pBilayer.ss ? delta[slice_delta(pSolver, pBilayer, layer)] :
+            zeros(Float64, pSolver.N_grid)
+        if (pSolver.use_spectral)
+            chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
+        end
+        for (ne, E) in enumerate(pSolver.energies)
+            for ix = 1:pSolver.N_grid
+                if (E < delta_layer[ix])
+                    theta_init_slice[ix] = pi / 2 + 1im * atanh(E / delta_layer[ix])
+                else
+                    theta_init_slice[ix] = 1im * atanh(delta_layer[ix] / E)
+                end
+            end
+            if (pSolver.use_spectral)
+                chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
+            end
+            theta_init[slice_theta_ne(ne, pSolver, layer)] = theta_init_slice
+        end
+    end
+    return theta_init
+end
+
 function solve_usadel_simultaneous(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
@@ -117,7 +147,8 @@ function solve_usadel_simultaneous(
     q_steps = Array{Int}(undef, length(tlist), length(qlist))
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
-    #Threads.@threads for ti = 1:length(tlist)
+    # Threads.@threads for ti = 1:length(tlist)
+    # local uinit
     for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv_usadel, Tinv_theta, Tinv_delta, T_theta, current_peak
@@ -234,7 +265,7 @@ function solve_theta_quasiparticle_energies(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
     progress_bar::Bool,
-)::Tuple{Array{ComplexF64},Array{ComplexF64},Array{Array{Int}},Array{Array{Float64}}}
+)::Tuple{Array{ComplexF64},Array{Array{Int}},Array{Array{Float64}}}
     # preallocate solution
     size_theta = 2 * pSolver.N_energy * pSolver.N_grid
     u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
@@ -250,22 +281,13 @@ function solve_theta_quasiparticle_energies(
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
     # Threads.@threads for ti = 1:length(tlist)
-    local uinit
+    # local uinit
     for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv_theta
         # generate initial guess
-        theta_init = zeros(ComplexF64, size_theta)
-        for i = 1:2
-            for ne = 1:pSolver.N_energy
-                theta_init_slice =
-                    (pSolver.N_energy - ne + 1) / pSolver.N_energy *
-                    ones(ComplexF64, pSolver.N_grid)
-                chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
-                theta_init[slice_theta_ne(ne, pSolver, i)] = theta_init_slice
-            end
-        end
-        uinit = [delta[:, 1, 1]; theta_init]
+        theta_init = generate_thetainit(delta[:, ti, 1], pSolver, pBilayer)
+        uinit = [delta[:, ti, 1]; theta_init]
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
@@ -305,7 +327,7 @@ function solve_theta_quasiparticle_energies(
             end
         end
     end
-    return u, uinit, gcr_iter, newton_err
+    return u, gcr_iter, newton_err
 end
 
 function calculate_current(
