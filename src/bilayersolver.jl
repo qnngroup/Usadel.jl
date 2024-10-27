@@ -111,9 +111,10 @@ function generate_thetainit(
         for (ne, E) in enumerate(pSolver.energies)
             for ix = 1:pSolver.N_grid
                 if (E < delta_layer[ix])
-                    theta_init_slice[ix] = pi / 2 + 1im * atanh(E / delta_layer[ix])
+                    theta_init_slice[ix] =
+                        pi / 2 + 1im * atanh(E / (delta_layer[ix] + 0.1im))
                 else
-                    theta_init_slice[ix] = 1im * atanh(delta_layer[ix] / E)
+                    theta_init_slice[ix] = 1im * atanh((delta_layer[ix] + 0.1im) / E)
                 end
             end
             if (pSolver.use_spectral)

@@ -51,7 +51,7 @@ function UsadelBilayer.plot_dos!(
     else
         dos = real.(cos.(theta_bot[x_plot, :]))
     end
-    plot!(p, pSolver.energies, dos)
+    plot!(p, pSolver.energies, dos, markershape = :circle, markersize = 2, legend = false)
     xlabel!(p, L"E/k_BT_{c0}")
     ylabel!(p, L"N(E)/N(0)")
     nothing

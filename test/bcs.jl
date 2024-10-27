@@ -33,7 +33,7 @@ function check_equilibrium(
         end
     end
     # now calculate in terms of QP energies (instead of Matsubara) and
-    Elist = collect(range(0.1, 5, 100))
+    Elist = collect(range(0.0, 5, 100))
     pSolverQuasiparticleEnergy =
         SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, _, newton_err = solve_theta_quasiparticle_energies(
