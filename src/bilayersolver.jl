@@ -102,21 +102,24 @@ function generate_thetainit(
     theta_init = zeros(ComplexF64, size_theta)
     theta_init_slice = zeros(ComplexF64, pSolver.N_grid)
     for layer = 1:2
-        delta_layer =
-            pBilayer.ss ? delta[slice_delta(pSolver, pBilayer, layer)] :
-            zeros(Float64, pSolver.N_grid)
+        if (layer == 2) & (~pBilayer.ss)
+            delta_layer = zeros(Float64, pSolver.N_grid)
+        else
+            delta_layer = delta[slice_delta(pSolver, pBilayer, layer)]
+        end
         if (pSolver.use_spectral)
             chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
         end
         for (ne, E) in enumerate(pSolver.energies)
             for ix = 1:pSolver.N_grid
-                if (E < delta_layer[ix])
+                if (abs(E) <= delta_layer[ix])
                     theta_init_slice[ix] =
-                        pi / 2 + 1im * atanh(E / (delta_layer[ix] + 0.1im))
+                        E == 0 ? pi / 2 : pi / 2 + 1im * atanh(E / delta_layer[ix])
                 else
-                    theta_init_slice[ix] = 1im * atanh((delta_layer[ix] + 0.1im) / E)
+                    theta_init_slice[ix] = 1im * atanh(delta_layer[ix] / E)
                 end
             end
+            theta_init_slice .*= 0.9
             if (pSolver.use_spectral)
                 chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
             end
