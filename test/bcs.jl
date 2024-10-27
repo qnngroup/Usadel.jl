@@ -32,9 +32,6 @@ function check_equilibrium(
             end
         end
     end
-    p = plot()
-    plot_theta!(p, u, 1, 1, pSolver, pBilayer)
-    display(p)
     # now calculate in terms of QP energies (instead of Matsubara) and
     Elist = collect(range(0.1, 5, 100))
     pSolverQuasiparticleEnergy =
@@ -47,9 +44,6 @@ function check_equilibrium(
         pBilayer,
         false,
     )
-    p = plot()
-    plot_dos!(p, theta, 1, 1, pSolverQuasiparticleEnergy, pBilayer)
-    display(p)
     for (ti, t) in enumerate(tlist)
         # check that we converged
         @test newton_err[ti, 1][end] < 1e-8
