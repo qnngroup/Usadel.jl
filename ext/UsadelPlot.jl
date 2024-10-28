@@ -7,8 +7,8 @@ using LaTeXStrings
 function UsadelBilayer.plot_theta!(
     p::Plots.Plot,
     u::Array{Float64},
-    q_plot::Int,
     t_plot::Int,
+    q_plot::Int,
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Nothing
@@ -39,8 +39,8 @@ end
 function UsadelBilayer.plot_dos!(
     p::Plots.Plot,
     u::Array{ComplexF64},
-    q_plot::Int,
     t_plot::Int,
+    q_plot::Int,
     x_plot::Int,
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
@@ -60,8 +60,8 @@ end
 function UsadelBilayer.plot_dos!(
     p::Plots.Plot,
     u::Array{ComplexF64},
-    q_plot::Int,
     t_plot::Int,
+    q_plot::Int,
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Nothing

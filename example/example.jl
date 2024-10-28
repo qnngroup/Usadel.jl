@@ -4,7 +4,7 @@ using LaTeXStrings
 
 function solve_matsubara(
     t::Float64,
-    q::Float64,
+    q::Vector{Float64},
     pBilayer::BilayerParameters,
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
@@ -26,14 +26,17 @@ function solve_matsubara(
         pJFNK,
         true,
     )
-    u, _, _, _ = solve_usadel_simultaneous([t], [q], 20, pSolver, pBilayer, false)
+    u, _, gcr_iter, newton_err =
+        solve_usadel_simultaneous([t], q, 20, pSolver, pBilayer, false)
+    println("Newton error: ", newton_err)
+    println("GCR iterations: ", gcr_iter)
     return u, pSolver
 end
 
 # solve BCS case
 function solve_equilibrium_theta(
     t::Float64,
-    q::Float64,
+    q::Vector{Float64},
 )::Tuple{Array{Float64},SolverParameters,BilayerParameters}
     # material setup
     layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0)
@@ -46,7 +49,7 @@ end
 # solve SN case
 function solve_sn_theta(
     t::Float64,
-    q::Float64,
+    q::Vector{Float64},
 )::Tuple{Array{Float64},SolverParameters,BilayerParameters}
     # material setup
     s_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0)
@@ -57,36 +60,45 @@ function solve_sn_theta(
     return u, pSolver, pBilayer
 end
 
-function plot_theta(t::Float64, q::Float64, solver::Function)::Plots.Plot
+function plot_theta(
+    t::Float64,
+    q::Vector{Float64},
+    q_plot::Int,
+    solver::Function,
+)::Plots.Plot
     u, pSolver, pBilayer = solver(t, q)
     p = plot()
-    plot_theta!(p, u, 1, 1, pSolver, pBilayer)
+    plot_theta!(p, u, 1, q_plot, pSolver, pBilayer)
     return p
 end
 
-function plot_dos(t::Float64, q::Float64, x_plot::Int, solver::Function)::Plots.Plot
+function plot_dos(t::Float64, q::Vector{Float64}, x_plot::Int, solver::Function)::Plots.Plot
     u, pSolver, pBilayer = solver(t, q)
-    Elist = collect(range(0.0, 5, 200))
+    Elist = collect(range(0.05, 5, 50))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
-    theta, _, _ = solve_theta_quasiparticle_energies(
+    theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],
         [t],
-        [q],
+        q,
         pSolverQE,
         pBilayer,
         false,
     )
+    println("Newton error: ", newton_err)
+    println("GCR iterations: ", gcr_iter)
     p = plot()
-    plot_dos!(p, theta, 1, 1, x_plot, pSolverQE, pBilayer)
+    for (qi, q) in enumerate(q)
+        plot_dos!(p, theta, 1, qi, x_plot, pSolverQE, pBilayer)
+    end
     plot!(legend = false)
     return p
 end
 
 function plot_dos(t::Float64, q::Float64, solver::Function)::Plots.Plot
     u, pSolver, pBilayer = solver(t, q)
-    Elist = collect(range(0.00, 2.0, 50))
+    Elist = collect(range(0.05, 0.25, 50))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
-    theta, _, newton_err = solve_theta_quasiparticle_energies(
+    theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],
         [t],
         [q],
@@ -94,7 +106,8 @@ function plot_dos(t::Float64, q::Float64, solver::Function)::Plots.Plot
         pBilayer,
         false,
     )
-    println(newton_err)
+    println("Newton error: ", newton_err)
+    println("GCR iterations: ", gcr_iter)
     p = plot()
     plot_dos!(p, theta, 1, 1, pSolverQE, pBilayer)
     plot!(legend = false)

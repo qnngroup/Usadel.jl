@@ -9,7 +9,7 @@ function theta_preconditioner(
 )::SparseMatrixCSC{<:Number,Int}
     if pSolver.complex_theta
         pOneEnergy =
-            SolverParameters(pSolver.N_grid, pSolver.pJFNK, [0.0], pSolver.use_spectral)
+            SolverParameters(pSolver.N_grid, pSolver.pJFNK, [5.0], pSolver.use_spectral)
     else
         pOneEnergy =
             SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral)
@@ -113,10 +113,9 @@ function generate_thetainit(
         for (ne, E) in enumerate(pSolver.energies)
             for ix = 1:pSolver.N_grid
                 if (abs(E) <= delta_layer[ix])
-                    theta_init_slice[ix] =
-                        E == 0 ? pi / 2 : pi / 2 + 1im * atanh(E / delta_layer[ix])
+                    theta_init_slice[ix] = E == 0 ? 0 : pi / 2# + 1im * atanh(abs(E)/delta_layer[ix])
                 else
-                    theta_init_slice[ix] = 1im * atanh(delta_layer[ix] / E)
+                    theta_init_slice[ix] = 0#1im * atanh(delta_layer[ix]/abs(E))
                 end
             end
             theta_init_slice .*= 0.9
