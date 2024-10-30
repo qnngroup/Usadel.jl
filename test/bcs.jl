@@ -49,7 +49,9 @@ function check_quasiparticle_energy(
 )
     # now calculate in terms of QP energies (instead of Matsubara) and
     # check that result matches BCS
-    Elist = collect(range(0.0, 5, 100))
+    # don't try to solve for E = 0 and q = 0, since this will give an underdetermined
+    # system that will fail to converge
+    Elist = collect(range(0.01, 5, 100))
     pSolverQuasiparticleEnergy =
         SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, _, newton_err = solve_theta_quasiparticle_energies(
@@ -60,25 +62,23 @@ function check_quasiparticle_energy(
         pBilayer,
         false,
     )
-    println(newton_err)
-    return nothing
     for (ti, t) in enumerate(tlist)
         # check that we converged for all energies
         for ne = 1:length(pSolver.energies)
             @test newton_err[ti, 1, ne][end] < 1e-8
         end
         # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
-        #_, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer)
-        #theta_t = split_thetahat(theta[:, ti, 1], pSolverQuasiparticleEnergy)
-        #dos = real.(cos.(theta_t[1, :, 1]))
-        #for (ne, E) in enumerate(Elist)
-        #    @test isapprox(
-        #        dos[ne],
-        #        E < delta[1, 1] ? 0 : E / sqrt(E^2 - delta[1, 1]^2),
-        #        rtol = 1e-8,
-        #        atol = 1e-12,
-        #    )
-        #end
+        _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer)
+        theta_t = split_thetahat(theta[:, ti, 1], pSolverQuasiparticleEnergy)
+        dos = real.(cos.(theta_t[1, :, 1]))
+        for (ne, E) in enumerate(Elist)
+            @test isapprox(
+                dos[ne],
+                E < delta[1, 1] ? 0 : E / sqrt(E^2 - delta[1, 1]^2),
+                rtol = 1e-8,
+                atol = 1e-12,
+            )
+        end
     end
     nothing
 end
