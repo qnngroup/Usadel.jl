@@ -320,10 +320,11 @@ function solve_theta_quasiparticle_energies(
         if pSolver.pJFNK.matrix_free
             T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
             Tinv_theta = lu(T_theta)
+            #Tinv_theta = lu(sparse(1.0I, 2 * pSolver.N_grid, 2 * pSolver.N_grid))
         else
             Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
-        theta_ne = Vector{ComplexF64}(undef, size_theta)
+        theta_ne = Vector{ComplexF64}(undef, 2 * pSolver.N_grid)
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 # initial guess
@@ -334,16 +335,17 @@ function solve_theta_quasiparticle_energies(
             end
             delta = split_deltahat(deltahat[:, ti, qi], pSolver, pBilayer)
             local converged
+            theta_ne = u[slice_theta_ne(length(pSolver.energies), pSolver), ti, qi]
             for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
                 converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
                     (uguess) ->
                         f_theta_complex(uguess, delta, ne, q, t, pSolver, pBilayer),
                     Tinv_theta,
-                    theta_ne,
+                    #theta_ne,
+                    theta_init[slice_theta_ne(ne, pSolver)],
                     pSolver.pJFNK,
                 )
-                u[slice_theta_ne(ne, pSolver), ti, qi] =
-                    theta_ne[slice_theta_ne(ne, pSolver)]
+                u[slice_theta_ne(ne, pSolver), ti, qi] = theta_ne
                 next!(
                     progress;
                     showvalues = [
@@ -354,17 +356,19 @@ function solve_theta_quasiparticle_energies(
                     ],
                 )
                 if (!converged)
-                    # finish progress bar so it finishes at 100%
-                    for i = ne+1:length(pSolver.energies)
-                        next!(progress)
-                    end
-                    for i = qi+1:length(qlist)
-                        for j = 1:length(pSolver.energies)
-                            next!(progress)
-                        end
-                    end
-                    return u, gcr_iter, newton_err
+                    println("did not converge for E = $(E), ne = $(ne)")
                 end
+                #    # finish progress bar so it finishes at 100%
+                #    for i = ne+1:length(pSolver.energies)
+                #        next!(progress)
+                #    end
+                #    for i = qi+1:length(qlist)
+                #        for j = 1:length(pSolver.energies)
+                #            next!(progress)
+                #        end
+                #    end
+                #    return u, gcr_iter, newton_err
+                #end
             end
         end
     end
