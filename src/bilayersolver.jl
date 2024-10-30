@@ -307,32 +307,22 @@ function solve_theta_quasiparticle_energies(
         Array{Array{Int}}(undef, length(tlist), length(qlist), length(pSolver.energies))
     newton_err =
         Array{Array{Float64}}(undef, length(tlist), length(qlist), length(pSolver.energies))
-    # convert deltahat to delta
     # Threads.@threads for ti = 1:length(tlist)
-    # local uinit
     for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv_theta
-        # generate initial guess
-        theta_init = generate_thetainit(deltahat[:, ti, 1], pSolver, pBilayer)
-        uinit = [deltahat[:, ti, 1]; theta_init]
         # create preconditioner
         if pSolver.pJFNK.matrix_free
+            # Use BCS result to generate a preconditioner
+            theta_init = generate_thetainit(deltahat[:, ti, 1], pSolver, pBilayer)
+            uinit = [deltahat[:, ti, 1]; theta_init]
             T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
             Tinv_theta = lu(T_theta)
-            #Tinv_theta = lu(sparse(1.0I, 2 * pSolver.N_grid, 2 * pSolver.N_grid))
         else
             Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
         theta_ne = Vector{ComplexF64}(undef, 2 * pSolver.N_grid)
         for (qi, q) in enumerate(qlist)
-            if (qi == 1)
-                # initial guess
-                u[:, ti, qi] = uinit[end-size_theta+1:end]
-            else
-                # use previous solution to improve iterative solver convergence
-                u[:, ti, qi] = u[:, ti, qi-1]
-            end
             delta = split_deltahat(deltahat[:, ti, qi], pSolver, pBilayer)
             local converged
             theta_ne = u[slice_theta_ne(length(pSolver.energies), pSolver), ti, qi]
@@ -341,8 +331,8 @@ function solve_theta_quasiparticle_energies(
                     (uguess) ->
                         f_theta_complex(uguess, delta, ne, q, t, pSolver, pBilayer),
                     Tinv_theta,
-                    #theta_ne,
-                    theta_init[slice_theta_ne(ne, pSolver)],
+                    # assume theta is uniform in x and E and equal to pi/4
+                    [pi / 4; pi / 4; zeros(2 * (pSolver.N_grid - 1))] .+ 0.0im,
                     pSolver.pJFNK,
                 )
                 u[slice_theta_ne(ne, pSolver), ti, qi] = theta_ne
@@ -356,19 +346,10 @@ function solve_theta_quasiparticle_energies(
                     ],
                 )
                 if (!converged)
-                    println("did not converge for E = $(E), ne = $(ne)")
+                    println("did not converge for E = $(E), ne = $(ne), q = $(q)")
+                    println("gcr iter = $(gcr_iter[ti, qi, ne])")
+                    println("newton err = $(newton_err[ti, qi, ne])")
                 end
-                #    # finish progress bar so it finishes at 100%
-                #    for i = ne+1:length(pSolver.energies)
-                #        next!(progress)
-                #    end
-                #    for i = qi+1:length(qlist)
-                #        for j = 1:length(pSolver.energies)
-                #            next!(progress)
-                #        end
-                #    end
-                #    return u, gcr_iter, newton_err
-                #end
             end
         end
     end

@@ -6,3 +6,4 @@ images/
 data/
 scratchwork/
 example/*.toml
+*.ipynb

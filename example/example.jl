@@ -28,8 +28,6 @@ function solve_matsubara(
     )
     u, _, gcr_iter, newton_err =
         solve_usadel_simultaneous([t], q, 20, pSolver, pBilayer, false)
-    println("Newton error: ", newton_err)
-    println("GCR iterations: ", gcr_iter)
     return u, pSolver
 end
 
@@ -84,8 +82,6 @@ function plot_dos(t::Float64, q::Vector{Float64}, x_plot::Int, solver::Function)
         pBilayer,
         false,
     )
-    println("Newton error: ", newton_err)
-    println("GCR iterations: ", gcr_iter)
     p = plot()
     for (qi, q) in enumerate(q)
         plot_dos!(p, theta, 1, qi, x_plot, pSolverQE, pBilayer)
@@ -119,8 +115,6 @@ function plot_dos(t::Float64, q::Float64, solver::Function)::Plots.Plot
         pBilayer,
         false,
     )
-    println("Newton error: ", newton_err)
-    println("GCR iterations: ", gcr_iter)
     p = plot()
     plot_dos!(p, theta, 1, 1, pSolverQE, pBilayer)
     plot!(legend = false)
