@@ -6,6 +6,10 @@
     return (pBilayer.ss ? 0 : -pSolver.N_grid) + (2 * pSolver.N_energy + 2) * pSolver.N_grid
 end
 
+@inline function slice_layer(pSolver::SolverParameters, layer::Int)::StepRange{Int64,Int64}
+    return layer:2:2*pSolver.N_grid
+end
+
 @inline function slice_delta(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
@@ -33,13 +37,8 @@ end
            (2*pSolver.N_grid+1:(2*pSolver.N_energy+2)*pSolver.N_grid)
 end
 
-@inline function slice_theta_ne(
-    ne::Int64,
-    pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
-)::UnitRange{Int64}
-    return (pBilayer.ss ? 0 : -pSolver.N_grid) .+
-           ((2*ne)*pSolver.N_grid+1:(2*ne+2)*pSolver.N_grid)
+@inline function slice_theta_ne(ne::Int64, pSolver::SolverParameters)::UnitRange{Int64}
+    return (2*ne-2)*pSolver.N_grid+1:2*ne*pSolver.N_grid
 end
 
 @inline function slice_theta_ne(
@@ -54,50 +53,49 @@ end
     end
 end
 
-function split_thetahat!(
+function split_thetahat(
     thetahat::Vector{<:Number},
     pSolver::SolverParameters,
-)::Tuple{Array{<:Number},Array{<:Number}}
-    theta_bot = Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy)
-    theta_top = Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy)
-    theta = Array{eltype(thetahat)}(undef, pSolver.N_grid)
+)::Array{<:Number}
+    theta = Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy, 2)
+    theta_i = Vector{eltype(thetahat)}(undef, pSolver.N_grid)
     for ne = 1:pSolver.N_energy
         for i = 1:2
-            theta = thetahat[slice_theta_ne(ne, pSolver, i)]
+            theta_i = thetahat[slice_theta_ne(ne, pSolver, i)]
             if (pSolver.use_spectral)
-                chebyshev_values!(theta, pSolver.x_dct_plan_theta)
-                reverse!(theta)
+                chebyshev_values!(theta_i, pSolver.x_dct_plan_theta)
             end
-            if i == 1
-                theta_bot[:, ne] = theta
-            else
-                theta_top[:, ne] = theta
-            end
+            theta[:, ne, i] = theta_i
         end
     end
-    return theta_bot, theta_top
+    return theta
 end
 
-function split_uhat!(
+function split_deltahat(
+    deltahat::Vector{Float64},
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+)::Array{Float64}
+    delta = Array{Float64}(undef, pSolver.N_grid, 2)
+    delta_i = Vector{Float64}(undef, pSolver.N_grid)
+    for i = 1:2
+        delta_i = deltahat[slice_delta(pSolver, pBilayer, i)]
+        if (pSolver.use_spectral)
+            chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
+        end
+        delta[:, i] = delta_i
+    end
+    return delta
+end
+
+function split_uhat(
     uhat::Vector{<:Number},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)::Tuple{Array{<:Number},Array{<:Number},Vector{<:Number},Vector{<:Number}}
-    delta_bot = uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, 1)]]
-    if (pSolver.use_spectral)
-        chebyshev_values!(delta_bot, pSolver.x_dct_plan_delta)
-        reverse!(delta_bot)
-    end
-    delta_top = zeros(pSolver.N_grid)
-    if pBilayer.ss
-        delta_top = uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, 2)]]
-        if (pSolver.use_spectral)
-            chebyshev_values!(delta_top, pSolver.x_dct_plan_delta)
-            reverse!(delta_top)
-        end
-    end
-    theta_bot, theta_top = split_thetahat!(uhat[slice_theta(pSolver, pBilayer)], pSolver)
-    return theta_bot, theta_top, delta_bot, delta_top
+)::Tuple{Array{<:Number},Array{<:Number}}
+    delta = split_deltahat(uhat[slice_delta(pSolver, pBilayer)], pSolver, pBilayer)
+    theta = split_thetahat(uhat[slice_theta(pSolver, pBilayer)], pSolver)
+    return theta, delta
 end
 
 # general definition for SN and SS' bilayers (delta_top is taken to be zero in SN bilayer)
@@ -157,9 +155,129 @@ function generate_uhat!(
     )
 end
 
+@inline function f_theta_ultraspherical!(
+    uhat_theta::AbstractVector{<:Number},
+    delta::Array{Float64},
+    ne::Int,
+    q::Float64,
+    t::Float64,
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+    f::Vector{<:Number},
+    nonlinear::Vector{<:Number},
+    temp::Vector{<:Number},
+    cos_theta::Vector{<:Number},
+    sin_theta::Vector{<:Number},
+)::Nothing
+    # energy term
+    E =
+        pSolver.complex_theta ? -2im * pSolver.energies[ne] :
+        2 * pi * t * (2 * pSolver.energies[ne] + 1)
+    # get theta_n/theta_s
+    for layer = 1:2
+        theta = uhat_theta[slice_layer(pSolver, layer)]
+        chebyshev_values!(theta, pSolver.x_dct_plan_theta)
+        l = layer == 1 ? pBilayer.ls : pBilayer.ln
+        Dr = layer == 1 ? 1.0 : pBilayer.Dr
+        for nx = 1:pSolver.N_grid
+            nonlinear[nx] =
+                2 * delta[nx, layer] * cos(theta[nx]) -
+                sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
+        end
+        # convert nonlinear term back to ultraspherical basis
+        chebyshev_coeffs!(nonlinear, pSolver.x_dct_plan_theta)
+        temp = pSolver.S1S0 * nonlinear
+        nonlinear = ((l / 2)^2) / Dr * temp
+        theta = uhat_theta[slice_layer(pSolver, layer)]
+        # 2nd spatial derivative with ultraspherical differentiation matrix D2
+        temp = pSolver.D2 * theta + nonlinear
+        # Neumann BC with vacuum
+        temp[pSolver.N_grid-1] = pSolver.neumann[layer]' * theta
+        if layer == 1
+            # Dirichlet continuity BC
+            temp[pSolver.N_grid] =
+                (pBilayer.gamma * 2 / pBilayer.ln) *
+                (pSolver.neumann[1]' * uhat_theta[slice_layer(pSolver, 2)]) + sin(
+                    pSolver.dirichlet[2]' * uhat_theta[slice_layer(pSolver, 1)] -
+                    pSolver.dirichlet[1]' * uhat_theta[slice_layer(pSolver, 2)],
+                )
+        else
+            # Neumann continuity BC
+            temp[pSolver.N_grid] =
+                (pBilayer.ls * pBilayer.Dr * pBilayer.Nr / pBilayer.ln) *
+                pSolver.neumann[1]' *
+                uhat_theta[slice_layer(pSolver, 2)] -
+                pSolver.neumann[2]' * uhat_theta[slice_layer(pSolver, 1)]
+        end
+        f[slice_layer(pSolver, layer)] = temp
+    end
+    nothing
+end
+
+@inline function f_theta_finitediff!(
+    u_theta::AbstractVector{<:Number},
+    delta::Array{Float64},
+    ne::Int,
+    q::Float64,
+    t::Float64,
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+    f::Vector{<:Number},
+    nonlinear::Vector{<:Number},
+    temp::Vector{<:Number},
+    cos_theta::Vector{<:Number},
+    sin_theta::Vector{<:Number},
+)::Nothing
+    # energy term
+    E =
+        pSolver.complex_theta ? -2im * pSolver.energies[ne] :
+        2 * pi * t * (2 * pSolver.energies[ne] + 1)
+    # get theta_n/theta_s
+    for layer = 1:2
+        @views theta = u_theta[slice_layer(pSolver, layer)]
+        l = layer == 1 ? pBilayer.ls : pBilayer.ln
+        Dr = layer == 1 ? 1.0 : pBilayer.Dr
+        for nx = 1:pSolver.N_grid
+            nonlinear[nx] =
+                2.0 * delta[nx, layer] * cos(theta[nx]) -
+                sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
+        end
+        @views f[slice_layer(pSolver, layer)[2:end-1]] .=
+            (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end]) .*
+            ((pSolver.N_grid - 1.0) / l)^2.0 + (1.0 / Dr) .* nonlinear[2:end-1]
+        # Neumann BC with vacuum (forward/backward difference, 1/N^2 accuracy)
+        # https://en.wikipedia.org/wiki/Finite_difference_coefficient
+        if layer == 1
+            f[slice_layer(pSolver, 1)[1]] = -3 * theta[1] + 4 * theta[2] - theta[3]
+        else
+            f[slice_layer(pSolver, 2)[1]] = 3 * theta[end] - 4 * theta[end-1] + theta[end-2]
+        end
+    end
+    # Neumann continuity BC (1/N^2 accuracy)
+    f[slice_layer(pSolver, 2)[end]] =
+        (pBilayer.ls * pBilayer.Dr * pBilayer.Nr / pBilayer.ln) * (
+            -3 * u_theta[slice_layer(pSolver, 2)[1]] +
+            4 * u_theta[slice_layer(pSolver, 2)[2]] - u_theta[slice_layer(pSolver, 2)[3]]
+        ) - (
+            3 * u_theta[slice_layer(pSolver, 1)[end]] -
+            4 * u_theta[slice_layer(pSolver, 1)[end-1]] +
+            u_theta[slice_layer(pSolver, 1)[end-2]]
+        )
+    # Dirichlet continuity BC (1/N^2 accuracy)
+    f[slice_layer(pSolver, 1)[end]] =
+        pBilayer.gamma *
+        ((pSolver.N_grid - 1.0) / pBilayer.ln) *
+        (
+            -1.5 * u_theta[slice_layer(pSolver, 2)[1]] +
+            2 * u_theta[slice_layer(pSolver, 2)[2]] -
+            0.5 * u_theta[slice_layer(pSolver, 2)[3]]
+        ) - sin(u_theta[slice_layer(pSolver, 1)[end]] - u_theta[slice_layer(pSolver, 2)[1]])
+    nothing
+end
+
 function f_theta(
-    uhat_theta::Vector{<:Number},
-    uhat_delta::Vector{<:Number},
+    uhat_theta::Vector{Float64},
+    uhat_delta::Vector{Float64},
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
@@ -167,127 +285,78 @@ function f_theta(
 )::Vector{<:Number}
     # evaluates equations for updating theta, assuming a fixed delta
     f = similar(uhat_theta)
-    theta = Array{eltype(uhat_theta)}(undef, pSolver.N_grid)
+    f_ne = Vector{Float64}(undef, pSolver.N_grid * 2)
+    theta = Vector{Float64}(undef, pSolver.N_grid)
     nonlinear = similar(theta)
     temp = similar(theta)
     cos_theta = similar(theta)
     sin_theta = similar(theta)
-    delta_i = similar(theta)
-    delta = Array{eltype(uhat_theta)}(undef, pSolver.N_grid, 2)
+    delta_i = Vector{Float64}(undef, pSolver.N_grid)
+    delta = Array{Float64}(undef, pSolver.N_grid, 2)
     if pSolver.use_spectral
-        for i = 1:(pBilayer.ss ? 2 : 1)
-            delta_i = uhat_delta[slice_delta(pSolver, pBilayer, i)]
+        for layer = 1:(pBilayer.ss ? 2 : 1)
+            delta_i = uhat_delta[slice_delta(pSolver, pBilayer, layer)]
             chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
-            delta[:, i] = delta_i
+            delta[:, layer] = delta_i
         end
         if !pBilayer.ss
             delta[:, 2] = zeros(pSolver.N_grid)
         end
-        for ne = 1:pSolver.N_energy
-            # energy term
-            E =
-                pSolver.complex_theta ? -2im * pSolver.energies[ne] :
-                2 * pi * t * (2 * pSolver.energies[ne] + 1)
-            # get theta_n/theta_s
-            for i = 1:2
-                theta = uhat_theta[slice_theta_ne(ne, pSolver, i)]
-                chebyshev_values!(theta, pSolver.x_dct_plan_theta)
-                l = i == 1 ? pBilayer.ls : pBilayer.ln
-                Dr = i == 1 ? 1.0 : pBilayer.Dr
-                for xi = 1:pSolver.N_grid
-                    nonlinear[xi] =
-                        2 * delta[xi, i] * cos(theta[xi]) -
-                        sin(theta[xi]) * (E + (Dr * q^2) * cos(theta[xi]))
-                end
-                # convert nonlinear term back to ultraspherical basis
-                chebyshev_coeffs!(nonlinear, pSolver.x_dct_plan_theta)
-                temp = pSolver.S1S0 * nonlinear
-                nonlinear = ((l / 2)^2) / Dr * temp
-                theta = uhat_theta[slice_theta_ne(ne, pSolver, i)]
-                # 2nd spatial derivative with ultraspherical differentiation matrix D2
-                temp = pSolver.D2 * theta + nonlinear
-                # Neumann BC with vacuum
-                temp[pSolver.N_grid-1] = pSolver.neumann[i]' * theta
-                if i == 1
-                    # Dirichlet continuity BC
-                    temp[pSolver.N_grid] =
-                        (pBilayer.gamma * 2 / pBilayer.ln) *
-                        (pSolver.neumann[1]' * uhat_theta[slice_theta_ne(ne, pSolver, 2)]) +
-                        sin(
-                            pSolver.dirichlet[2]' *
-                            uhat_theta[slice_theta_ne(ne, pSolver, 1)] -
-                            pSolver.dirichlet[1]' *
-                            uhat_theta[slice_theta_ne(ne, pSolver, 2)],
-                        )
-                else
-                    # Neumann continuity BC
-                    temp[pSolver.N_grid] =
-                        (pBilayer.ls * pBilayer.Dr * pBilayer.Nr / pBilayer.ln) *
-                        pSolver.neumann[1]' *
-                        uhat_theta[slice_theta_ne(ne, pSolver, 2)] -
-                        pSolver.neumann[2]' * uhat_theta[slice_theta_ne(ne, pSolver, 1)]
-                end
-                f[slice_theta_ne(ne, pSolver, i)] = temp
-            end
-        end
     else
-        u_theta = uhat_theta
-        for i = 1:(pBilayer.ss ? 2 : 1)
-            @views delta[:, i] = uhat_delta[slice_delta(pSolver, pBilayer, i)]
-        end
-        for ne = 1:pSolver.N_energy
-            # energy term
-            E =
-                pSolver.complex_theta ? -2im * pSolver.energies[ne] :
-                2 * pi * t * (2 * pSolver.energies[ne] + 1)
-            # get theta_n/theta_s
-            for i = 1:2
-                @views theta = u_theta[slice_theta_ne(ne, pSolver, i)]
-                l = i == 1 ? pBilayer.ls : pBilayer.ln
-                Dr = i == 1 ? 1.0 : pBilayer.Dr
-                for xi = 1:pSolver.N_grid
-                    nonlinear[xi] =
-                        2.0 * delta[xi, i] * cos(theta[xi]) -
-                        sin(theta[xi]) * (E + (Dr * q^2) * cos(theta[xi]))
-                end
-                @views f[slice_theta_ne(ne, pSolver, i)[2:end-1]] .=
-                    (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end]) .*
-                    ((pSolver.N_grid - 1.0) / l)^2.0 + (1.0 / Dr) .* nonlinear[2:end-1]
-                # Neumann BC with vacuum (forward/backward difference, 1/N^2 accuracy)
-                # https://en.wikipedia.org/wiki/Finite_difference_coefficient
-                if i == 1
-                    f[slice_theta_ne(ne, pSolver, 1)[1]] =
-                        -3 * theta[1] + 4 * theta[2] - theta[3]
-                else
-                    f[slice_theta_ne(ne, pSolver, 2)[1]] =
-                        3 * theta[end] - 4 * theta[end-1] + theta[end-2]
-                end
-            end
-            # Neumann continuity BC (1/N^2 accuracy)
-            f[slice_theta_ne(ne, pSolver, 2)[end]] =
-                (pBilayer.ls * pBilayer.Dr * pBilayer.Nr / pBilayer.ln) * (
-                    -3 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[1]] +
-                    4 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[2]] -
-                    uhat_theta[slice_theta_ne(ne, pSolver, 2)[3]]
-                ) - (
-                    3 * uhat_theta[slice_theta_ne(ne, pSolver, 1)[end]] -
-                    4 * uhat_theta[slice_theta_ne(ne, pSolver, 1)[end-1]] +
-                    uhat_theta[slice_theta_ne(ne, pSolver, 1)[end-2]]
-                )
-            # Dirichlet continuity BC (1/N^2 accuracy)
-            f[slice_theta_ne(ne, pSolver, 1)[end]] =
-                pBilayer.gamma *
-                ((pSolver.N_grid - 1.0) / pBilayer.ln) *
-                (
-                    -1.5 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[1]] +
-                    2 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[2]] -
-                    0.5 * uhat_theta[slice_theta_ne(ne, pSolver, 2)[3]]
-                ) - sin(
-                    uhat_theta[slice_theta_ne(ne, pSolver, 1)[end]] -
-                    uhat_theta[slice_theta_ne(ne, pSolver, 2)[1]],
-                )
+        for layer = 1:(pBilayer.ss ? 2 : 1)
+            @views delta[:, layer] = uhat_delta[slice_delta(pSolver, pBilayer, layer)]
         end
     end
+    for ne = 1:pSolver.N_energy
+        @views (pSolver.use_spectral ? f_theta_ultraspherical! : f_theta_finitediff!)(
+            uhat_theta[slice_theta_ne(ne, pSolver)],
+            delta,
+            ne,
+            q,
+            t,
+            pSolver,
+            pBilayer,
+            f_ne,
+            nonlinear,
+            temp,
+            cos_theta,
+            sin_theta,
+        )
+        f[slice_theta_ne(ne, pSolver)] = f_ne
+    end
+    return f
+end
+
+function f_theta_complex(
+    uhat_theta::Vector{ComplexF64},
+    delta::Array{Float64},
+    ne::Int,
+    q::Float64,
+    t::Float64,
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+)::Vector{ComplexF64}
+    # evaluates equations for updating theta at a single energy, assuming a fixed delta
+    f = similar(uhat_theta)
+    theta_i = Array{ComplexF64}(undef, pSolver.N_grid)
+    nonlinear = similar(theta_i)
+    temp = similar(theta_i)
+    cos_theta = similar(theta_i)
+    sin_theta = similar(theta_i)
+    (pSolver.use_spectral ? f_theta_ultraspherical! : f_theta_finitediff!)(
+        uhat_theta,
+        delta,
+        ne,
+        q,
+        t,
+        pSolver,
+        pBilayer,
+        f,
+        nonlinear,
+        temp,
+        cos_theta,
+        sin_theta,
+    )
     return f
 end
 

@@ -8,24 +8,45 @@ function theta_preconditioner(
     pBilayer::BilayerParameters,
 )::SparseMatrixCSC{<:Number,Int}
     if pSolver.complex_theta
-        pOneEnergy =
-            SolverParameters(pSolver.N_grid, pSolver.pJFNK, [0.0], pSolver.use_spectral)
+        pOneEnergy = SolverParameters(
+            pSolver.N_grid,
+            pSolver.pJFNK,
+            [maximum(abs.(pSolver.energies))],
+            pSolver.use_spectral,
+        )
+        Jf_theta = Jacobian_FD(
+            (uh_t) -> f_theta_complex(
+                uh_t,
+                split_deltahat(
+                    real.(uhat[slice_delta(pSolver, pBilayer)]),
+                    pSolver,
+                    pBilayer,
+                ),
+                1,
+                q,
+                t,
+                pOneEnergy,
+                pBilayer,
+            ),
+            uhat[slice_theta(pSolver, pBilayer)][slice_theta_ne(1, pSolver)],
+            pSolver.pJFNK.Jf_fd,
+        )
     else
         pOneEnergy =
             SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral)
+        Jf_theta = Jacobian_FD(
+            (uh_t) -> f_theta(
+                uh_t,
+                uhat[slice_delta(pSolver, pBilayer)],
+                q,
+                t,
+                pOneEnergy,
+                pBilayer,
+            ),
+            uhat[slice_theta(pSolver, pBilayer)][slice_theta_ne(1, pSolver)],
+            pSolver.pJFNK.Jf_fd,
+        )
     end
-    Jf_theta = Jacobian_FD(
-        (uh_t) -> f_theta(
-            uh_t,
-            uhat[slice_delta(pSolver, pBilayer)],
-            q,
-            t,
-            pOneEnergy,
-            pBilayer,
-        ),
-        uhat[slice_theta_ne(1, pSolver, pBilayer)],
-        pSolver.pJFNK.Jf_fd,
-    )
     Jf_theta_sparse =
         pSolver.pJFNK.Jf_threshold *
         sparse(eltype(uhat), I, 2 * pSolver.N_grid, 2 * pSolver.N_grid)
@@ -93,29 +114,15 @@ function generate_uinit(
 end
 
 function generate_thetainit(
-    delta::Array{Float64},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Vector{ComplexF64}
-    delta_layer = zeros(Float64, pSolver.N_grid)
     size_theta = 2 * pSolver.N_energy * pSolver.N_grid
     theta_init = zeros(ComplexF64, size_theta)
     theta_init_slice = zeros(ComplexF64, pSolver.N_grid)
     for layer = 1:2
-        delta_layer =
-            pBilayer.ss ? delta[slice_delta(pSolver, pBilayer, layer)] :
-            zeros(Float64, pSolver.N_grid)
-        if (pSolver.use_spectral)
-            chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-        end
         for (ne, E) in enumerate(pSolver.energies)
-            for ix = 1:pSolver.N_grid
-                if (E < delta_layer[ix])
-                    theta_init_slice[ix] = pi / 2 + 1im * atanh(E / delta_layer[ix])
-                else
-                    theta_init_slice[ix] = 1im * atanh(delta_layer[ix] / E)
-                end
-            end
+            theta_init_slice = (pi / 4) .* ones(pSolver.N_grid) .+ 0.0im
             if (pSolver.use_spectral)
                 chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
             end
@@ -259,7 +266,7 @@ function solve_usadel_simultaneous(
 end
 
 function solve_theta_quasiparticle_energies(
-    delta::Array{Float64},
+    deltahat::Array{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
@@ -271,59 +278,59 @@ function solve_theta_quasiparticle_energies(
     u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
     # progress bar
     progress = Progress(
-        length(qlist) * length(tlist);
+        length(qlist) * length(tlist) * length(pSolver.energies);
         dt = 0.1,
         showspeed = true,
         enabled = progress_bar,
     )
     ProgressMeter.ijulia_behavior(:clear)
     # solver stats
-    gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
-    newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
+    gcr_iter =
+        Array{Array{Int}}(undef, length(tlist), length(qlist), length(pSolver.energies))
+    newton_err =
+        Array{Array{Float64}}(undef, length(tlist), length(qlist), length(pSolver.energies))
     # Threads.@threads for ti = 1:length(tlist)
-    # local uinit
     for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv_theta
-        # generate initial guess
-        theta_init = generate_thetainit(delta[:, ti, 1], pSolver, pBilayer)
-        uinit = [delta[:, ti, 1]; theta_init]
         # create preconditioner
         if pSolver.pJFNK.matrix_free
+            # Use BCS result to generate a preconditioner
+            theta_init = generate_thetainit(pSolver, pBilayer)
+            uinit = [deltahat[:, ti, 1]; theta_init]
             T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
-            Tinv_theta = lu(kron(sparse(1.0I, pSolver.N_energy, pSolver.N_energy), T_theta))
+            Tinv_theta = lu(T_theta)
         else
             Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
+        theta_ne = Vector{ComplexF64}(undef, 2 * pSolver.N_grid)
         for (qi, q) in enumerate(qlist)
-            if (qi == 1)
-                # initial guess
-                u[:, ti, qi] = uinit[end-size_theta+1:end]
-            else
-                # use previous solution to improve iterative solver convergence
-                u[:, ti, qi] = u[:, ti, qi-1]
-            end
-            converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
-                (uguess) -> f_theta(uguess, delta[:, ti, qi], q, t, pSolver, pBilayer),
-                Tinv_theta,
-                u[:, ti, qi],
-                pSolver.pJFNK,
-            )
-            next!(
-                progress;
-                showvalues = [
-                    (:t, t),
-                    (:q, q),
-                    (:gcr_iter, gcr_iter[ti, qi]),
-                    (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
-                ],
-            )
-            if (!converged)
-                # finish progress bar so it finishes at 100%
-                for i = qi+1:length(qlist)
-                    next!(progress)
+            delta = split_deltahat(deltahat[:, ti, qi], pSolver, pBilayer)
+            local converged
+            theta_ne = u[slice_theta_ne(length(pSolver.energies), pSolver), ti, qi]
+            for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
+                converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
+                    (uguess) ->
+                        f_theta_complex(uguess, delta, ne, q, t, pSolver, pBilayer),
+                    Tinv_theta,
+                    theta_init[slice_theta_ne(ne, pSolver)],
+                    pSolver.pJFNK,
+                )
+                u[slice_theta_ne(ne, pSolver), ti, qi] = theta_ne
+                next!(
+                    progress;
+                    showvalues = [
+                        (:t, t),
+                        (:q, q),
+                        (:gcr_iter, gcr_iter[ti, qi, ne]),
+                        (:newton_err, round.(newton_err[ti, qi, ne], sigdigits = 3)),
+                    ],
+                )
+                if (!converged)
+                    println("did not converge for E = $(E), ne = $(ne), q = $(q)")
+                    println("gcr iter = $(gcr_iter[ti, qi, ne])")
+                    println("newton err = $(newton_err[ti, qi, ne])")
                 end
-                break
             end
         end
     end
