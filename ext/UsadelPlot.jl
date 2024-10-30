@@ -44,13 +44,13 @@ function UsadelBilayer.plot_dos!(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Nothing
-    theta = split_thetahat(u[:, t_plot, 1], pSolver)
+    theta = split_thetahat(u[:, t_plot, q_plot], pSolver)
     if (x_plot > pSolver.N_grid)
         dos = real.(cos.(theta[x_plot-pSolver.N_grid, :, 2]))
     else
         dos = real.(cos.(theta[x_plot, :, 1]))
     end
-    plot!(p, pSolver.energies, dos, markershape = :circle, markersize = 2, legend = false)
+    plot!(p, pSolver.energies, dos, markershape = :circle, markersize = 2, label = "")
     xlabel!(p, L"E/k_BT_{c0}")
     ylabel!(p, L"N(E)/N(0)")
     nothing

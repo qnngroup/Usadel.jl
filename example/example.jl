@@ -90,7 +90,20 @@ function plot_dos(t::Float64, q::Vector{Float64}, x_plot::Int, solver::Function)
     for (qi, q) in enumerate(q)
         plot_dos!(p, theta, 1, qi, x_plot, pSolverQE, pBilayer)
     end
-    plot!(legend = false)
+    cur_ylim = ylims(p)
+    cur_ylim = (-0.1, cur_ylim[2])
+    for (qi, q) in enumerate(q)
+        plot!(
+            p,
+            -20 .+ zeros(2),
+            ylims = cur_ylim,
+            color = qi,
+            markershape = :circle,
+            markersize = 2,
+            label = L"q = %$(round(q, sigdigits=2))",
+            legend = true,
+        )
+    end
     return p
 end
 
