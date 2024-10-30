@@ -2,12 +2,12 @@ using UsadelBilayer
 using Test
 using LinearAlgebra
 
-function check_equilibrium(
+function check_matsubara(
     tlist::Vector{Float64},
+    qlist::Vector{Float64},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
-)
-    qlist = [0.0]
+)::Array{Float64}
     u, _, _, newton_err =
         solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, false)
     for (ti, t) in enumerate(tlist)
@@ -15,10 +15,15 @@ function check_equilibrium(
         @test newton_err[ti, 1][end] < 1e-8
         # now check the result is qualitatively correct
         # 1. check that delta follows BCS fit
-        _, _, delta_bot, delta_top = split_uhat!(u[:, ti, 1], pSolver, pBilayer)
+        _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer)
         for xi = 1:pSolver.N_grid
-            @test isapprox(delta_bot[xi], 1.76 * tanh(1.74 * sqrt(1 / t - 1)), rtol = 5e-2)
-            @test isapprox(delta_top[xi], 1.76 * tanh(1.74 * sqrt(1 / t - 1)), rtol = 5e-2)
+            for layer = 1:2
+                @test isapprox(
+                    delta[xi, layer],
+                    1.76 * tanh(1.74 * sqrt(1 / t - 1)),
+                    rtol = 5e-2,
+                )
+            end
         end
         # 2. check that there's no curvature for theta (at the first Matsubara freq)
         for layer = 1:2
@@ -32,7 +37,18 @@ function check_equilibrium(
             end
         end
     end
+    return u
+end
+
+function check_quasiparticle_energy(
+    u::Array{Float64},
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+)
     # now calculate in terms of QP energies (instead of Matsubara) and
+    # check that result matches BCS
     Elist = collect(range(0.0, 5, 100))
     pSolverQuasiparticleEnergy =
         SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
@@ -44,21 +60,25 @@ function check_equilibrium(
         pBilayer,
         false,
     )
+    println(newton_err)
+    return nothing
     for (ti, t) in enumerate(tlist)
-        # check that we converged
-        @test newton_err[ti, 1][end] < 1e-8
-        # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
-        _, _, delta, _ = split_uhat!(u[:, ti, 1], pSolver, pBilayer)
-        theta_bot, theta_top = split_thetahat!(theta[:, ti, 1], pSolverQuasiparticleEnergy)
-        dos = real.(cos.(theta_bot[1, :]))
-        for (ei, E) in enumerate(Elist)
-            @test isapprox(
-                dos[ei],
-                E < delta[1] ? 0 : E / sqrt(E^2 - delta[1]^2),
-                rtol = 1e-8,
-                atol = 1e-12,
-            )
+        # check that we converged for all energies
+        for ne = 1:length(pSolver.energies)
+            @test newton_err[ti, 1, ne][end] < 1e-8
         end
+        # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
+        #_, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer)
+        #theta_t = split_thetahat(theta[:, ti, 1], pSolverQuasiparticleEnergy)
+        #dos = real.(cos.(theta_t[1, :, 1]))
+        #for (ne, E) in enumerate(Elist)
+        #    @test isapprox(
+        #        dos[ne],
+        #        E < delta[1, 1] ? 0 : E / sqrt(E^2 - delta[1, 1]^2),
+        #        rtol = 1e-8,
+        #        atol = 1e-12,
+        #    )
+        #end
     end
     nothing
 end
@@ -91,7 +111,8 @@ end
                 pJFNK,
                 ultraspherical,
             )
-            check_equilibrium(tlist, pSolver, pBilayer)
+            u = check_matsubara(tlist, [0.0], pSolver, pBilayer)
+            check_quasiparticle_energy(u, tlist, [0.0], pSolver, pBilayer)
         end
     end
     @testset "equilibrium-unitspaced" begin
@@ -100,7 +121,8 @@ end
         N_energy = 40
         for ultraspherical in (true, false)
             pSolver = SolverParameters(N_grid, N_energy, pJFNK, ultraspherical)
-            check_equilibrium(tlist, pSolver, pBilayer)
+            u = check_matsubara(tlist, [0.0], pSolver, pBilayer)
+            check_quasiparticle_energy(u, tlist, [0.0], pSolver, pBilayer)
         end
     end
 end

@@ -74,7 +74,7 @@ end
 
 function plot_dos(t::Float64, q::Vector{Float64}, x_plot::Int, solver::Function)::Plots.Plot
     u, pSolver, pBilayer = solver(t, q)
-    Elist = collect(range(0.05, 5, 50))
+    Elist = collect(range(0.001, 5, 51))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],
@@ -96,7 +96,7 @@ end
 
 function plot_dos(t::Float64, q::Float64, solver::Function)::Plots.Plot
     u, pSolver, pBilayer = solver(t, q)
-    Elist = collect(range(0.05, 0.25, 50))
+    Elist = collect(range(0.0, 5.0, 100))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],

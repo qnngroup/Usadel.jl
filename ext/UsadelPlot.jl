@@ -12,8 +12,7 @@ function UsadelBilayer.plot_theta!(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Nothing
-    sol_theta_bot, sol_theta_top, sol_delta_bot, sol_delta_top =
-        split_uhat!(u[:, t_plot, q_plot], pSolver, pBilayer)
+    sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pBilayer)
     x_n =
         pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
@@ -23,7 +22,7 @@ function UsadelBilayer.plot_theta!(
         plot!(
             p,
             xlist,
-            [sol_theta_bot[:, ie]; sol_theta_top[:, ie]] .% (2 * pi),
+            [sol_theta[:, ie, 1]; sol_theta[:, ie, 2]] .% (2 * pi),
             markershape = :circle,
             markersize = 2,
             label = label,
@@ -45,11 +44,11 @@ function UsadelBilayer.plot_dos!(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Nothing
-    theta_bot, theta_top = split_thetahat!(u[:, t_plot, 1], pSolver)
+    theta = split_thetahat(u[:, t_plot, 1], pSolver)
     if (x_plot > pSolver.N_grid)
-        dos = real.(cos.(theta_top[x_plot-pSolver.N_grid, :]))
+        dos = real.(cos.(theta[x_plot-pSolver.N_grid, :, 2]))
     else
-        dos = real.(cos.(theta_bot[x_plot, :]))
+        dos = real.(cos.(theta[x_plot, :, 1]))
     end
     plot!(p, pSolver.energies, dos, markershape = :circle, markersize = 2, legend = false)
     xlabel!(p, L"E/k_BT_{c0}")
@@ -65,12 +64,12 @@ function UsadelBilayer.plot_dos!(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Nothing
-    theta_bot, theta_top = split_thetahat!(u[:, t_plot, 1], pSolver)
+    theta = split_thetahat(u[:, t_plot, 1], pSolver)
     x_n =
         pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
     xlist = [(pBilayer.ls / 2) .* (x_n .- 1); (pBilayer.ln / 2) .* (x_n .+ 1)]
-    heatmap!(p, xlist, pSolver.energies, real.(cos.([theta_bot; theta_top]))')
+    heatmap!(p, xlist, pSolver.energies, real.(cos.([theta[:, :, 1]; theta[:, :, 2]]))')
     xlabel!(p, L"x/\xi_c")
     ylabel!(p, L"E/k_BT_{c0}")
     title!(L"N_{\rm qp}(E)/N_{\rm qp}(0)")

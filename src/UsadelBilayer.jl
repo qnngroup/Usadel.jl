@@ -27,9 +27,10 @@ export SolverParameters
 
 export chebyshev_extrema
 export chebyshev_roots
-export split_thetahat!
+export split_thetahat
+export split_deltahat
+export split_uhat
 export generate_uhat!
-export split_uhat!
 export solve_usadel_simultaneous
 export solve_theta_quasiparticle_energies
 export calculate_current
