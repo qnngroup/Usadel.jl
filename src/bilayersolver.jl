@@ -114,33 +114,15 @@ function generate_uinit(
 end
 
 function generate_thetainit(
-    delta::Array{Float64},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Vector{ComplexF64}
-    delta_layer = zeros(Float64, pSolver.N_grid)
     size_theta = 2 * pSolver.N_energy * pSolver.N_grid
     theta_init = zeros(ComplexF64, size_theta)
     theta_init_slice = zeros(ComplexF64, pSolver.N_grid)
     for layer = 1:2
-        if (layer == 2) & (~pBilayer.ss)
-            delta_layer = zeros(Float64, pSolver.N_grid)
-        else
-            delta_layer = delta[slice_delta(pSolver, pBilayer, layer)]
-        end
-        if (pSolver.use_spectral)
-            chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-        end
         for (ne, E) in enumerate(pSolver.energies)
-            for ix = 1:pSolver.N_grid
-                if (abs(E) <= delta_layer[ix])
-                    theta_init_slice[ix] =
-                        E == 0 ? 0 : pi / 2 + 1im * atanh(abs(E) / delta_layer[ix])
-                else
-                    theta_init_slice[ix] = 1im * atanh(delta_layer[ix] / abs(E))
-                end
-            end
-            theta_init_slice .*= 0.9
+            theta_init_slice = (pi / 4) .* ones(pSolver.N_grid) .+ 0.0im
             if (pSolver.use_spectral)
                 chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
             end
@@ -314,7 +296,7 @@ function solve_theta_quasiparticle_energies(
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             # Use BCS result to generate a preconditioner
-            theta_init = generate_thetainit(deltahat[:, ti, 1], pSolver, pBilayer)
+            theta_init = generate_thetainit(pSolver, pBilayer)
             uinit = [deltahat[:, ti, 1]; theta_init]
             T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
             Tinv_theta = lu(T_theta)
@@ -331,8 +313,7 @@ function solve_theta_quasiparticle_energies(
                     (uguess) ->
                         f_theta_complex(uguess, delta, ne, q, t, pSolver, pBilayer),
                     Tinv_theta,
-                    # assume theta is uniform in x and E and equal to pi/4
-                    [pi / 4; pi / 4; zeros(2 * (pSolver.N_grid - 1))] .+ 0.0im,
+                    theta_init[slice_theta_ne(ne, pSolver)],
                     pSolver.pJFNK,
                 )
                 u[slice_theta_ne(ne, pSolver), ti, qi] = theta_ne
