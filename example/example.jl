@@ -50,8 +50,8 @@ function solve_sn_theta(
     q::Vector{Float64},
 )::Tuple{Array{Float64},SolverParameters,BilayerParameters}
     # material setup
-    s_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0)
-    n_layer = Material(1.4e29, 4.0e-7, 10e-9, 0.0)
+    s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+    n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
     gamma = 0.1
     pBilayer = BilayerParameters(s_layer, n_layer, gamma)
     u, pSolver = solve_matsubara(t, q, pBilayer)
@@ -70,9 +70,14 @@ function plot_theta(
     return p
 end
 
-function plot_dos(t::Float64, q::Vector{Float64}, x_plot::Int, solver::Function)::Plots.Plot
+function plot_dos(
+    t::Float64,
+    q::Vector{Float64},
+    Elist::Vector{Float64},
+    x_plot::Int,
+    solver::Function,
+)::Plots.Plot
     u, pSolver, pBilayer = solver(t, q)
-    Elist = collect(range(0.01, 5, 100))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],
@@ -88,11 +93,13 @@ function plot_dos(t::Float64, q::Vector{Float64}, x_plot::Int, solver::Function)
     end
     cur_ylim = ylims(p)
     cur_ylim = (-0.1, cur_ylim[2])
+    cur_xlim = xlims(p)
     for (qi, q) in enumerate(q)
         plot!(
             p,
             -20 .+ zeros(2),
             ylims = cur_ylim,
+            xlims = cur_xlim,
             color = qi,
             markershape = :circle,
             markersize = 2,
@@ -103,9 +110,13 @@ function plot_dos(t::Float64, q::Vector{Float64}, x_plot::Int, solver::Function)
     return p
 end
 
-function plot_dos(t::Float64, q::Float64, solver::Function)::Plots.Plot
-    u, pSolver, pBilayer = solver(t, q)
-    Elist = collect(range(0.0, 5.0, 100))
+function plot_dos(
+    t::Float64,
+    q::Float64,
+    Elist::Vector{Float64},
+    solver::Function,
+)::Plots.Plot
+    u, pSolver, pBilayer = solver(t, [q])
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],

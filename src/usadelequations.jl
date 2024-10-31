@@ -56,6 +56,7 @@ end
 function split_thetahat(
     thetahat::Vector{<:Number},
     pSolver::SolverParameters,
+    reverse_theta::Bool,
 )::Array{<:Number}
     theta = Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy, 2)
     theta_i = Vector{eltype(thetahat)}(undef, pSolver.N_grid)
@@ -64,6 +65,9 @@ function split_thetahat(
             theta_i = thetahat[slice_theta_ne(ne, pSolver, i)]
             if (pSolver.use_spectral)
                 chebyshev_values!(theta_i, pSolver.x_dct_plan_theta)
+                if (reverse_theta)
+                    reverse!(theta_i)
+                end
             end
             theta[:, ne, i] = theta_i
         end
@@ -75,13 +79,22 @@ function split_deltahat(
     deltahat::Vector{Float64},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
+    reverse_delta::Bool,
 )::Array{Float64}
+    N_layer = pBilayer.ss ? 2 : 1
     delta = Array{Float64}(undef, pSolver.N_grid, 2)
     delta_i = Vector{Float64}(undef, pSolver.N_grid)
     for i = 1:2
-        delta_i = deltahat[slice_delta(pSolver, pBilayer, i)]
-        if (pSolver.use_spectral)
-            chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
+        if i > N_layer
+            delta_i = zeros(pSolver.N_grid)
+        else
+            delta_i = deltahat[slice_delta(pSolver, pBilayer, i)]
+            if (pSolver.use_spectral)
+                chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
+                if (reverse_delta)
+                    reverse!(delta_i)
+                end
+            end
         end
         delta[:, i] = delta_i
     end
@@ -92,9 +105,11 @@ function split_uhat(
     uhat::Vector{<:Number},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
+    reverse_u::Bool,
 )::Tuple{Array{<:Number},Array{<:Number}}
-    delta = split_deltahat(uhat[slice_delta(pSolver, pBilayer)], pSolver, pBilayer)
-    theta = split_thetahat(uhat[slice_theta(pSolver, pBilayer)], pSolver)
+    delta =
+        split_deltahat(uhat[slice_delta(pSolver, pBilayer)], pSolver, pBilayer, reverse_u)
+    theta = split_thetahat(uhat[slice_theta(pSolver, pBilayer)], pSolver, reverse_u)
     return theta, delta
 end
 
@@ -299,13 +314,13 @@ function f_theta(
             chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
             delta[:, layer] = delta_i
         end
-        if !pBilayer.ss
-            delta[:, 2] = zeros(pSolver.N_grid)
-        end
     else
         for layer = 1:(pBilayer.ss ? 2 : 1)
             @views delta[:, layer] = uhat_delta[slice_delta(pSolver, pBilayer, layer)]
         end
+    end
+    if !pBilayer.ss
+        delta[:, 2] = zeros(pSolver.N_grid)
     end
     for ne = 1:pSolver.N_energy
         @views (pSolver.use_spectral ? f_theta_ultraspherical! : f_theta_finitediff!)(

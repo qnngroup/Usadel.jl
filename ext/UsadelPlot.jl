@@ -12,7 +12,7 @@ function UsadelBilayer.plot_theta!(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Nothing
-    sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pBilayer)
+    sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pBilayer, true)
     x_n =
         pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
@@ -44,7 +44,7 @@ function UsadelBilayer.plot_dos!(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Nothing
-    theta = split_thetahat(u[:, t_plot, q_plot], pSolver)
+    theta = split_thetahat(u[:, t_plot, q_plot], pSolver, true)
     if (x_plot > pSolver.N_grid)
         dos = real.(cos.(theta[x_plot-pSolver.N_grid, :, 2]))
     else
@@ -64,7 +64,7 @@ function UsadelBilayer.plot_dos!(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Nothing
-    theta = split_thetahat(u[:, t_plot, 1], pSolver)
+    theta = split_thetahat(u[:, t_plot, 1], pSolver, true)
     x_n =
         pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
