@@ -21,6 +21,7 @@ function theta_preconditioner(
                     real.(uhat[slice_delta(pSolver, pBilayer)]),
                     pSolver,
                     pBilayer,
+                    false,
                 ),
                 1,
                 q,
@@ -305,7 +306,7 @@ function solve_theta_quasiparticle_energies(
         end
         theta_ne = Vector{ComplexF64}(undef, 2 * pSolver.N_grid)
         for (qi, q) in enumerate(qlist)
-            delta = split_deltahat(deltahat[:, ti, qi], pSolver, pBilayer)
+            delta = split_deltahat(deltahat[:, ti, qi], pSolver, pBilayer, false)
             local converged
             theta_ne = u[slice_theta_ne(length(pSolver.energies), pSolver), ti, qi]
             for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))

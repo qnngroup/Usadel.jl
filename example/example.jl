@@ -51,7 +51,7 @@ function solve_sn_theta(
 )::Tuple{Array{Float64},SolverParameters,BilayerParameters}
     # material setup
     s_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0)
-    n_layer = Material(1.4e29, 4.0e-7, 10e-9, 0.0)
+    n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
     gamma = 0.1
     pBilayer = BilayerParameters(s_layer, n_layer, gamma)
     u, pSolver = solve_matsubara(t, q, pBilayer)
@@ -104,8 +104,8 @@ function plot_dos(t::Float64, q::Vector{Float64}, x_plot::Int, solver::Function)
 end
 
 function plot_dos(t::Float64, q::Float64, solver::Function)::Plots.Plot
-    u, pSolver, pBilayer = solver(t, q)
-    Elist = collect(range(0.0, 5.0, 100))
+    u, pSolver, pBilayer = solver(t, [q])
+    Elist = collect(range(0.0, 5, 64))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],

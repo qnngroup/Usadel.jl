@@ -169,7 +169,8 @@ function newton(
         error[k+1] = norm(dk, Inf)
         k = k + 1
     end
-    return false, gcr_iter[1:k-1], error[2:k], unext
+    converged = (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
+    return converged, gcr_iter[1:k-1], error[2:k], unext
 end
 
 function Jacobian_FD(feval::Function, u0::Vector{<:Number}, eps::Float64)::Array{<:Number}
