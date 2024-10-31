@@ -15,7 +15,7 @@ function check_matsubara(
         @test newton_err[ti, 1][end] < 1e-8
         # now check the result is qualitatively correct
         # 1. check that delta follows BCS fit
-        _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer)
+        _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
         for xi = 1:pSolver.N_grid
             for layer = 1:2
                 @test isapprox(
@@ -68,8 +68,8 @@ function check_quasiparticle_energy(
             @test newton_err[ti, 1, ne][end] < 1e-8
         end
         # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
-        _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer)
-        theta_t = split_thetahat(theta[:, ti, 1], pSolverQuasiparticleEnergy)
+        _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
+        theta_t = split_thetahat(theta[:, ti, 1], pSolverQuasiparticleEnergy, true)
         dos = real.(cos.(theta_t[1, :, 1]))
         for (ne, E) in enumerate(Elist)
             @test isapprox(
