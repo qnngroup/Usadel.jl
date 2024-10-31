@@ -314,13 +314,13 @@ function f_theta(
             chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
             delta[:, layer] = delta_i
         end
-        if !pBilayer.ss
-            delta[:, 2] = zeros(pSolver.N_grid)
-        end
     else
         for layer = 1:(pBilayer.ss ? 2 : 1)
             @views delta[:, layer] = uhat_delta[slice_delta(pSolver, pBilayer, layer)]
         end
+    end
+    if !pBilayer.ss
+        delta[:, 2] = zeros(pSolver.N_grid)
     end
     for ne = 1:pSolver.N_energy
         @views (pSolver.use_spectral ? f_theta_ultraspherical! : f_theta_finitediff!)(

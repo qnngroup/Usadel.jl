@@ -155,7 +155,7 @@ function newton(
     dk = similar(unext)
     while (k <= pSolver.pNewton.max_iter)
         if (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-            return true, gcr_iter[1:k-1], error[2:k], unext
+            return true, gcr_iter[1:k-1], error[1:k], unext
         end
         if (pSolver.matrix_free)
             rGCR, dk = mfgcr(feval, Tinv, unext, pSolver.pGCR)
@@ -170,7 +170,7 @@ function newton(
         k = k + 1
     end
     converged = (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-    return converged, gcr_iter[1:k-1], error[2:k], unext
+    return converged, gcr_iter[1:k-1], error[1:k], unext
 end
 
 function Jacobian_FD(feval::Function, u0::Vector{<:Number}, eps::Float64)::Array{<:Number}

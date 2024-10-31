@@ -2,7 +2,7 @@ using UsadelBilayer
 using Test
 using LinearAlgebra
 
-function check_matsubara(
+function check_matsubara_bcs(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     pSolver::SolverParameters,
@@ -11,9 +11,9 @@ function check_matsubara(
     u, _, _, newton_err =
         solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, false)
     for (ti, t) in enumerate(tlist)
-        # check that we converged
-        @test newton_err[ti, 1][end] < 1e-8
-        # now check the result is qualitatively correct
+        # verify convergence
+        @test newton_err[ti, 1][end] <= 1e-8 * newton_err[ti, 1][1]
+        # check the result is qualitatively correct
         # 1. check that delta follows BCS fit
         _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
         for xi = 1:pSolver.N_grid
@@ -40,7 +40,7 @@ function check_matsubara(
     return u
 end
 
-function check_quasiparticle_energy(
+function check_quasiparticle_energy_bcs(
     u::Array{Float64},
     tlist::Vector{Float64},
     qlist::Vector{Float64},
@@ -63,15 +63,13 @@ function check_quasiparticle_energy(
         false,
     )
     for (ti, t) in enumerate(tlist)
-        # check that we converged for all energies
-        for ne = 1:length(pSolver.energies)
-            @test newton_err[ti, 1, ne][end] < 1e-8
-        end
-        # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
         _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
         theta_t = split_thetahat(theta[:, ti, 1], pSolverQuasiparticleEnergy, true)
         dos = real.(cos.(theta_t[1, :, 1]))
         for (ne, E) in enumerate(Elist)
+            # verify convergence
+            @test newton_err[ti, 1, ne][end] <= 1e-8 * newton_err[ti, 1, ne][1]
+            # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
             @test isapprox(
                 dos[ne],
                 E < delta[1, 1] ? 0 : E / sqrt(E^2 - delta[1, 1]^2),
@@ -111,8 +109,8 @@ end
                 pJFNK,
                 ultraspherical,
             )
-            u = check_matsubara(tlist, [0.0], pSolver, pBilayer)
-            check_quasiparticle_energy(u, tlist, [0.0], pSolver, pBilayer)
+            u = check_matsubara_bcs(tlist, [0.0], pSolver, pBilayer)
+            check_quasiparticle_energy_bcs(u, tlist, [0.0], pSolver, pBilayer)
         end
     end
     @testset "equilibrium-unitspaced" begin
@@ -121,8 +119,8 @@ end
         N_energy = 40
         for ultraspherical in (true, false)
             pSolver = SolverParameters(N_grid, N_energy, pJFNK, ultraspherical)
-            u = check_matsubara(tlist, [0.0], pSolver, pBilayer)
-            check_quasiparticle_energy(u, tlist, [0.0], pSolver, pBilayer)
+            u = check_matsubara_bcs(tlist, [0.0], pSolver, pBilayer)
+            check_quasiparticle_energy_bcs(u, tlist, [0.0], pSolver, pBilayer)
         end
     end
 end

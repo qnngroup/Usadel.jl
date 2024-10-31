@@ -105,7 +105,7 @@ end
 
 function plot_dos(t::Float64, q::Float64, solver::Function)::Plots.Plot
     u, pSolver, pBilayer = solver(t, [q])
-    Elist = collect(range(0.0, 5, 64))
+    Elist = collect(range(0.1, 5, 64))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],

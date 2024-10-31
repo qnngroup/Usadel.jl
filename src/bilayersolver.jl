@@ -252,6 +252,11 @@ function solve_usadel_simultaneous(
                 ],
             )
             if (!converged) || (current < current_peak / 1e3)
+                if (!converged)
+                    println("did not converge for t = $(t), q = $(q)")
+                    println("gcr iter = $(gcr_iter[ti, qi])")
+                    println("newton err = $(newton_err[ti, qi])")
+                end
                 # finish progress bar so it finishes at 100%
                 for i = qi+1:length(qlist)
                     next!(progress)
@@ -328,7 +333,7 @@ function solve_theta_quasiparticle_energies(
                     ],
                 )
                 if (!converged)
-                    println("did not converge for E = $(E), ne = $(ne), q = $(q)")
+                    println("did not converge for E = $(E), ne = $(ne), q = $(q), t = $(t)")
                     println("gcr iter = $(gcr_iter[ti, qi, ne])")
                     println("newton err = $(newton_err[ti, qi, ne])")
                 end
