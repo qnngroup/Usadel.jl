@@ -133,6 +133,18 @@ function generate_thetainit(
     return theta_init
 end
 
+"""
+    solve_usadel_simultaneous(
+        tlist::AbstractArray{Float64},
+        qlist::AbstractArray{Float64},
+        max_q_steps::Int,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+        progress_bar::Bool,
+    )
+
+Solve Matsubara formulation of Usadel equations self-consistency
+"""
 function solve_usadel_simultaneous(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
