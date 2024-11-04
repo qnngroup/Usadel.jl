@@ -1,6 +1,8 @@
 # Reference
 
 ```@contents
+Pages = ["reference.md"]
+Depth = 2:3
 ```
 
 ## Public functions
