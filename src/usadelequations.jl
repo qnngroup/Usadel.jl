@@ -1,15 +1,33 @@
-# functions for evaluating Theta PDE and Delta self-consistency equation
-# Also conversion between theta, delta and the simulation unknown vector
+"""
+    @inline function size_u(pSolver::SolverParameters, pBilayer::BilayerParameters)::Int
 
-# functions for indexing unknown variable
+Function to determine size of unknown vector with configuration `pSolver` and
+`pBilayer`.
+"""
 @inline function size_u(pSolver::SolverParameters, pBilayer::BilayerParameters)::Int
     return (pBilayer.ss ? 0 : -pSolver.N_grid) + (2 * pSolver.N_energy + 2) * pSolver.N_grid
 end
 
+"""
+    @inline function slice_layer(pSolver::SolverParameters, layer::Int)::StepRange{Int64,Int64}
+
+Get indices of a specific layer for a vector of ``\\hat{\\Delta}`` (or a slice
+of ``\\hat{\\Theta}`` at a specific energy). Cannot be used on an entire unknown
+vector ``u`` or ``\\hat{u}``.
+"""
 @inline function slice_layer(pSolver::SolverParameters, layer::Int)::StepRange{Int64,Int64}
     return layer:2:2*pSolver.N_grid
 end
 
+"""
+    @inline function slice_delta(
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::UnitRange{Int64}
+
+Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
+``\\hat{u}``.
+"""
 @inline function slice_delta(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
@@ -17,6 +35,16 @@ end
     return pBilayer.ss ? (1:2*pSolver.N_grid) : (1:pSolver.N_grid)
 end
 
+"""
+    @inline function slice_delta(
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+        layer::Int,
+    )::StepRange{Int64,Int64}
+
+Get indices for a specific layer of ``\\Delta``, to index into an unknown vector
+``u`` or ``\\hat{u}`` (can also be used on ``\\Delta``).
+"""
 @inline function slice_delta(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
@@ -29,6 +57,15 @@ end
     end
 end
 
+"""
+    @inline function slice_theta(
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::UnitRange{Int64}
+
+Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
+``\\hat{u}``.
+"""
 @inline function slice_theta(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
@@ -37,10 +74,25 @@ end
            (2*pSolver.N_grid+1:(2*pSolver.N_energy+2)*pSolver.N_grid)
 end
 
+"""
+    @inline function slice_theta_ne(ne::Int64, pSolver::SolverParameters)::UnitRange{Int64}
+
+Get indices to select a specific energy within a ``\\hat{\\Theta}`` vector.
+"""
 @inline function slice_theta_ne(ne::Int64, pSolver::SolverParameters)::UnitRange{Int64}
     return (2*ne-2)*pSolver.N_grid+1:2*ne*pSolver.N_grid
 end
 
+"""
+    @inline function slice_theta_ne(
+        ne::Int64,
+        pSolver::SolverParameters,
+        layer::Int,
+    )::StepRange{Int64,Int64}
+
+Get indices to select a specific energy and layer within a ``\\hat{\\Theta}``
+vector.
+"""
 @inline function slice_theta_ne(
     ne::Int64,
     pSolver::SolverParameters,
@@ -53,6 +105,17 @@ end
     end
 end
 
+"""
+    function split_thetahat(
+        thetahat::Vector{<:Number},
+        pSolver::SolverParameters,
+        reverse_theta::Bool,
+    )::Array{<:Number}
+
+Convert vector ``\\hat{\\Theta}`` into an array of ``\\Theta`` (a vector for
+each layer). If `reverse_theta` is `true`, then reverse the ``\\Theta`` vectors
+after applying a Chebyshev transform (useful for plotting).
+"""
 function split_thetahat(
     thetahat::Vector{<:Number},
     pSolver::SolverParameters,
@@ -75,6 +138,18 @@ function split_thetahat(
     return theta
 end
 
+"""
+    function split_deltahat(
+        deltahat::Vector{Float64},
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+        reverse_delta::Bool,
+    )::Array{Float64}
+
+Convert vector ``\\hat{\\Delta}`` into an array of ``\\Delta`` (a vector for
+each layer). If `reverse_theta` is `true`, then reverse the ``\\Delta`` vectors
+after applying a Chebyshev transform (useful for plotting).
+"""
 function split_deltahat(
     deltahat::Vector{Float64},
     pSolver::SolverParameters,
@@ -101,6 +176,18 @@ function split_deltahat(
     return delta
 end
 
+"""
+    function split_uhat(
+        uhat::Vector{<:Number},
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+        reverse_u::Bool,
+    )::Tuple{Array{<:Number},Array{<:Number}}
+
+Convert unknown vector ``\\hat{u}`` into arrays of ``\\Delta`` and ``\\Theta``.
+If `reverse_theta` is `true`, then reverse the ``\\Delta`` and ``\\Theta``
+vectors after applying a Chebyshev transform (useful for plotting).
+"""
 function split_uhat(
     uhat::Vector{<:Number},
     pSolver::SolverParameters,
@@ -113,63 +200,67 @@ function split_uhat(
     return theta, delta
 end
 
-# general definition for SN and SS' bilayers (delta_top is taken to be zero in SN bilayer)
+"""
+    function generate_uhat!(
+        theta::Array{<:Number},
+        delta::Array{<:Number},
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::Vector{<:Number}
+
+Use arrays of ``\\Theta(x)`` and ``\\Delta(x)`` to construct an unknown vector
+``\\hat{u}``. Spatial discretization must be on a Chebyshev extrema grid if
+`pSolver.use_spectral` is `true`.
+"""
 function generate_uhat!(
-    theta_bot::Vector{<:Number},
-    theta_top::Vector{<:Number},
-    delta_bot::Vector{<:Number},
-    delta_top::Vector{<:Number},
+    theta::Array{<:Number},
+    delta::Array{<:Number},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Vector{<:Number}
-    uhat = Vector{eltype(theta_bot)}(undef, size_u(pSolver, pBilayer))
-    if (pSolver.use_spectral)
-        reverse!(delta_bot)
-        chebyshev_coeffs!(delta_bot, pSolver.x_dct_plan_delta)
-    end
-    uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, 1)]] = delta_bot
-    if pBilayer.ss
+    uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pBilayer))
+    for layer = 1:(pBilayer.ss ? 2 : 1)
+        delta_slice = delta[:, layer]
         if (pSolver.use_spectral)
-            reverse!(delta_top)
-            chebyshev_coeffs!(delta_top, pSolver.x_dct_plan_delta)
+            reverse!(delta_slice)
+            chebyshev_coeffs!(delta_slice, pSolver.x_dct_plan_delta)
         end
-        uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, 2)]] = delta_top
+        uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, layer)]] =
+            delta_slice
     end
-    for ne = 1:pSolver.N_energy
-        theta_bot_slice = theta_bot[(ne-1)*pSolver.N_grid+1:ne*pSolver.N_grid]
-        theta_top_slice = theta_top[(ne-1)*pSolver.N_grid+1:ne*pSolver.N_grid]
-        if (pSolver.use_spectral)
-            reverse!(theta_bot_slice)
-            reverse!(theta_top_slice)
-            chebyshev_coeffs!(theta_bot_slice, pSolver.x_dct_plan_theta)
-            chebyshev_coeffs!(theta_top_slice, pSolver.x_dct_plan_theta)
+    for layer = 1:2
+        for ne = 1:pSolver.N_energy
+            theta_slice = theta[(ne-1)*pSolver.N_grid+1:ne*pSolver.N_grid, layer]
+            if (pSolver.use_spectral)
+                reverse!(theta_slice)
+                chebyshev_coeffs!(theta_slice, pSolver.x_dct_plan_theta)
+            end
+            uhat[slice_theta(pSolver, pBilayer)[slice_theta_ne(ne, pSolver, layer)]] =
+                theta_slice
         end
-        uhat[slice_theta(pSolver, pBilayer)[slice_theta_ne(ne, pSolver, 1)]] =
-            theta_bot_slice
-        uhat[slice_theta(pSolver, pBilayer)[slice_theta_ne(ne, pSolver, 2)]] =
-            theta_top_slice
     end
     return uhat
 end
 
-# overload definition for SN bilayer
-function generate_uhat!(
-    theta_bot::Vector{<:Number},
-    theta_top::Vector{<:Number},
-    delta_bot::Vector{<:Number},
-    pBilayer::BilayerParameters,
-    pSolver::SolverParameters,
-)::Vector{<:Number}
-    return generate_uhat!(
-        theta_bot,
-        theta_top,
-        delta_bot,
-        zeros(pSolver.N_grid),
-        pBilayer,
-        pSolver,
-    )
-end
+"""
+    @inline function f_theta_ultraspherical!(
+        uhat_theta::AbstractVector{<:Number},
+        delta::Array{Float64},
+        ne::Int,
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+        f::Vector{<:Number},
+        nonlinear::Vector{<:Number},
+        temp::Vector{<:Number},
+        cos_theta::Vector{<:Number},
+        sin_theta::Vector{<:Number},
+    )::Nothing
 
+Applies ``\\hat{\\Theta}`` differential equation using ultraspherical
+discretization.
+"""
 @inline function f_theta_ultraspherical!(
     uhat_theta::AbstractVector{<:Number},
     delta::Array{Float64},
@@ -229,6 +320,25 @@ end
     nothing
 end
 
+"""
+    @inline function f_theta_finitediff!(
+        u_theta::AbstractVector{<:Number},
+        delta::Array{Float64},
+        ne::Int,
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+        f::Vector{<:Number},
+        nonlinear::Vector{<:Number},
+        temp::Vector{<:Number},
+        cos_theta::Vector{<:Number},
+        sin_theta::Vector{<:Number},
+    )::Nothing
+
+Applies ``\\hat{\\Theta}`` differential equation using 2nd-order finite
+difference discretization.
+"""
 @inline function f_theta_finitediff!(
     u_theta::AbstractVector{<:Number},
     delta::Array{Float64},
@@ -290,6 +400,23 @@ end
     nothing
 end
 
+"""
+    function f_theta(
+        uhat_theta::Vector{Float64},
+        uhat_delta::Vector{Float64},
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::Vector{<:Number}
+
+Applies ``\\hat{\\Theta}`` differential equation with Matsubara formalism, using
+discretization set by `pSolver.use_spectral`. Inlines
+[f\\_theta\\_ultraspherical!](@ref) or [f\\_theta\\_finitediff\\!](@ref) to actually
+implement the function.
+
+``D\\partial_x^2\\Theta - (2\\omega_n + Dq^2\\cos\\Theta)\\sin\\Theta + 2\\Delta\\cos\\Theta``
+"""
 function f_theta(
     uhat_theta::Vector{Float64},
     uhat_delta::Vector{Float64},
@@ -342,6 +469,24 @@ function f_theta(
     return f
 end
 
+"""
+    function f_theta_complex(
+        uhat_theta::Vector{ComplexF64},
+        delta::Array{Float64},
+        ne::Int,
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::Vector{ComplexF64}
+
+Applies ``\\hat{\\Theta}`` differential equation with quasiparticle energy
+formulation, using discretization set by `pSolver.use_spectral`. Inlines
+[f\\_theta\\_ultraspherical!](@ref) or [f\\_theta\\_finitediff\\!](@ref) to actually
+implement the function.
+
+``D\\partial_x^2\\Theta + (2iE - Dq^2\\cos\\Theta)\\sin\\Theta + 2\\Delta\\cos\\Theta``
+"""
 function f_theta_complex(
     uhat_theta::Vector{ComplexF64},
     delta::Array{Float64},
@@ -351,7 +496,6 @@ function f_theta_complex(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::Vector{ComplexF64}
-    # evaluates equations for updating theta at a single energy, assuming a fixed delta
     f = similar(uhat_theta)
     theta_i = Array{ComplexF64}(undef, pSolver.N_grid)
     nonlinear = similar(theta_i)
@@ -375,6 +519,21 @@ function f_theta_complex(
     return f
 end
 
+"""
+    function f_delta(
+        uhat_delta::Vector{Float64},
+        uhat_theta::Vector{Float64},
+        t::Float64,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::Vector{Float64}
+
+Applies Matsubara gap self-consistency equation, using discretization set by
+`pSolver.use_spectral`. Uses energy quadrature if 
+`pSolver.use_energy_quadrature` is `true`.
+
+``\\Delta\\log\\frac{T}{T_{\\rm c0}} - 2\\pi T\\sum_{\\omega}\\left(\\sin\\Theta - \\frac{\\Delta}{\\omega}\\right)``
+"""
 function f_delta(
     uhat_delta::Vector{Float64},
     uhat_theta::Vector{Float64},
@@ -444,6 +603,21 @@ function f_delta(
     return f
 end
 
+"""
+    function f_usadel(
+        uhat::Vector{<:Number},
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::Vector{<:Number}
+
+Applies Matsubara gap self-consistency equation and Usadel differential equation
+simultaneously, using discretization set by `pSolver.use_spectral`. Uses energy
+quadrature if `pSolver.use_energy_quadrature` is `true`.
+
+See also [f\\_theta](@ref) and [f\\_delta](@ref).
+"""
 function f_usadel(
     uhat::Vector{<:Number},
     q::Float64,

@@ -1,6 +1,6 @@
-# UsadelBilayer.jl Documentation
+# UsadelBilayer.jl
 
-```@autodocs
-Modules = [UsadelBilayer]
-Order = [:function, :type]
-```
+[UsadelBilayer.jl](https://github.com/qnngroup/UsadelBilayer.jl) solves the Usadel equations self-consistently for superconductor-normal metal or superconductor-superconductor bilayers.
+The solver is implemented with ultraspherical spectral discretization and Newton-Krylov iterative solver.
+
+[Reference](@ref)

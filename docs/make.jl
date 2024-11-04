@@ -1,3 +1,3 @@
 using Documenter, UsadelBilayer
 
-makedocs(sitename = "UsadelBilayer Documentation")
+makedocs(sitename = "UsadelBilayer", pages = ["index.md", "Reference" => "reference.md"])
