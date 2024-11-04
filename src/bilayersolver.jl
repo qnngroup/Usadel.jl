@@ -1,6 +1,22 @@
 # functions for actually solving the bilayer
 
-function theta_preconditioner(
+"""
+    function theta_jacobian(
+        uhat::Vector{<:Number},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::SparseMatrixCSC{<:Number,Int}
+
+Generates sparsified Jacobian for a single energy, based on largest values of
+finite-difference Jacobian calculated for current state ``\\hat{u}`` and
+reduced temperature ``t`` and gauge-invariant superfluid momentum ``q``.
+`pSolver.pJFNK.Jf_threshold` is used to determine "largness" of Jacobian
+values, and `pSolver.pJFNK.Jf_fd` is used to determine the step size used for
+the finite-difference Jacobian.
+"""
+function theta_jacobian(
     uhat::Vector{<:Number},
     t::Float64,
     q::Float64,
@@ -59,20 +75,45 @@ function theta_preconditioner(
     return Jf_theta_sparse
 end
 
-function usadel_preconditioner(
-    theta_preconditioner::SparseMatrixCSC{<:Number,Int},
+"""
+    usadel_jacobian(
+        theta_jacobian::SparseMatrixCSC{<:Number,Int},
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::SparseMatrixCSC{<:Number,Int}
+
+Generates sparsified Jacobian for Usadel equations based on single-energy
+Theta Jacobian (`theta_jacobian`).
+"""
+function usadel_jacobian(
+    theta_jacobian::SparseMatrixCSC{<:Number,Int},
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
 )::SparseMatrixCSC{<:Number,Int}
     N_unknown = size_u(pSolver, pBilayer)
-    Jf_usadel = sparse(eltype(theta_preconditioner), I, N_unknown, N_unknown)
+    Jf_usadel = sparse(eltype(theta_jacobian), I, N_unknown, N_unknown)
     Jf_usadel[slice_theta(pSolver, pBilayer), slice_theta(pSolver, pBilayer)] = kron(
-        sparse(eltype(theta_preconditioner), I, pSolver.N_energy, pSolver.N_energy),
-        theta_preconditioner,
+        sparse(eltype(theta_jacobian), I, pSolver.N_energy, pSolver.N_energy),
+        theta_jacobian,
     )
     return Jf_usadel
 end
 
+"""
+    function generate_uinit(
+        t::Float64,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::Vector{Float64}
+
+Generates initial guess ``\\hat{u}`` for Matsubara formalism assuming a reduced
+temperature ``t``. Assumes uniform spatial distribution of ``\\Theta(\\omega)``
+and ``\\Delta``, and assumes ``\\Delta`` follows the BCS temperature fit
+``\\Delta(T) = 1.764 \\tanh(1.74\\sqrt{T_c/T - 1})``.
+
+If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
+through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
+"""
 function generate_uinit(
     t::Float64,
     pSolver::SolverParameters,
@@ -91,29 +132,31 @@ function generate_uinit(
                 )
             )',
         )
+    delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g)
     if pSolver.use_energy_quadrature
         e_unit = pSolver.energies[1:pSolver.N_energy_unit]
         e_quad = pSolver.energies[1+pSolver.N_energy_unit:end]
-        return generate_uhat!(
-            [vec_energy(e_unit); vec_energy(e_quad)],
-            [vec_energy(e_unit); vec_energy(e_quad)],
-            1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g),
-            1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g),
-            pSolver,
-            pBilayer,
-        )
+        theta_quad = [vec_energy(e_unit); vec_energy(e_quad)]
+        return generate_uhat!([theta_quad theta_quad], [delta delta], pSolver, pBilayer)
     else
-        return generate_uhat!(
-            vec_energy(0:N_eu-1),
-            vec_energy(0:N_eu-1),
-            1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g),
-            1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g),
-            pSolver,
-            pBilayer,
-        )
+        theta = vec_energy(0:N_eu-1)
+        return generate_uhat!([theta theta], [delta delta], pSolver, pBilayer)
     end
 end
 
+"""
+    function generate_thetainit(
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::Vector{ComplexF64}
+
+Generates initial guess for complex-valued ``\\Theta`` in quasiparticle energy
+formulation of Usadel equations. Assumes a spatially invariant and energy
+invariant initial distribution of ``\\Theta = \\frac{\\pi}{4}``.
+
+If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
+through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
+"""
 function generate_thetainit(
     pSolver::SolverParameters,
     pBilayer::BilayerParameters,
@@ -133,6 +176,36 @@ function generate_thetainit(
     return theta_init
 end
 
+"""
+    function solve_usadel_simultaneous(
+        tlist::AbstractArray{Float64},
+        qlist::AbstractArray{Float64},
+        max_q_steps::Int,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+        progress_bar::Bool,
+    )::Tuple{Array{Float64},Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+
+Solve Matsubara formulation of Usadel equations self-consistently, given a list
+of reduced temperatures `tlist` and gauge-invariant momenta `qlist`. Uses
+adaptive `q`-stepping if convergence for a particular value of `q` in `qlist`
+fails to converge. `max_q_steps` sets the maximum number of adaptive steps
+for each value of `q` in `qlist`.
+
+If `progress_bar` is `true`, then displays a progress bar.
+
+Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
+If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
+through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
+
+The material configuration and geometry is specified with `pBilayer`.
+
+Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
+temperature index `ti` and gauge-invariant momentum index `qi`). Also returns,
+for each `ti`, `qi` pair: the number of adaptive `q` steps taken, the number of
+GCR iterations for each Newton iteration, and the relative error in `uhat` for
+each Newton iteration.
+"""
 function solve_usadel_simultaneous(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
@@ -159,17 +232,18 @@ function solve_usadel_simultaneous(
     # local uinit
     for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, Tinv_theta, Tinv_delta, T_theta, current_peak
+        local Tinv_usadel, Tinv_theta, current_peak
         current_peak = 0
         # generate initial guess
         uinit = generate_uinit(t, pSolver, pBilayer)
         # create preconditioner
         if pSolver.pJFNK.matrix_free
-            T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
-            T_usadel = usadel_preconditioner(T_theta, pSolver, pBilayer)
-            Tinv_usadel = lu(T_usadel)
-            Tinv_theta =
-                lu(T_usadel[slice_theta(pSolver, pBilayer), slice_theta(pSolver, pBilayer)])
+            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pBilayer)
+            Jf_usadel = usadel_jacobian(Jf_theta, pSolver, pBilayer)
+            Tinv_usadel = lu(Jf_usadel)
+            Tinv_theta = lu(
+                Jf_usadel[slice_theta(pSolver, pBilayer), slice_theta(pSolver, pBilayer)],
+            )
         else
             Tinv_usadel = lu(sparse(1.0I, 2, 2))
             Tinv_theta = lu(sparse(1.0I, 2, 2))
@@ -271,6 +345,35 @@ function solve_usadel_simultaneous(
     return u, q_steps, gcr_iter, newton_err
 end
 
+"""
+    function solve_theta_quasiparticle_energies(
+        deltahat::Array{Float64},
+        tlist::AbstractArray{Float64},
+        qlist::AbstractArray{Float64},
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+        progress_bar::Bool,
+    )::Tuple{Array{ComplexF64},Array{Array{Int}},Array{Array{Float64}}}
+
+Solve Usadel equations in terms of quasiparticle energies specified by
+`pSolver.energies`, over a list of reduced temperatures `tlist` and
+gauge-invariant momenta `qlist`. Requires a solution ``\\hat{\\Delta}(x)`` that
+gives the spatial dependence of the superconducting gap. This can be determined
+with [`solve_usadel_simultaneous`](@ref).
+
+If `progress_bar` is `true`, then displays a progress bar.
+
+Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
+If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
+through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
+
+The material configuration and geometry is specified with `pBilayer`.
+
+Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
+temperature index `ti` and gauge-invariant momentum index `qi`). Also returns,
+for each `ti`, `qi` pair: the number of GCR iterations for each Newton iteration
+and the relative error in `uhat` for each Newton iteration.
+"""
 function solve_theta_quasiparticle_energies(
     deltahat::Array{Float64},
     tlist::AbstractArray{Float64},
@@ -304,8 +407,8 @@ function solve_theta_quasiparticle_energies(
             # Use BCS result to generate a preconditioner
             theta_init = generate_thetainit(pSolver, pBilayer)
             uinit = [deltahat[:, ti, 1]; theta_init]
-            T_theta = theta_preconditioner(uinit, t, qlist[1], pSolver, pBilayer)
-            Tinv_theta = lu(T_theta)
+            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pBilayer)
+            Tinv_theta = lu(Jf_theta)
         else
             Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
@@ -343,6 +446,21 @@ function solve_theta_quasiparticle_energies(
     return u, gcr_iter, newton_err
 end
 
+"""
+    function calculate_current(
+        uhat::Array{Float64},
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::Float64
+
+Calculates out-of-plane current from a solution vector ``\\hat{u}`` at a
+given reduced temperature ``t`` and gauge-invariant momentum ``q``.
+
+If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
+through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
+"""
 function calculate_current(
     uhat::Array{Float64},
     q::Float64,
@@ -413,6 +531,22 @@ function calculate_current(
     return current
 end
 
+"""
+    function calculate_current(
+        uhat::Array{Float64},
+        tlist::AbstractArray{Float64},
+        qlist::AbstractArray{Float64},
+        pSolver::SolverParameters,
+        pBilayer::BilayerParameters,
+    )::Array{Float64}
+
+Calculates out-of-plane current for several solution vectors ``\\hat{u}`` at
+reduced temperatures given by `tlist` and gauge-invariant momenta given by
+`qlist`.
+
+If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
+through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
+"""
 function calculate_current(
     uhat::Array{Float64},
     tlist::AbstractArray{Float64},

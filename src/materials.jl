@@ -1,5 +1,8 @@
 # simulation setup: material parameters and bilayer settings
 
+"""
+Struct for storing material properties
+"""
 struct Material
     n::Float64 # carrier density /m^3
     rho::Float64 # resitivity Ohm*m
@@ -9,6 +12,20 @@ struct Material
     xi::Float64 # coherence length in m
     N0::Float64 # single-spin electron density of states at fermi level in normal state in 1/J/m^3
     Tc::Float64 # critical temperature in Kelvin
+    @doc """
+        function Material(
+            n::Float64,
+            rho::Float64,
+            d::Float64,
+            Tc::Float64
+        )::Material
+
+    Creates a new instance with carrier density `n` in [``{\\rm m}^{-3}``],
+    resistivity `rho` in [``\\Omega\\cdot {\\rm m}``], thickness `d` in
+    [``{\\rm m}``], and critical temperature `Tc` in [``{\\rm K}``].
+
+    If `Tc` is zero, then the material is assumed to be a normal metal.
+    """
     function Material(n::Float64, rho::Float64, d::Float64, Tc::Float64)
         vf = hbar * (3 * pi * n)^(1 / 3) / me
         l = me * vf / (n * e^2 * rho)
@@ -18,6 +35,9 @@ struct Material
     end
 end
 
+"""
+Struct for storing properties of a bilayer
+"""
 struct BilayerParameters
     ls::Float64 # dimensionless S-layer thickness (in xi)
     ln::Float64 # dimensionless N-layer thickness (in xi)
@@ -30,6 +50,19 @@ struct BilayerParameters
     N_layer::Material
     ss::Bool # true if structure is SS' instead of SN
     gamma::Float64 # interfacial resistance/transparency -> 0 = perfect interface
+    @doc """
+        function BilayerParameters(
+            S_layer::Material,
+            N_layer::Material,
+            gamma::Float64
+        )::BilayerParameters
+
+    Creates a new instance with materials `S_layer` and `N_layer` on the bottom
+    and top of the bilayer (respectively), and with a boundary transparency set by
+    `gamma`. `gamma = 0` is a perfectly transparent boundary, and as `gamma`
+    approaches infinity, the boundary becomes more insulating (weakend proximity
+    effect).
+    """
     function BilayerParameters(S_layer::Material, N_layer::Material, gamma::Float64)
         ls = S_layer.d / S_layer.xi
         ln = N_layer.d / S_layer.xi
@@ -52,6 +85,9 @@ struct BilayerParameters
     end
 end
 
+"""
+Struct for configuring solver options for a bilayer
+"""
 struct SolverParameters
     N_grid::Int # number of gridpoints
     N_energy::Int # total number of energies to solve at
@@ -81,7 +117,22 @@ struct SolverParameters
     x_dct_plan_delta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
     x_dct_plan_theta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
     e_dct_plan::FFTW.Plan # FFT plan for DCT-2 (value->coeff) on energy coordinates (length N_energy_quad)
-    # constructor for complex_theta
+    @doc """
+        function SolverParameters(
+            N_grid::Int,
+            pJFNK::JFNKParameters,
+            energies::Vector{Float64},
+            use_spectral::Bool,
+        )::SolverParameters
+
+    Constructor for quasiparticle energy solver.
+    Specify desired energies ``E`` to solve over with `energies`.
+
+    Spatial discretization is configured with `N_grid` and `use_spectral`
+    options, which set the coarseness and discretization method.
+    If `use_spectral` is `true`, then uses ultrasperical spectral
+    discretization, otherwise uses a 2nd-order finite-difference scheme.
+    """
     function SolverParameters(
         N_grid::Int,
         pJFNK::JFNKParameters,
@@ -101,7 +152,22 @@ struct SolverParameters
             false,
         )
     end
-    # constructor for unitspaced energies
+    @doc """
+        function SolverParameters(
+            N_grid::Int,
+            N_energy::Int,
+            pJFNK::JFNKParameters,
+            use_spectral::Bool,
+        )::SolverParameters
+
+    Constructor for Matsubara self-consistent solver with unit-spaced energies.
+    Specify desired number of Matsubara frequencies with `N_energy`.
+
+    Spatial discretization is configured with `N_grid` and `use_spectral`
+    options, which set the coarseness and discretization method.
+    If `use_spectral` is `true`, then uses ultrasperical spectral
+    discretization, otherwise uses a 2nd-order finite-difference scheme.
+    """
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
@@ -121,7 +187,28 @@ struct SolverParameters
             false,
         )
     end
-    # constructor for energy quadrature
+    @doc """
+        function SolverParameters(
+            N_grid::Int,
+            N_energy::Int,
+            pJFNK::JFNKParameters,
+            use_spectral::Bool,
+        )::SolverParameters
+
+    Constructor for Matsubara self-consistent solver with quadrature rule for
+    evaluation of the Matsubara sum in the gap equation. Specify desired number
+    of unit-spaced Matsubara frequencies with `N_energy_unit`. The quadrature
+    rule uses an Euler Maclaurin formula with Chebyshev rational functions.
+    `N_energy_quad` sets the number of quadrature points for the Euler
+    Maclaurin formula, `K_deriv` sets the maximum derivative order, and
+    `L_ChebyRational` sets the length-scale for the Chebyshev rational
+    functions.
+
+    Spatial discretization is configured with `N_grid` and `use_spectral`
+    options, which set the coarseness and discretization method.
+    If `use_spectral` is `true`, then uses ultrasperical spectral
+    discretization, otherwise uses a 2nd-order finite-difference scheme.
+    """
     function SolverParameters(
         N_grid::Int,
         N_energy_unit::Int,
@@ -214,6 +301,12 @@ struct SolverParameters
     end
 end
 
+"""
+    function int_ChebyTn(N::Int)::Array{Float64}
+
+Coefficients of integrals of first `N` Chebyshev polynomials
+over the interval ``[-1,1]``.
+"""
 function int_ChebyTn(N::Int)::Array{Float64}
     int_Tn = (1 .+ (-1) .^ (0:N-1)) ./ (1 .- (0:N-1) .^ 2)
     if N >= 2
@@ -222,6 +315,12 @@ function int_ChebyTn(N::Int)::Array{Float64}
     return int_Tn
 end
 
+"""
+    function partial_int_ChebyTn(x_alpha::Float64, N::Int)::Array{Float64}
+
+Coefficients of integrals of first `N` Chebyshev polynomials
+over the interval ``[x_{\\alpha},1]``.
+"""
 function partial_int_ChebyTn(x_alpha::Float64, N::Int)::Array{Float64}
     # integral of Chebyshev T polynomials over [x_alpha,1]
     n = 0:N-1
@@ -235,6 +334,11 @@ function partial_int_ChebyTn(x_alpha::Float64, N::Int)::Array{Float64}
     return int
 end
 
+"""
+    function bernoulli_over_factorial(N_max)::Array{BigFloat}
+
+Calculates ``\\frac{B_n}{n!}`` for ``n < N_{\\rm max}``.
+"""
 function bernoulli_over_factorial(N_max)::Array{BigFloat}
     Bn = Array{BigFloat}(undef, N_max + 1)
     for n = 0:N_max
@@ -250,6 +354,15 @@ function bernoulli_over_factorial(N_max)::Array{BigFloat}
     return Bn
 end
 
+"""
+    function bell_terms(Jx_y::Function, K::BigInt, P::BigInt)::Array{BigFloat}
+
+Calculates incomplete Bell polynomial for chain rule calculation of derivatives
+of coordinate-transformed Chebyshev T polynomials (e.g. Chebyshev rational
+functions).
+
+`Jx_y` is the derivative of the coordinate transformation.
+"""
 function bell_terms(Jx_y::Function, K::BigInt, P::BigInt)::Array{BigFloat}
     # incomplete Bell polynomial for chain rule calculation of derivatives of
     # coordinate-transformed Chebyshev T polynomials
@@ -265,6 +378,11 @@ function bell_terms(Jx_y::Function, K::BigInt, P::BigInt)::Array{BigFloat}
     return B
 end
 
+"""
+    function gegenbauer_C(n_max::Int, m_families::Array{Int}, x::BigFloat)::Array{BigFloat}
+
+Evaluates the Gegenbauer polynomial familes specified by `m_families` at `x` up to `n_max`.
+"""
 function gegenbauer_C(n_max::Int, m_families::Array{Int}, x::BigFloat)::Array{BigFloat}
     # don't really need big float, but might as well do full-precision since
     # it will get promoted in dyk_Tn
@@ -280,6 +398,11 @@ function gegenbauer_C(n_max::Int, m_families::Array{Int}, x::BigFloat)::Array{Bi
     return C
 end
 
+"""
+    function chebyshev_T(n_max::Int, x::BigFloat)::Array{BigFloat}
+
+Evaluates Chebyshev T polynomials up to `n_max` at `x`.
+"""
 function chebyshev_T(n_max::Int, x::BigFloat)::Array{BigFloat}
     Tn = zeros(BigFloat, n_max + 1)
     Tn[1] = 1
@@ -290,6 +413,13 @@ function chebyshev_T(n_max::Int, x::BigFloat)::Array{BigFloat}
     return Tn
 end
 
+"""
+    function dyk_Tn(alpha::BigFloat, Jx_y::Function, N::BigInt, K::BigInt)::Array{BigFloat}
+
+Evaluates up to `K`th y derivative of Chebyshev T polynomials (up to `N`) under
+the coordinate transformation ``x(y)`` whose derivative is specified by `Jx_y`.
+Evaluation is performed at ``x(y) = \\alpha``.
+"""
 function dyk_Tn(alpha::BigFloat, Jx_y::Function, N::BigInt, K::BigInt)::Array{BigFloat}
     # kth y derivative of Tn(x(y)) with the y-derivative of the
     # coordinate transformation x(y) determined by Jx_y
@@ -310,6 +440,18 @@ function dyk_Tn(alpha::BigFloat, Jx_y::Function, N::BigInt, K::BigInt)::Array{Bi
     return derivatives
 end
 
+"""
+    function euler_maclaurin_derivatives(
+        alpha::BigFloat,
+        L::Float64,
+        N::BigInt,
+        K::BigInt,
+    )::Array{Float64}
+
+Evaluates derivative terms in Euler Maclaurin formula at ``x(y) = \\alpha`` using
+the Chebyshev rational functions with parameter ``L``, considering up to `N` polynomials
+and `K` derivatives.
+"""
 function euler_maclaurin_derivatives(
     alpha::BigFloat,
     L::Float64,

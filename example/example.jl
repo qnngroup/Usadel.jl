@@ -50,7 +50,7 @@ function solve_sn_theta(
     q::Vector{Float64},
 )::Tuple{Array{Float64},SolverParameters,BilayerParameters}
     # material setup
-    s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+    s_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0)
     n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
     gamma = 0.1
     pBilayer = BilayerParameters(s_layer, n_layer, gamma)
