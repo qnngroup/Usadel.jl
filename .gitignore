@@ -9,3 +9,4 @@ example/*.toml
 *.ipynb
 docs/build
 docs/Manifest.toml
+Manifest.toml
