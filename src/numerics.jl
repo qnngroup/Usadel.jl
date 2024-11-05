@@ -485,9 +485,20 @@ function discrete_measure_gauss_quadrature(N::Int64)::Tuple{Vector{Float64},Vect
     if N == 1
         return [1.0], [1.0]
     end
-    a_n = (2 * pi^2) ./ ((1:4:(4*n+1)) .* (5:4:(4*n+5)))
-    a_n[1] = pi^2 / 15
-    b_n = (pi^4) ./ ((3:4:(4*n-1)) .* ((5:4:(4*n+1)) .^ 2) .* (7:4:(4*n+3)))
 
-    #lambda_k, v_k = eigen()
+    # construct Jacobi matrix
+    a_n = (2 * pi^2) ./ ((1:4:(4*N-3)) .* (5:4:(4*N+1)))
+    a_n[1] = pi^2 / 15
+    b_n = (pi^4) ./ ((3:4:(4*N-5)) .* ((5:4:(4*N-3)) .^ 2) .* (7:4:(4*N-1)))
+    J = spdiagm(-1 => sqrt.(b_n), 0 => a_n, 1 => sqrt.(b_n))
+
+    # get eigenvalues and eigenvectors with ArnoldiMethod.jl
+    decomp, history = partialschur(J, nev = N, tol = 1e-15, which = :LM)
+    lambda, v = partialeigen(decomp)
+
+    mu_0 = (pi^2) / 6
+
+    x_k = 1 ./ sqrt.(lambda)
+    w_k = (mu_0 ./ lambda) .* (v[1, :]) .^ 2
+    return w_k, x_k
 end
