@@ -1,6 +1,6 @@
-using Documenter, UsadelBilayer
+using Documenter, Usadel
 
 makedocs(
-    sitename = "UsadelBilayer",
+    sitename = "Usadel",
     pages = ["index.md", "Reference" => "reference.md", "Example" => "example.md"],
 )

@@ -1,10 +1,10 @@
 module UsadelPlot
 
-using UsadelBilayer
+using Usadel
 using Plots
 using LaTeXStrings
 
-function UsadelBilayer.plot_theta!(
+function Usadel.plot_theta!(
     p::Plots.Plot,
     u::Array{Float64},
     t_plot::Int,
@@ -35,7 +35,7 @@ function UsadelBilayer.plot_theta!(
     nothing
 end
 
-function UsadelBilayer.plot_dos!(
+function Usadel.plot_dos!(
     p::Plots.Plot,
     u::Array{ComplexF64},
     t_plot::Int,
@@ -56,7 +56,7 @@ function UsadelBilayer.plot_dos!(
     nothing
 end
 
-function UsadelBilayer.plot_dos!(
+function Usadel.plot_dos!(
     p::Plots.Plot,
     u::Array{ComplexF64},
     t_plot::Int,

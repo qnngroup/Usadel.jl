@@ -8,7 +8,7 @@ Depth = 2:3
 ## Public functions
 
 ```@autodocs
-Modules = [UsadelBilayer]
+Modules = [Usadel]
 Order = [:function, :type]
 Private = false
 ```
@@ -16,7 +16,7 @@ Private = false
 ## Private functions
 
 ```@autodocs
-Modules = [UsadelBilayer]
+Modules = [Usadel]
 Order = [:function, :type]
 Public = false
 ```

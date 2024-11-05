@@ -1,4 +1,4 @@
-using UsadelBilayer
+using Usadel
 using Test
 
 function check_matsubara_sn(
@@ -43,7 +43,7 @@ function check_quasiparticle_energy_sn(
     pSolverQuasiparticleEnergy =
         SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, _, newton_err = solve_theta_quasiparticle_energies(
-        u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],
+        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
         tlist,
         qlist,
         pSolverQuasiparticleEnergy,

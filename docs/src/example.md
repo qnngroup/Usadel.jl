@@ -16,9 +16,9 @@ Now add the necessary packages for plotting
 ] add Plots
 ] add LaTeXStrings
 ```
-Now either `add` or `dev` the UsadelBilayer package:
+Now either `add` or `dev` the Usadel package:
 ```
-] add UsadelBilayer
+] add Usadel
 ```
 
 ## Calculating density of states for a monolayer
