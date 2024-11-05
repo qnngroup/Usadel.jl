@@ -1,4 +1,4 @@
-using UsadelBilayer
+using Usadel
 using Plots
 using LaTeXStrings
 
@@ -80,7 +80,7 @@ function plot_dos(
     u, pSolver, pBilayer = solver(t, q)
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
-        u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],
+        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
         [t],
         q,
         pSolverQE,
@@ -119,7 +119,7 @@ function plot_dos(
     u, pSolver, pBilayer = solver(t, [q])
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
-        u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],
+        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
         [t],
         [q],
         pSolverQE,

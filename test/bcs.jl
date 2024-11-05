@@ -1,4 +1,4 @@
-using UsadelBilayer
+using Usadel
 using Test
 using LinearAlgebra
 
@@ -27,7 +27,7 @@ function check_matsubara_bcs(
         end
         # 2. check that there's no curvature for theta (at the first Matsubara freq)
         for layer = 1:2
-            theta = u[UsadelBilayer.slice_theta_ne(1, pSolver, layer), ti, 1]
+            theta = u[Usadel.slice_theta_ne(1, pSolver, layer), ti, 1]
             if pSolver.use_spectral
                 curvature = pSolver.S1S0 \ (pSolver.D2 * theta)
                 @test norm(curvature, 2) < 1e-9
@@ -55,7 +55,7 @@ function check_quasiparticle_energy_bcs(
     pSolverQuasiparticleEnergy =
         SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, _, newton_err = solve_theta_quasiparticle_energies(
-        u[UsadelBilayer.slice_delta(pSolver, pBilayer), :, :],
+        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
         tlist,
         qlist,
         pSolverQuasiparticleEnergy,

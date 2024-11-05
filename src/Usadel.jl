@@ -1,6 +1,6 @@
 __precompile__(true)
 
-module UsadelBilayer
+module Usadel
 
 using ProgressMeter
 using FFTW
@@ -15,7 +15,7 @@ const e = 1.602e-19 # C
 const me = 9.1093e-31 # kg
 
 include("numerics.jl")
-include("materials.jl")
+include("configuration.jl")
 include("usadelequations.jl")
 include("bilayersolver.jl")
 
