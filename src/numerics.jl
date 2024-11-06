@@ -482,9 +482,12 @@ Determines the weights ``w_k`` and abscissae ``x_k`` that approximate the infini
 for ``f(z)`` with asymptotic expansion in powers of ``z^{-2}``.
 """
 function discrete_measure_gauss_quadrature(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
-    if N == 1
-        return [1.0], [1.0]
-    end
+
+    mu_0 = (pi^2) / 6
+
+    #if N == 1
+    #    return [mu_0], [1.0]
+    #end
 
     # construct Jacobi matrix
     a_n = (2 * pi^2) ./ ((1:4:(4*N-3)) .* (5:4:(4*N+1)))
@@ -492,13 +495,174 @@ function discrete_measure_gauss_quadrature(N::Int64)::Tuple{Vector{Float64},Vect
     b_n = (pi^4) ./ ((3:4:(4*N-5)) .* ((5:4:(4*N-3)) .^ 2) .* (7:4:(4*N-1)))
     J = spdiagm(-1 => sqrt.(b_n), 0 => a_n, 1 => sqrt.(b_n))
 
+    display(J)
+
     # get eigenvalues and eigenvectors with ArnoldiMethod.jl
     decomp, history = partialschur(J, nev = N, tol = 1e-15, which = :LM)
     lambda, v = partialeigen(decomp)
 
-    mu_0 = (pi^2) / 6
+    # normal Golub-Welsh:
+    # x_k = lambda
+    # w_k = mu_0 .* (v[1, :]) .^ 2
+    #
+    # however, because p_n(z) are orthogonal polynomials in z = 1/k^2,
+    # x_k = 1/sqrt(lambda)
+    # w_k are scaled as well by 1/lambda (1/sqrt(lambda)^2)
 
     x_k = 1 ./ sqrt.(lambda)
     w_k = (mu_0 ./ lambda) .* (v[1, :]) .^ 2
+    return w_k, x_k
+end
+
+"""
+    function multiply_poly(p::Vector{Float64}, q::Vector{Float64})::Vector{Float64}
+
+Multiplies two polynomials represented by vectors of coefficients
+"""
+function multiply_poly(p::Vector{Float64}, q::Vector{Float64})::Vector{Float64}
+    # multiply polynomials
+    N = size(p, 1)
+    M = size(q, 1)
+    pq = zeros(N + M)
+    for n = 1:N
+        for m = 1:M
+            pq[(n-1)+(m-1)+1] += p[n] * q[m]
+        end
+    end
+    # trim excess zero terms
+    max_nz = 1
+    for nm = (N+M):-1:1
+        if pq[nm] != 0
+            max_nz = nm
+            break
+        end
+    end
+    return pq[1:max_nz]
+end
+
+"""
+    function riemann_zeta(N_max::Int64)::Vector{Float64}
+
+Computes a lookup table of ``\\zeta(n)`` evaluated at integer `n` up to `N_max`.
+For even `n = 2m`, uses closed form:
+
+``\\zeta(2m) = \\frac{|B_{2m}|(2\\pi)^{2m}}{2(2m)!}``
+
+For odd `n = 2m + 1`, uses precomputed lookup table for small `n`.
+Approximates series with a truncated sum of 1000 elements for `n > 9`.
+"""
+function riemann_zeta(N_max::Int64)::Vector{Float64}
+    zeta = zeros(N_max + 1)
+    B2n_2n! = bernoulli_over_factorial(2 * N_max)
+    for n = 2:N_max
+        if n % 2 == 0
+            zeta[n+1] = abs(B2n_2n![n+1]) * (2 * pi)^n / 2
+        else
+            if n == 3
+                zeta[n+1] = 1.2020569031595942854
+            elseif n == 5
+                zeta[n+1] = 1.0369277551433699263
+            elseif n == 7
+                zeta[n+1] = 1.0083492773819228268
+            elseif n == 9
+                zeta[n+1] = 1.0020083928260822144
+            else
+                zeta[n+1] = sum((1:1000) .^ (-1.0 * n))
+            end
+        end
+    end
+    return zeta
+end
+
+"""
+    function scalar_product(p::Vector{Float64}, q::Vector{Float64}, w::Vector{Float64}, zeta::Vector{Float64})::Float64
+
+Perform discrete scalar product between two polynomials `p` and `q` using weight polynomial `w`.
+Takes argument `zeta` which should be constructed by calling [riemann_zeta](@ref)
+"""
+function scalar_product(
+    p::Vector{Float64},
+    q::Vector{Float64},
+    w::Vector{Float64},
+    zeta::Vector{Float64},
+)::Float64
+    pq = multiply_poly(multiply_poly(p, q), w)
+    return zeta[1:size(pq, 1)]' * pq
+end
+
+function norm_p(p_n::Vector{Float64}, zeta::Vector{Float64})::Float64
+    return scalar_product(p_n, p_n, [0.0; 0.0; 1.0], zeta)
+end
+
+function norm_xp(p_n::Vector{Float64}, zeta::Vector{Float64})::Float64
+    #return scalar_product(p_n, p_n, [0.0; 0.0; 0.0; 1.0], zeta)
+    return scalar_product(p_n, p_n, [0.0; 0.0; 0.0; 0.0; 1.0], zeta)
+end
+
+function p_n(
+    p_n_1::Vector{Float64},
+    p_n_2::Vector{Float64},
+    zeta::Vector{Float64},
+)::Vector{Float64}
+    #p_n = multiply_poly([0.0; 1.0], p_n_1)
+    p_n = multiply_poly([0.0; 0.0; 1.0], p_n_1)
+    a_n_1 = norm_xp(p_n_1, zeta) / norm_p(p_n_1, zeta)
+    b_n_1 = norm_p(p_n_1, zeta) / norm_p(p_n_2, zeta)
+    println("mulitplying polynomials")
+    println("p[n-1] = $(p_n_1)")
+    println("p[n-2] = $(p_n_2)")
+    println("a_n-1 = $(a_n_1)")
+    println("b_n-1 = $(b_n_1)")
+    for i = 1:size(p_n_1, 1)
+        if p_n_1[i] != 0
+            p_n[i] -= a_n_1 * p_n_1[i]
+        end
+    end
+    for i = 1:size(p_n_2, 1)
+        if p_n_2[i] != 0
+            p_n[i] -= b_n_1 * p_n_2[i]
+        end
+    end
+    return p_n
+end
+
+function construct_Jacobi(N_max::Int64)
+    zeta = riemann_zeta(N_max^2)
+    p = Array{Vector{Float64}}(undef, N_max)
+    p[1] = [1.0]
+    a_n = zeros(N_max)
+    b_n = zeros(N_max - 1)
+    for n = 1:N_max
+        if n > 2
+            p[n] = p_n(p[n-1], p[n-2], zeta)
+        elseif n == 2
+            p[n] = p_n(p[n-1], [0.0], zeta)
+        end
+        #p[n] ./= sqrt(norm_p(p[n], zeta))
+        a_n[n] = norm_xp(p[n], zeta) / norm_p(p[n], zeta)
+        if n > 1
+            b_n[n-1] = norm_p(p[n], zeta) / norm_p(p[n-1], zeta)
+        end
+    end
+    J = spdiagm(-1 => sqrt.(b_n), 0 => a_n, 1 => sqrt.(b_n))
+    return J
+end
+
+function custom_gauss(N_max::Int64)
+    J = construct_Jacobi(N_max)
+
+    decomp, history = partialschur(J, nev = N_max, tol = 1e-15, which = :LM)
+    lambda, v = partialeigen(decomp)
+
+    # normal Golub-Welsh:
+    # x_k = lambda
+    # w_k = mu_0 .* (v[1, :]) .^ 2
+    #
+    # however, because p_n(z) are orthogonal polynomials in z = 1/k^2,
+    # x_k = 1/sqrt(lambda)
+    # w_k are scaled as well by 1/lambda (1/sqrt(lambda)^2)
+
+    x_k = 1 ./ sqrt.(lambda)
+    w_k = (J[1, 1] ./ lambda) .* (v[1, :]) .^ 2
     return w_k, x_k
 end
