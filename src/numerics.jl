@@ -537,7 +537,8 @@ function multiply_poly(p::Vector{Float64}, q::Vector{Float64})::Vector{Float64}
             break
         end
     end
-    return pq[1:max_nz]
+    #return pq[1:max_nz+1]
+    return pq
 end
 
 """
@@ -603,16 +604,20 @@ function p_n(
     p_n_1::Vector{Float64},
     p_n_2::Vector{Float64},
     zeta::Vector{Float64},
+    n::Int,
 )::Vector{Float64}
     #p_n = multiply_poly([0.0; 1.0], p_n_1)
     p_n = multiply_poly([0.0; 0.0; 1.0], p_n_1)
     a_n_1 = norm_xp(p_n_1, zeta) / norm_p(p_n_1, zeta)
     b_n_1 = norm_p(p_n_1, zeta) / norm_p(p_n_2, zeta)
-    println("mulitplying polynomials")
-    println("p[n-1] = $(p_n_1)")
-    println("p[n-2] = $(p_n_2)")
-    println("a_n-1 = $(a_n_1)")
-    println("b_n-1 = $(b_n_1)")
+
+    #if n > 0
+    #    a_n_1 = (2 * pi^2) / ((4*n + 1) * (4*n + 5))
+    #    b_n_1 = (pi^4) / ((4*(n - 1) + 3) * ((4*(n - 1) + 5) ^ 2) * (4*(n - 1) + 7))
+    #else
+    #    a_n_1 = pi^2 / 15
+    #    b_n_1 = 0
+    #end
     for i = 1:size(p_n_1, 1)
         if p_n_1[i] != 0
             p_n[i] -= a_n_1 * p_n_1[i]
@@ -634,22 +639,31 @@ function construct_Jacobi(N_max::Int64)
     b_n = zeros(N_max - 1)
     for n = 1:N_max
         if n > 2
-            p[n] = p_n(p[n-1], p[n-2], zeta)
+            p[n] = p_n(p[n-1], p[n-2], zeta, n - 1)
         elseif n == 2
-            p[n] = p_n(p[n-1], [0.0], zeta)
+            p[n] = p_n(p[n-1], [0.0], zeta, n - 1)
         end
         #p[n] ./= sqrt(norm_p(p[n], zeta))
         a_n[n] = norm_xp(p[n], zeta) / norm_p(p[n], zeta)
         if n > 1
             b_n[n-1] = norm_p(p[n], zeta) / norm_p(p[n-1], zeta)
         end
+        #if n > 1
+        #    b_n[n-1] = (pi^4) / ((4*(n - 2) + 3) * ((4*(n - 2) + 5) ^ 2) * (4*(n - 2) + 7))
+        #    a_n[n] = (2 * pi^2) / ((4*(n - 1) + 1) * (4*(n - 1) + 5))
+        #else
+        #    a_n[n] = pi^2 / 15
+        #end
     end
+    display(p)
     J = spdiagm(-1 => sqrt.(b_n), 0 => a_n, 1 => sqrt.(b_n))
-    return J
+    display(J)
+    mu_0 = norm_p(p[1], zeta)
+    return J, mu_0
 end
 
 function custom_gauss(N_max::Int64)
-    J = construct_Jacobi(N_max)
+    J, mu_0 = construct_Jacobi(N_max)
 
     decomp, history = partialschur(J, nev = N_max, tol = 1e-15, which = :LM)
     lambda, v = partialeigen(decomp)
@@ -663,6 +677,6 @@ function custom_gauss(N_max::Int64)
     # w_k are scaled as well by 1/lambda (1/sqrt(lambda)^2)
 
     x_k = 1 ./ sqrt.(lambda)
-    w_k = (J[1, 1] ./ lambda) .* (v[1, :]) .^ 2
+    w_k = (mu_0 ./ lambda) .* (v[1, :]) .^ 2
     return w_k, x_k
 end
