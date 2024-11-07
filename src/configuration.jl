@@ -171,7 +171,7 @@ struct SolverParameters
             matsubara_weights, energies = discrete_gauss_quadrature(N_energy)
         else
             matsubara_weights = ones(N_energy)
-            energies = collect(range(0, N_energy - 1, N_energy))
+            energies = collect(range(1, N_energy, N_energy))
         end
         return SolverParameters(
             N_grid,

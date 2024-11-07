@@ -356,5 +356,8 @@ function discrete_gauss_quadrature(N::Int64)::Tuple{Vector{Float64},Vector{Float
 
     x_k = 1 ./ sqrt.(lambda)
     w_k = (mu_0 ./ lambda) .* (v[1, :]) .^ 2
+    # abscissae in increasing order
+    reverse!(x_k)
+    reverse!(w_k)
     return w_k, x_k
 end

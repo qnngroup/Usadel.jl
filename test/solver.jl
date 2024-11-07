@@ -1,0 +1,180 @@
+using Usadel
+using Test
+using LinearAlgebra
+
+function check_newton_convergence(newton_err::Array{Array{Float64}})
+    for i = 1:size(newton_err, 1)
+        for j = 1:size(newton_err, 2)
+            for k = 1:size(newton_err, 3)
+                @test newton_err[i, j, k][end] <= 1e-8 * newton_err[i, j, k][1]
+            end
+        end
+    end
+end
+
+function check_gap_fit(
+    u::Array{Float64},
+    tlist::Vector{Float64},
+    xlist::Vector{Int64},
+    layer_list::Vector{Int64},
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+    rel_tol::Float64,
+    abs_tol::Float64,
+)
+    for (ti, t) in enumerate(tlist)
+        # for q = 0, check that delta roughly follows BCS fit deep in S layer
+        for xi in xlist
+            for layer in layer_list
+                _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
+                @test isapprox(
+                    delta[xi, layer],
+                    1.76 * tanh(1.74 * sqrt(1 / t - 1)),
+                    rtol = rel_tol,
+                    atol = abs_tol,
+                )
+            end
+        end
+    end
+end
+
+function check_zero_curvature(u::Array{Float64}, pSolver::SolverParameters)
+    for ti = 1:size(u, 2)
+        for layer = 1:2
+            theta = u[Usadel.slice_theta_ne(1, pSolver, layer), ti, 1]
+            if pSolver.use_spectral
+                curvature = pSolver.S1S0 \ (pSolver.D2 * theta)
+                @test norm(curvature, 2) < 1e-7
+            else
+                curvature = (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end])
+                @test norm(curvature, 2) < 1e-7
+            end
+        end
+    end
+end
+
+function check_dos(
+    u::Array{Float64},
+    theta::Array{ComplexF64},
+    pSolver::SolverParameters,
+    pSolverQE::SolverParameters,
+    pBilayer::BilayerParameters,
+    rel_tol::Float64,
+    abs_tol::Float64,
+)
+    for ti = 1:size(u, 2)
+        # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
+        # deep in the S layer for q = 0
+        _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
+        theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, true)
+        dos = real.(cos.(theta_t[1, :, 1]))
+        for (ne, E) in enumerate(pSolverQE.energies)
+            @test isapprox(
+                dos[ne],
+                E < delta[1, 1] ? 0 : E / sqrt(E^2 - delta[1, 1]^2),
+                rtol = rel_tol,
+                atol = abs_tol,
+            )
+        end
+    end
+end
+
+function check_matsubara(
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+    bilayer::Bool,
+)
+    # calculate solutions with Matsubara formalism
+    u, _, _, newton_err =
+        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, false)
+    check_newton_convergence(newton_err)
+    if bilayer
+        check_gap_fit(u, tlist, [1], [1], pSolver, pBilayer, 1e-1, 1e-2)
+    else
+        check_gap_fit(
+            u,
+            tlist,
+            collect(1:pSolver.N_grid),
+            [1; 2],
+            pSolver,
+            pBilayer,
+            5e-2,
+            1e-3,
+        )
+        check_zero_curvature(u, pSolver)
+    end
+    return u
+end
+
+function check_quasiparticle_energy(
+    u::Array{Float64},
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+    bilayer::Bool,
+)
+    # now calculate in terms of QP energies (instead of Matsubara)
+    # and comare with BCS (again deep in the S layer)
+    # requires running check_matsubara_sn() first to calculate Delta(x)
+    Elist = collect(range(0.1, 5, 64))
+    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
+    theta, _, newton_err = solve_theta_quasiparticle_energies(
+        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
+        tlist,
+        qlist,
+        pSolverQE,
+        pBilayer,
+        false,
+    )
+    check_newton_convergence(newton_err)
+    if bilayer
+        check_dos(u, theta, pSolver, pSolverQE, pBilayer, 1e-1, 1e-1)
+    else
+        check_dos(u, theta, pSolver, pSolverQE, pBilayer, 1e-8, 1e-12)
+    end
+end
+
+@testset verbose = true "solver" begin
+    # bilayer setup
+    s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+    n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
+    gamma = 0.1
+    # solver settings
+    pNewton = IterativeParameters(1e-8, 0, 10)
+    pGCR = IterativeParameters(1e-8, 0, 300)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
+    # discretization settings
+    N_grid = 32
+    # environment parameters
+    N_t = 10
+    N_q = 10
+    qlist = collect(range(0.0, 0.4, N_q))
+    for bilayer in (true, false)
+        pBilayer = BilayerParameters(s_layer, bilayer ? n_layer : s_layer, gamma)
+        for quadrature in (true, false)
+            N_energy = quadrature ? 32 : 100
+            tlist = 10 .^ range(quadrature ? -2 : -1, -0.1, N_t)
+            for ultraspherical in (true, false)
+                testname =
+                    (bilayer ? "sn-" : "s-") *
+                    (quadrature ? "quad-" : "unit-") *
+                    (ultraspherical ? "us" : "fd")
+                @testset "$testname" begin
+                    pSolver = SolverParameters(
+                        N_grid,
+                        N_energy,
+                        pJFNK,
+                        ultraspherical,
+                        quadrature,
+                    )
+                    u = check_matsubara(tlist, qlist, pSolver, pBilayer, bilayer)
+                    check_quasiparticle_energy(u, tlist, qlist, pSolver, pBilayer, bilayer)
+                end
+                println("$(testname) complete")
+            end
+        end
+    end
+end
