@@ -91,32 +91,24 @@ Struct for configuring solver options for a bilayer
 struct SolverParameters
     N_grid::Int # number of gridpoints
     N_energy::Int # total number of energies to solve at
-    N_energy_unit::Int # number of unit-spaced energies to sum over
-    N_energy_quad::Int # number of additional energies for Euler-Maclaurin formula
-    K_deriv::Int # highest order derivative to include in Euler-Maclaurin formula
     use_spectral::Bool # if true, use spectral representation for spatial dimension
-    use_energy_quadrature::Bool # if true, use Euler-Maclaurin formula with modified Clenshaw-Curtis quadrature to approximate infinite Matsubara sum
 
     pJFNK::JFNKParameters # parameters for matrix free newton solver
 
     complex_theta::Bool # if true, treat theta as complex and use imaginary energy
-    energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise integral quadrature points first, then derivative quadrature points
-
-    L_ChebyRational::Float64 # length scale of semi-infinite interval for Chebyshev Rational functions
-    scale_ChebyInt::Vector{Float64} # (y + N_energy_quad)^2/(2N_energy_quad) scaling factor to ensure convergence of integral of Chebyshev Rational functions
+    energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
+    matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
 
     neumann::Array{Vector{Float64}} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
     dirichlet::Array{Vector{Float64}} # evaluation of nth Chebyshev T polynomial at endpoints (N_grid)
 
     x_int_Tn::Array{Float64} # integral of nth Chebyshev T polynomial from [-1,1] for N_grid points
-    e_int_Tn::Array{Float64} # integral of nth Chebyshev T polynomial from [0,1] for N_energy_quad points
-    e_deriv_Tn::Array{Float64} # up to K_deriv derivatives of nth Chebyshev T polynomials for N_energy_quad points
     D1::SparseMatrixCSC{Float64,Int} # Ultraspherical differentiation matrix
     D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian (D1*D1)
     S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (U0) -> Ultraspherical 2 (U2) conversion matrix
+    # separate DCT plans for theta and delta since delta is always real, but theta can be complex
     x_dct_plan_delta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
     x_dct_plan_theta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
-    e_dct_plan::FFTW.Plan # FFT plan for DCT-2 (value->coeff) on energy coordinates (length N_energy_quad)
     @doc """
         function SolverParameters(
             N_grid::Int,
@@ -142,14 +134,11 @@ struct SolverParameters
         return SolverParameters(
             N_grid,
             length(energies),
-            0,
-            0,
-            0.0,
             pJFNK,
             energies,
+            [0.0],
             true,
             use_spectral,
-            false,
         )
     end
     @doc """
@@ -158,10 +147,13 @@ struct SolverParameters
             N_energy::Int,
             pJFNK::JFNKParameters,
             use_spectral::Bool,
-        )::SolverParameters
+            use_energy_quadrature::Bool,
+        )
 
-    Constructor for Matsubara self-consistent solver with unit-spaced energies.
-    Specify desired number of Matsubara frequencies with `N_energy`.
+    Constructor for Matsubara self-consistent solver. If `use_quadrature_rule`
+    is `true`, then Matsubara sum will be approximated with Monien discrete
+    Gauss quadrature. If `false`, then a unit-spaced sum will be used with
+    a cutoff of `N_energy`.
 
     Spatial discretization is configured with `N_grid` and `use_spectral`
     options, which set the coarseness and discretization method.
@@ -173,81 +165,33 @@ struct SolverParameters
         N_energy::Int,
         pJFNK::JFNKParameters,
         use_spectral::Bool,
+        use_energy_quadrature::Bool,
     )
+        if use_energy_quadrature
+            matsubara_weights, energies = discrete_gauss_quadrature(N_energy)
+        else
+            matsubara_weights = ones(N_energy)
+            energies = collect(range(0, N_energy - 1, N_energy))
+        end
         return SolverParameters(
             N_grid,
             N_energy,
-            0,
-            0,
-            0.0,
-            pJFNK,
-            Float64.(collect(0:N_energy-1)),
-            false,
-            use_spectral,
-            false,
-        )
-    end
-    @doc """
-        function SolverParameters(
-            N_grid::Int,
-            N_energy::Int,
-            pJFNK::JFNKParameters,
-            use_spectral::Bool,
-        )::SolverParameters
-
-    Constructor for Matsubara self-consistent solver with quadrature rule for
-    evaluation of the Matsubara sum in the gap equation. Specify desired number
-    of unit-spaced Matsubara frequencies with `N_energy_unit`. The quadrature
-    rule uses an Euler Maclaurin formula with Chebyshev rational functions.
-    `N_energy_quad` sets the number of quadrature points for the Euler
-    Maclaurin formula, `K_deriv` sets the maximum derivative order, and
-    `L_ChebyRational` sets the length-scale for the Chebyshev rational
-    functions.
-
-    Spatial discretization is configured with `N_grid` and `use_spectral`
-    options, which set the coarseness and discretization method.
-    If `use_spectral` is `true`, then uses ultrasperical spectral
-    discretization, otherwise uses a 2nd-order finite-difference scheme.
-    """
-    function SolverParameters(
-        N_grid::Int,
-        N_energy_unit::Int,
-        N_energy_quad::Int,
-        K_deriv::Int,
-        L_ChebyRational::Float64,
-        pJFNK::JFNKParameters,
-        use_spectral::Bool,
-    )
-        energies = [
-            (0:N_energy_unit-1)
-            L_ChebyRational .*
-            (cot.(pi / (2 * N_energy_quad) .* ((0:N_energy_quad-1) .+ 0.5))) .^ 2
-        ]
-        return SolverParameters(
-            N_grid,
-            N_energy_unit,
-            N_energy_quad,
-            K_deriv,
-            L_ChebyRational,
             pJFNK,
             energies,
+            matsubara_weights,
             false,
             use_spectral,
-            true,
         )
     end
     # general constructor
     function SolverParameters(
         N_grid::Int,
-        N_energy_unit::Int,
-        N_energy_quad::Int,
-        K_deriv::Int,
-        L_ChebyRational::Float64,
+        N_energy::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
+        matsubara_weights::Vector{Float64},
         complex_theta::Bool,
         use_spectral::Bool,
-        use_energy_quadrature::Bool,
     )
         u = rand(Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
@@ -255,48 +199,25 @@ struct SolverParameters
         u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
         pDCTxTheta = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
-        if use_energy_quadrature
-            u = rand(Float64, N_energy_quad)
-            # DCT-II (value -> coeff)
-            pDCTe = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
-        end
-        # starting index of Euler Maclaurin formula
-        x_alpha =
-            big(N_energy_unit - L_ChebyRational) / big(N_energy_unit + L_ChebyRational)
         # boundary conditions
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2, (0:N_grid-1) .^ 2]
         dirichlet = [(-1) .^ (0:N_grid-1), ones(N_grid)]
         return new(
             N_grid,
-            N_energy_unit + N_energy_quad,
-            N_energy_unit,
-            N_energy_quad,
-            K_deriv,
+            N_energy,
             use_spectral,
-            use_energy_quadrature,
             pJFNK,
             complex_theta,
             energies,
-            L_ChebyRational,
-            (0.5 / L_ChebyRational) .*
-            (energies[1+N_energy_unit:end] .+ L_ChebyRational) .^ 2,
+            matsubara_weights,
             neumann,
             dirichlet,
             int_ChebyTn(N_grid),
-            partial_int_ChebyTn(Float64(x_alpha), N_energy_quad),
-            euler_maclaurin_derivatives(
-                x_alpha,
-                L_ChebyRational,
-                big(N_energy_quad),
-                big(K_deriv),
-            ),
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
             pDCTxDelta,
             pDCTxTheta,
-            # doesn't actually matter what we pass if use_energy_quadrature is false
-            use_energy_quadrature ? pDCTe : pDCTxDelta,
         )
     end
 end
