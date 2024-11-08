@@ -6,8 +6,9 @@ using LaTeXStrings
 function solve_matsubara(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     N_grid::Int,
+    use_spectral::Bool,
     use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
@@ -15,10 +16,10 @@ function solve_matsubara(
     pGCR = IterativeParameters(1e-8, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
     # simulation parameters
-    N_energy = 4
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, true, use_quadrature)
+    N_energy = 32
+    pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
     u, _, gcr_iter, newton_err =
-        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, true)
+        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pStackup, true)
     return u, pSolver
 end
 
@@ -26,44 +27,89 @@ end
 function solve_equilibrium_theta(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
+    use_spectral::Bool,
     use_quadrature::Bool,
-)::Tuple{Array{Float64},SolverParameters,BilayerParameters}
+)::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-    gamma = 0.1
+    layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
     N_grid = 8
-    pBilayer = BilayerParameters(layer, layer, gamma)
-    u, pSolver = solve_matsubara(tlist, qlist, pBilayer, N_grid, use_quadrature)
-    return u, pSolver, pBilayer
+    pStackup = StackupParameters([layer], [0.0])
+    u, pSolver =
+        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    return u, pSolver, pStackup
 end
 
 # solve SN case
 function solve_sn_theta(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
+    use_spectral::Bool,
     use_quadrature::Bool,
-)::Tuple{Array{Float64},SolverParameters,BilayerParameters}
+)::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+    s_layer = Material(6.5e28, 4.0e-6, 40e-9, 9.0)
     n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
     gamma = 0.1
     N_grid = 32
-    pBilayer = BilayerParameters(s_layer, n_layer, gamma)
-    u, pSolver = solve_matsubara(tlist, qlist, pBilayer, N_grid, use_quadrature)
-    return u, pSolver, pBilayer
+    pStackup = StackupParameters([s_layer, n_layer], [gamma])
+    u, pSolver =
+        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    return u, pSolver, pStackup
+end
+
+# solve SNS case
+function solve_sns_theta(
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    use_spectral::Bool,
+    use_quadrature::Bool,
+)::Tuple{Array{Float64},SolverParameters,StackupParameters}
+    # material setup
+    s1_layer = Material(6.5e28, 4.0e-6, 20e-9, 5.0)
+    n_layer = Material(5.4e29, 2.0e-6, 5e-9, 0.0)
+    s2_layer = Material(2.5e28, 8.0e-6, 20e-9, 2.0)
+    gamma = [0.0, 0.5]
+    pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
+    N_grid = 32
+    u, pSolver =
+        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    return u, pSolver, pStackup
+end
+
+# solve SNSNSSNS case
+function solve_heterojunction_theta(
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    use_spectral::Bool,
+    use_quadrature::Bool,
+)::Tuple{Array{Float64},SolverParameters,StackupParameters}
+    # material setup
+    s1 = Material(6.5e28, 4.0e-6, 20e-9, 5.0)
+    s2 = Material(2.5e28, 8.0e-6, 10e-9, 2.0)
+    s3 = Material(2.5e28, 8.0e-6, 20e-9, 1.0)
+    n1 = Material(1.4e30, 1.0e-8, 5e-9, 0.0)
+    n2 = Material(1.4e29, 2.0e-6, 10e-9, 0.0)
+    gamma = [0.2, 0.1, 0.0, 0.1, 0.2, 0.8, 0.0, 0.1, 0.3, 0.1, 0.1, 0.0, 0.4, 0.3]
+    layers = [s1, n1, s1, s2, n2, n1, s3, s1, n2, s3, n1, s2, s1, s1, s3]
+    pStackup = StackupParameters(layers, gamma)
+    N_grid = 32
+    u, pSolver =
+        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    return u, pSolver, pStackup
 end
 
 function plot_theta(
     t::Float64,
     q::Float64,
     solver::Function,
+    use_spectral::Bool,
     use_quadrature::Bool,
 )::Plots.Plot
     N_q = 5
-    qlist = collect(range(0, q, Int(N_q * q)))
-    u, pSolver, pBilayer = solver([t], qlist, use_quadrature)
+    qlist = collect(range(0, q, Int(round(N_q * q + 1))))
+    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
     p = plot()
-    plot_theta!(p, u, 1, N_q, pSolver, pBilayer)
+    plot_theta!(p, u, 1, size(qlist, 1), pSolver, pStackup)
     return p
 end
 
@@ -73,26 +119,27 @@ function plot_dos_vs_E(
     Elist::Vector{Float64},
     x_plot::Int,
     solver::Function,
+    use_spectral::Bool,
     use_quadrature::Bool,
 )::Plots.Plot
-    u, pSolver, pBilayer = solver([t], qlist, use_quadrature)
+    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
         [t],
         qlist,
         pSolverQE,
-        pBilayer,
+        pStackup,
         true,
     )
     p = plot()
-    for (qi, q) in enumerate(q)
-        plot_dos!(p, theta, 1, qi, x_plot, pSolverQE, pBilayer)
+    for (qi, q) in enumerate(qlist)
+        plot_dos!(p, theta, 1, qi, x_plot, pSolverQE, pStackup)
     end
     cur_ylim = ylims(p)
     cur_ylim = (-0.1, cur_ylim[2])
     cur_xlim = xlims(p)
-    for (qi, q) in enumerate(q)
+    for (qi, q) in enumerate(qlist)
         plot!(
             p,
             -20 .+ zeros(2),
@@ -113,22 +160,23 @@ function plot_dos_vs_x_E(
     q::Float64,
     Elist::Vector{Float64},
     solver::Function,
+    use_spectral::Bool,
     use_quadrature::Bool,
 )::Plots.Plot
     N_q = 5
     qlist = collect(range(0, q, Int(round(N_q * q + 1))))
-    u, pSolver, pBilayer = solver([t], qlist, use_quadrature)
+    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
         [t],
         [q],
         pSolverQE,
-        pBilayer,
+        pStackup,
         true,
     )
     p = plot()
-    plot_dos!(p, theta, 1, 1, pSolverQE, pBilayer)
+    plot_dos!(p, theta, 1, size(qlist, 1), pSolverQE, pStackup)
     plot!(legend = false)
     return p
 end
@@ -146,22 +194,23 @@ function plot_dos_vs_i_E(
     qlist::Vector{Float64},
     Elist::Vector{Float64},
     solver::Function,
+    use_spectral::Bool,
     use_quadrature::Bool,
 )::Plots.Plot
-    u, pSolver, pBilayer = solver([t], qlist, use_quadrature)
-    current = calculate_current(u, [t], qlist, pSolver, pBilayer)
+    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
+    current = calculate_current(u, [t], qlist, pSolver, pStackup)
     qend = get_qend(qlist, current[:, 1])
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
         [t],
         qlist[1:qend],
         pSolverQE,
-        pBilayer,
+        pStackup,
         true,
     )
     p = plot()
-    plot_dos!(p, theta, 1, current[1:qend, 1], 1, pSolverQE, pBilayer)
+    plot_dos!(p, theta, 1, current[1:qend, 1], 1, pSolverQE, pStackup)
     return p
 end
 
@@ -169,10 +218,11 @@ function plot_iq(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     solver::Function,
+    use_spectral::Bool,
     use_quadrature::Bool,
 )::Plots.Plot
-    u, pSolver, pBilayer = solver(tlist, qlist, use_quadrature)
+    u, pSolver, pStackup = solver(tlist, qlist, use_spectral, use_quadrature)
     p = plot()
-    plot_iq!(p, u, tlist, qlist, pSolver, pBilayer)
+    plot_iq!(p, u, tlist, qlist, pSolver, pStackup)
     return p
 end

@@ -15,39 +15,48 @@ end
 function check_gap_fit(
     u::Array{Float64},
     tlist::Vector{Float64},
-    xlist::Vector{Int64},
-    layer_list::Vector{Int64},
+    xlist::Vector{Tuple{Int64,Int64}},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     rel_tol::Float64,
     abs_tol::Float64,
 )
     for (ti, t) in enumerate(tlist)
         # for q = 0, check that delta roughly follows BCS fit deep in S layer
-        for xi in xlist
-            for layer in layer_list
-                _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
-                @test isapprox(
-                    delta[xi, layer],
-                    1.76 * tanh(1.74 * sqrt(1 / t - 1)),
-                    rtol = rel_tol,
-                    atol = abs_tol,
-                )
-            end
+        for (xi, layer) in xlist
+            _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
+            @test isapprox(
+                delta[xi, layer],
+                1.76 * tanh(1.74 * sqrt(1 / t - 1)),
+                rtol = rel_tol,
+                atol = abs_tol,
+            )
         end
     end
 end
 
-function check_zero_curvature(u::Array{Float64}, pSolver::SolverParameters)
+function check_zero_curvature(
+    u::Array{Float64},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)
     for ti = 1:size(u, 2)
-        for layer = 1:2
-            theta = u[Usadel.slice_theta_ne(1, pSolver, layer), ti, 1]
+        for layer = 1:pStackup.num_layer
+            theta = u[
+                Usadel.slice_theta(pSolver, pStackup)[Usadel.slice_theta_ne(
+                    pSolver,
+                    pStackup,
+                    1,
+                )[Usadel.slice_theta_layer(pSolver, layer)]],
+                ti,
+                1,
+            ]
             if pSolver.use_spectral
                 curvature = pSolver.S1S0 \ (pSolver.D2 * theta)
-                @test norm(curvature, 2) < 1e-9
+                @test norm(curvature, 2) < 1e-10
             else
                 curvature = (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end])
-                @test norm(curvature, 2) < 1e-9
+                @test norm(curvature, 2) < 1e-10
             end
         end
     end
@@ -56,25 +65,28 @@ end
 function check_dos(
     u::Array{Float64},
     theta::Array{ComplexF64},
+    xlist::Vector{Tuple{Int64,Int64}},
     pSolver::SolverParameters,
     pSolverQE::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     rel_tol::Float64,
     abs_tol::Float64,
 )
     for ti = 1:size(u, 2)
         # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
         # deep in the S layer for q = 0
-        _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
-        theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, true)
-        dos = real.(cos.(theta_t[1, :, 1]))
-        for (ne, E) in enumerate(pSolverQE.energies)
-            @test isapprox(
-                dos[ne],
-                E < delta[1, 1] ? 0 : E / sqrt(E^2 - delta[1, 1]^2),
-                rtol = rel_tol,
-                atol = abs_tol,
-            )
+        for (xi, layer) in xlist
+            _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
+            theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, pStackup, true)
+            dos = real.(cos.(theta_t[xi, :, layer]))
+            for (ne, E) in enumerate(pSolverQE.energies)
+                @test isapprox(
+                    dos[ne],
+                    E < delta[xi, layer] ? 0 : E / sqrt(E^2 - delta[xi, layer]^2),
+                    rtol = rel_tol,
+                    atol = abs_tol,
+                )
+            end
         end
     end
 end
@@ -83,27 +95,35 @@ function check_matsubara(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
-    bilayer::Bool,
+    pStackup::StackupParameters,
 )
     # calculate solutions with Matsubara formalism
     u, _, _, newton_err =
-        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, false)
+        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pStackup, false)
     check_newton_convergence(newton_err)
-    if bilayer
-        check_gap_fit(u, tlist, [1], [1], pSolver, pBilayer, 1e-1, 1e-2)
+    if pStackup.num_layer == 3
+        check_gap_fit(
+            u,
+            tlist,
+            [(1, 1), (pSolver.N_grid, 3)],
+            pSolver,
+            pStackup,
+            1e-1,
+            1e-2,
+        )
+    elseif pStackup.num_layer == 2
+        check_gap_fit(u, tlist, [(1, 1)], pSolver, pStackup, 1e-1, 1e-2)
     else
         check_gap_fit(
             u,
             tlist,
-            collect(1:pSolver.N_grid),
-            [1; 2],
+            collect(zip(1:pSolver.N_grid, repeat([1], pSolver.N_grid))),
             pSolver,
-            pBilayer,
+            pStackup,
             5e-2,
             1e-3,
         )
-        check_zero_curvature(u, pSolver)
+        check_zero_curvature(u, pSolver, pStackup)
     end
     return u
 end
@@ -113,8 +133,7 @@ function check_quasiparticle_energy(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
-    bilayer::Bool,
+    pStackup::StackupParameters,
 )
     # now calculate in terms of QP energies (instead of Matsubara)
     # and comare with BCS (again deep in the S layer)
@@ -122,18 +141,29 @@ function check_quasiparticle_energy(
     Elist = collect(range(0.1, 5, 64))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, _, newton_err = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
         tlist,
         qlist,
         pSolverQE,
-        pBilayer,
+        pStackup,
         false,
     )
     check_newton_convergence(newton_err)
-    if bilayer
-        check_dos(u, theta, pSolver, pSolverQE, pBilayer, 1e-1, 1e-1)
+    if pStackup.num_layer == 3
+        check_dos(
+            u,
+            theta,
+            [(1, 1), (pSolver.N_grid, 3)],
+            pSolver,
+            pSolverQE,
+            pStackup,
+            1e-1,
+            1e-1,
+        )
+    elseif pStackup.num_layer == 2
+        check_dos(u, theta, [(1, 1)], pSolver, pSolverQE, pStackup, 1e-1, 1e-1)
     else
-        check_dos(u, theta, pSolver, pSolverQE, pBilayer, 1e-8, 1e-10)
+        check_dos(u, theta, [(1, 1)], pSolver, pSolverQE, pStackup, 1e-8, 1e-10)
     end
 end
 
@@ -146,18 +176,22 @@ end
     N_t = 5
     N_q = 5
     qlist = collect(range(0.0, 0.4, N_q))
-    @testset "solve-theta-delta" begin
-        for bilayer in (true, false)
-            if bilayer
+    @testset verbose = true "solve-theta-delta" begin
+        for num_layer = 1:3
+            if num_layer == 3
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-                gamma = 0.1
+                gamma = [10.0, 1.0]
+                pStackup = StackupParameters([s_layer, n_layer, s_layer], gamma)
+            elseif num_layer == 2
+                s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+                n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
+                gamma = [0.1]
+                pStackup = StackupParameters([s_layer, n_layer], gamma)
             else
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-                n_layer = s_layer
-                gamma = 0.0
+                pStackup = StackupParameters([s_layer], [0.0])
             end
-            pBilayer = BilayerParameters(s_layer, bilayer ? n_layer : s_layer, gamma)
             for quadrature in (true, false)
                 N_energy = quadrature ? 32 : 100
                 tlist = 10 .^ range(quadrature ? -2 : -1, -0.1, N_t)
@@ -165,9 +199,9 @@ end
                     # don't use a lot of grid points for monolayer since the solver
                     # is a bit ill-conditioned (this may be fixed by changing
                     # f_theta to support arbitrary layer stacks)
-                    N_grid = bilayer ? 32 : 8
+                    N_grid = num_layer == 1 ? 8 : 32
                     testname =
-                        (bilayer ? "sn-" : "s-") *
+                        (num_layer == 3 ? "sns-" : (num_layer == 2 ? "sn-" : "s-")) *
                         (quadrature ? "quad-" : "unit-") *
                         (ultraspherical ? "us" : "fd")
                     @testset "$testname" begin
@@ -178,15 +212,8 @@ end
                             ultraspherical,
                             quadrature,
                         )
-                        u = check_matsubara(tlist, qlist, pSolver, pBilayer, bilayer)
-                        check_quasiparticle_energy(
-                            u,
-                            tlist,
-                            qlist,
-                            pSolver,
-                            pBilayer,
-                            bilayer,
-                        )
+                        u = check_matsubara(tlist, qlist, pSolver, pStackup)
+                        check_quasiparticle_energy(u, tlist, qlist, pSolver, pStackup)
                     end
                     println("$(testname) complete")
                 end
@@ -197,8 +224,7 @@ end
         # solve equilibrium, get depairing current as a function of temperature
         # check that it fits
         s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-        gamma = 0.0
-        pBilayer = BilayerParameters(s_layer, s_layer, gamma)
+        pStackup = StackupParameters([s_layer], [0.0])
         N_grid = 8
         N_t = 10
         N_q = 50
@@ -221,10 +247,10 @@ end
                         qlist,
                         20,
                         pSolver,
-                        pBilayer,
+                        pStackup,
                         false,
                     )
-                    current = calculate_current(u, tlist, qlist, pSolver, pBilayer)
+                    current = calculate_current(u, tlist, qlist, pSolver, pStackup)
                     # check that depairing current fits theory
                     idep = maximum(current, dims = 1)
                     @test isapprox(idep', (1 .- tlist .^ 2) .^ 1.5, rtol = 5e-2)

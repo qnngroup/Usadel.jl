@@ -6,6 +6,7 @@ using ProgressMeter
 using FFTW
 using LinearAlgebra
 using SparseArrays
+using DoubleFloats
 using ArnoldiMethod
 using Trapz
 
@@ -18,12 +19,12 @@ const me = 9.1093e-31 # kg
 include("numerics.jl")
 include("configuration.jl")
 include("usadelequations.jl")
-include("bilayersolver.jl")
+include("solver.jl")
 
 export Material
 export IterativeParameters
 export JFNKParameters
-export BilayerParameters
+export StackupParameters
 export SolverParameters
 
 export chebyshev_extrema

@@ -10,19 +10,28 @@ function Usadel.plot_theta!(
     t_plot::Int,
     q_plot::Int,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Nothing
-    sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pBilayer, true)
+    sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup, true)
     x_n =
         pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
-    xlist = [(pBilayer.ls / 2) .* (x_n .- 1); (pBilayer.ln / 2) .* (x_n .+ 1)]
+    xlist = []
+    xoffset = 0
+    for layer = 1:pStackup.num_layer
+        xlist = vcat(xlist, (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset)
+        xoffset = xlist[end]
+    end
     for ie = 1:pSolver.N_energy
+        thetalist = []
+        for layer = 1:pStackup.num_layer
+            thetalist = vcat(thetalist, sol_theta[:, ie, layer] .% (2 * pi))
+        end
         label = ie < 7 ? L"\Theta(x,\omega_{%$(ie)})" : ""
         plot!(
             p,
             xlist,
-            [sol_theta[:, ie, 1]; sol_theta[:, ie, 2]] .% (2 * pi),
+            thetalist,
             markershape = :circle,
             markersize = 2,
             label = label,
@@ -42,9 +51,9 @@ function Usadel.plot_dos!(
     q_plot::Int,
     x_plot::Int,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Nothing
-    theta = split_thetahat(u[:, t_plot, q_plot], pSolver, true)
+    theta = split_thetahat(u[:, t_plot, q_plot], pSolver, pStackup, true)
     if (x_plot > pSolver.N_grid)
         dos = real.(cos.(theta[x_plot-pSolver.N_grid, :, 2]))
     else
@@ -62,14 +71,23 @@ function Usadel.plot_dos!(
     t_plot::Int,
     q_plot::Int,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Nothing
-    theta = split_thetahat(u[:, t_plot, 1], pSolver, true)
+    theta = split_thetahat(u[:, t_plot, 1], pSolver, pStackup, true)
     x_n =
         pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
-    xlist = [(pBilayer.ls / 2) .* (x_n .- 1); (pBilayer.ln / 2) .* (x_n .+ 1)]
-    heatmap!(p, xlist, pSolver.energies, real.(cos.([theta[:, :, 1]; theta[:, :, 2]]))')
+    xlist = []
+    xoffset = 0
+    for layer = 1:pStackup.num_layer
+        xlist = vcat(xlist, (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset)
+        xoffset = xlist[end]
+    end
+    dos = real.(cos.(theta[:, :, 1]))
+    for layer = 2:pStackup.num_layer
+        dos = vcat(dos, real.(cos.(theta[:, :, layer])))
+    end
+    heatmap!(p, xlist, pSolver.energies, dos')
     xlabel!(p, L"x/\xi_c")
     ylabel!(p, L"E/k_BT_{c0}")
     title!(L"N_{\rm qp}(E)/N_{\rm qp}(0)")
@@ -83,16 +101,21 @@ function Usadel.plot_dos!(
     ilist::Vector{Float64},
     x_plot::Int,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Nothing
     dos = Array{Float64}(undef, size(pSolver.energies, 1), size(ilist, 1))
     for ii = 1:size(ilist, 1)
-        theta = split_thetahat(u[:, t_plot, ii], pSolver, true)
-        if (x_plot > pSolver.N_grid)
-            dos[:, ii] = real.(cos.(theta[x_plot-pSolver.N_grid, :, 2]))
-        else
-            dos[:, ii] = real.(cos.(theta[x_plot, :, 1]))
-        end
+        theta = split_thetahat(u[:, t_plot, ii], pSolver, pStackup, true)
+        dos[:, ii] =
+            real.(
+                cos.(
+                    theta[
+                        ((x_plot-1)%pSolver.N_grid)+1,
+                        :,
+                        1+Int(floor((x_plot - 1) / pSolver.N_grid)),
+                    ]
+                )
+            )
     end
     heatmap!(p, ilist, pSolver.energies, dos)
     xlabel!(p, L"I/I_{\rm dep}(t=0)")
@@ -107,9 +130,9 @@ function Usadel.plot_iq!(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Nothing
-    current = calculate_current(u, tlist, qlist, pSolver, pBilayer)
+    current = calculate_current(u, tlist, qlist, pSolver, pStackup)
     for (ti, t) in enumerate(tlist)
         plot!(
             p,
