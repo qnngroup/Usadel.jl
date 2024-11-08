@@ -1,11 +1,11 @@
 """
-    @inline function size_u(pSolver::SolverParameters, pBilayer::BilayerParameters)::Int
+    @inline function size_u(pSolver::SolverParameters, pStackup::StackupParameters)::Int
 
 Function to determine size of unknown vector with configuration `pSolver` and
-`pBilayer`.
+`pStackup`.
 """
-@inline function size_u(pSolver::SolverParameters, pBilayer::BilayerParameters)::Int
-    return (pBilayer.ss ? 0 : -pSolver.N_grid) + (2 * pSolver.N_energy + 2) * pSolver.N_grid
+@inline function size_u(pSolver::SolverParameters, pStackup::StackupParameters)::Int
+    return (pStackup.ss ? 0 : -pSolver.N_grid) + (2 * pSolver.N_energy + 2) * pSolver.N_grid
 end
 
 """
@@ -22,7 +22,7 @@ end
 """
     @inline function slice_delta(
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::UnitRange{Int64}
 
 Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
@@ -30,15 +30,15 @@ Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
 """
 @inline function slice_delta(
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::UnitRange{Int64}
-    return pBilayer.ss ? (1:2*pSolver.N_grid) : (1:pSolver.N_grid)
+    return pStackup.ss ? (1:2*pSolver.N_grid) : (1:pSolver.N_grid)
 end
 
 """
     @inline function slice_delta(
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
         layer::Int,
     )::StepRange{Int64,Int64}
 
@@ -47,11 +47,11 @@ Get indices for a specific layer of ``\\Delta``, to index into an unknown vector
 """
 @inline function slice_delta(
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     layer::Int,
 )::StepRange{Int64,Int64}
     if layer == 1
-        return pBilayer.ss ? (1:2:2*pSolver.N_grid) : (1:1:pSolver.N_grid)
+        return pStackup.ss ? (1:2:2*pSolver.N_grid) : (1:1:pSolver.N_grid)
     else
         return 2:2:2*pSolver.N_grid
     end
@@ -60,7 +60,7 @@ end
 """
     @inline function slice_theta(
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::UnitRange{Int64}
 
 Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
@@ -68,9 +68,9 @@ Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
 """
 @inline function slice_theta(
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::UnitRange{Int64}
-    return (pBilayer.ss ? 0 : -pSolver.N_grid) .+
+    return (pStackup.ss ? 0 : -pSolver.N_grid) .+
            (2*pSolver.N_grid+1:(2*pSolver.N_energy+2)*pSolver.N_grid)
 end
 
@@ -142,7 +142,7 @@ end
     function split_deltahat(
         deltahat::Vector{Float64},
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
         reverse_delta::Bool,
     )::Array{Float64}
 
@@ -153,17 +153,17 @@ after applying a Chebyshev transform (useful for plotting).
 function split_deltahat(
     deltahat::Vector{Float64},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     reverse_delta::Bool,
 )::Array{Float64}
-    N_layer = pBilayer.ss ? 2 : 1
+    N_layer = pStackup.ss ? 2 : 1
     delta = Array{Float64}(undef, pSolver.N_grid, 2)
     delta_i = Vector{Float64}(undef, pSolver.N_grid)
     for i = 1:2
         if i > N_layer
             delta_i = zeros(pSolver.N_grid)
         else
-            delta_i = deltahat[slice_delta(pSolver, pBilayer, i)]
+            delta_i = deltahat[slice_delta(pSolver, pStackup, i)]
             if (pSolver.use_spectral)
                 chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
                 if (reverse_delta)
@@ -180,7 +180,7 @@ end
     function split_uhat(
         uhat::Vector{<:Number},
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
         reverse_u::Bool,
     )::Tuple{Array{<:Number},Array{<:Number}}
 
@@ -191,12 +191,12 @@ vectors after applying a Chebyshev transform (useful for plotting).
 function split_uhat(
     uhat::Vector{<:Number},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     reverse_u::Bool,
 )::Tuple{Array{<:Number},Array{<:Number}}
     delta =
-        split_deltahat(uhat[slice_delta(pSolver, pBilayer)], pSolver, pBilayer, reverse_u)
-    theta = split_thetahat(uhat[slice_theta(pSolver, pBilayer)], pSolver, reverse_u)
+        split_deltahat(uhat[slice_delta(pSolver, pStackup)], pSolver, pStackup, reverse_u)
+    theta = split_thetahat(uhat[slice_theta(pSolver, pStackup)], pSolver, reverse_u)
     return theta, delta
 end
 
@@ -205,7 +205,7 @@ end
         theta::Array{<:Number},
         delta::Array{<:Number},
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::Vector{<:Number}
 
 Use arrays of ``\\Theta(x)`` and ``\\Delta(x)`` to construct an unknown vector
@@ -216,16 +216,16 @@ function generate_uhat!(
     theta::Array{<:Number},
     delta::Array{<:Number},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Vector{<:Number}
-    uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pBilayer))
-    for layer = 1:(pBilayer.ss ? 2 : 1)
+    uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pStackup))
+    for layer = 1:(pStackup.ss ? 2 : 1)
         delta_slice = delta[:, layer]
         if (pSolver.use_spectral)
             reverse!(delta_slice)
             chebyshev_coeffs!(delta_slice, pSolver.x_dct_plan_delta)
         end
-        uhat[slice_delta(pSolver, pBilayer)[slice_delta(pSolver, pBilayer, layer)]] =
+        uhat[slice_delta(pSolver, pStackup)[slice_delta(pSolver, pStackup, layer)]] =
             delta_slice
     end
     for layer = 1:2
@@ -235,7 +235,7 @@ function generate_uhat!(
                 reverse!(theta_slice)
                 chebyshev_coeffs!(theta_slice, pSolver.x_dct_plan_theta)
             end
-            uhat[slice_theta(pSolver, pBilayer)[slice_theta_ne(ne, pSolver, layer)]] =
+            uhat[slice_theta(pSolver, pStackup)[slice_theta_ne(ne, pSolver, layer)]] =
                 theta_slice
         end
     end
@@ -250,7 +250,7 @@ end
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
         f::Vector{<:Number},
         nonlinear::Vector{<:Number},
         temp::Vector{<:Number},
@@ -268,7 +268,7 @@ discretization.
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     f::Vector{<:Number},
     nonlinear::Vector{<:Number},
     temp::Vector{<:Number},
@@ -283,8 +283,8 @@ discretization.
     for layer = 1:2
         theta = uhat_theta[slice_layer(pSolver, layer)]
         chebyshev_values!(theta, pSolver.x_dct_plan_theta)
-        l = layer == 1 ? pBilayer.ls : pBilayer.ln
-        Dr = layer == 1 ? 1.0 : pBilayer.Dr
+        l = layer == 1 ? pStackup.ls : pStackup.ln
+        Dr = layer == 1 ? 1.0 : pStackup.Dr
         for nx = 1:pSolver.N_grid
             nonlinear[nx] =
                 2 * delta[nx, layer] * cos(theta[nx]) -
@@ -302,7 +302,7 @@ discretization.
         if layer == 1
             # Dirichlet continuity BC
             temp[pSolver.N_grid] =
-                (pBilayer.gamma * 2 / pBilayer.ln) *
+                (pStackup.gamma * 2 / pStackup.ln) *
                 (pSolver.neumann[1]' * uhat_theta[slice_layer(pSolver, 2)]) + sin(
                     pSolver.dirichlet[2]' * uhat_theta[slice_layer(pSolver, 1)] -
                     pSolver.dirichlet[1]' * uhat_theta[slice_layer(pSolver, 2)],
@@ -310,7 +310,7 @@ discretization.
         else
             # Neumann continuity BC
             temp[pSolver.N_grid] =
-                (pBilayer.ls * pBilayer.Dr * pBilayer.Nr / pBilayer.ln) *
+                (pStackup.ls * pStackup.Dr * pStackup.Nr / pStackup.ln) *
                 pSolver.neumann[1]' *
                 uhat_theta[slice_layer(pSolver, 2)] -
                 pSolver.neumann[2]' * uhat_theta[slice_layer(pSolver, 1)]
@@ -328,7 +328,7 @@ end
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
         f::Vector{<:Number},
         nonlinear::Vector{<:Number},
         temp::Vector{<:Number},
@@ -346,7 +346,7 @@ difference discretization.
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     f::Vector{<:Number},
     nonlinear::Vector{<:Number},
     temp::Vector{<:Number},
@@ -360,8 +360,8 @@ difference discretization.
     # get theta_n/theta_s
     for layer = 1:2
         @views theta = u_theta[slice_layer(pSolver, layer)]
-        l = layer == 1 ? pBilayer.ls : pBilayer.ln
-        Dr = layer == 1 ? 1.0 : pBilayer.Dr
+        l = layer == 1 ? pStackup.ls : pStackup.ln
+        Dr = layer == 1 ? 1.0 : pStackup.Dr
         for nx = 1:pSolver.N_grid
             nonlinear[nx] =
                 2.0 * delta[nx, layer] * cos(theta[nx]) -
@@ -380,7 +380,7 @@ difference discretization.
     end
     # Neumann continuity BC (1/N^2 accuracy)
     f[slice_layer(pSolver, 2)[end]] =
-        (pBilayer.ls * pBilayer.Dr * pBilayer.Nr / pBilayer.ln) * (
+        (pStackup.ls * pStackup.Dr * pStackup.Nr / pStackup.ln) * (
             -3 * u_theta[slice_layer(pSolver, 2)[1]] +
             4 * u_theta[slice_layer(pSolver, 2)[2]] - u_theta[slice_layer(pSolver, 2)[3]]
         ) - (
@@ -390,8 +390,8 @@ difference discretization.
         )
     # Dirichlet continuity BC (1/N^2 accuracy)
     f[slice_layer(pSolver, 1)[end]] =
-        pBilayer.gamma *
-        ((pSolver.N_grid - 1.0) / pBilayer.ln) *
+        pStackup.gamma *
+        ((pSolver.N_grid - 1.0) / pStackup.ln) *
         (
             -1.5 * u_theta[slice_layer(pSolver, 2)[1]] +
             2 * u_theta[slice_layer(pSolver, 2)[2]] -
@@ -407,7 +407,7 @@ end
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::Vector{<:Number}
 
 Applies ``\\hat{\\Theta}`` differential equation with Matsubara formalism, using
@@ -423,7 +423,7 @@ function f_theta(
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Vector{<:Number}
     # evaluates equations for updating theta, assuming a fixed delta
     f = similar(uhat_theta)
@@ -436,17 +436,17 @@ function f_theta(
     delta_i = Vector{Float64}(undef, pSolver.N_grid)
     delta = Array{Float64}(undef, pSolver.N_grid, 2)
     if pSolver.use_spectral
-        for layer = 1:(pBilayer.ss ? 2 : 1)
-            delta_i = uhat_delta[slice_delta(pSolver, pBilayer, layer)]
+        for layer = 1:(pStackup.ss ? 2 : 1)
+            delta_i = uhat_delta[slice_delta(pSolver, pStackup, layer)]
             chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
             delta[:, layer] = delta_i
         end
     else
-        for layer = 1:(pBilayer.ss ? 2 : 1)
-            @views delta[:, layer] = uhat_delta[slice_delta(pSolver, pBilayer, layer)]
+        for layer = 1:(pStackup.ss ? 2 : 1)
+            @views delta[:, layer] = uhat_delta[slice_delta(pSolver, pStackup, layer)]
         end
     end
-    if !pBilayer.ss
+    if !pStackup.ss
         delta[:, 2] = zeros(pSolver.N_grid)
     end
     for ne = 1:pSolver.N_energy
@@ -457,7 +457,7 @@ function f_theta(
             q,
             t,
             pSolver,
-            pBilayer,
+            pStackup,
             f_ne,
             nonlinear,
             temp,
@@ -477,7 +477,7 @@ end
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::Vector{ComplexF64}
 
 Applies ``\\hat{\\Theta}`` differential equation with quasiparticle energy
@@ -494,7 +494,7 @@ function f_theta_complex(
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Vector{ComplexF64}
     f = similar(uhat_theta)
     theta_i = Array{ComplexF64}(undef, pSolver.N_grid)
@@ -509,7 +509,7 @@ function f_theta_complex(
         q,
         t,
         pSolver,
-        pBilayer,
+        pStackup,
         f,
         nonlinear,
         temp,
@@ -525,7 +525,7 @@ end
         uhat_theta::Vector{Float64},
         t::Float64,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::Vector{Float64}
 
 Applies Matsubara gap self-consistency equation, using discretization set by
@@ -538,11 +538,11 @@ function f_delta(
     uhat_theta::Vector{Float64},
     t::Float64,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Vector{Float64}
     # evaluate self-consistency equation for updating delta, assuming a fixed theta
     f = similar(uhat_delta)
-    N_layers = pBilayer.ss ? 2 : 1
+    N_layers = pStackup.ss ? 2 : 1
     summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, N_layers)
     total = Array{Float64}(undef, pSolver.N_grid, N_layers)
     theta_i = Vector{Float64}(undef, pSolver.N_grid)
@@ -550,7 +550,7 @@ function f_delta(
     for ne = 1:pSolver.N_energy
         for i = 1:N_layers
             theta_i = uhat_theta[slice_theta_ne(ne, pSolver, i)]
-            delta_i = uhat_delta[slice_delta(pSolver, pBilayer, i)]
+            delta_i = uhat_delta[slice_delta(pSolver, pStackup, i)]
             if (pSolver.use_spectral)
                 chebyshev_values!(theta_i, pSolver.x_dct_plan_theta)
                 chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
@@ -571,12 +571,12 @@ function f_delta(
         end
     end
     for i = 1:N_layers
-        Tr = i == 1 ? 1.0 : pBilayer.Tr
-        delta_i = uhat_delta[slice_delta(pSolver, pBilayer, i)]
+        Tr = i == 1 ? 1.0 : pStackup.Tr
+        delta_i = uhat_delta[slice_delta(pSolver, pStackup, i)]
         if (pSolver.use_spectral)
             chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
         end
-        f[slice_delta(pSolver, pBilayer, i)] =
+        f[slice_delta(pSolver, pStackup, i)] =
             log(t / Tr) .* delta_i - (2.0 * pi * t) .* total[:, i]
     end
     return f
@@ -588,7 +588,7 @@ end
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::Vector{<:Number}
 
 Applies Matsubara gap self-consistency equation and Usadel differential equation
@@ -602,24 +602,24 @@ function f_usadel(
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Vector{<:Number}
     # evaluate both theta and delta to simultaneously solve
     f = similar(uhat)
-    f[slice_delta(pSolver, pBilayer)] = f_delta(
-        uhat[slice_delta(pSolver, pBilayer)],
-        uhat[slice_theta(pSolver, pBilayer)],
+    f[slice_delta(pSolver, pStackup)] = f_delta(
+        uhat[slice_delta(pSolver, pStackup)],
+        uhat[slice_theta(pSolver, pStackup)],
         t,
         pSolver,
-        pBilayer,
+        pStackup,
     )
-    f[slice_theta(pSolver, pBilayer)] = f_theta(
-        uhat[slice_theta(pSolver, pBilayer)],
-        uhat[slice_delta(pSolver, pBilayer)],
+    f[slice_theta(pSolver, pStackup)] = f_theta(
+        uhat[slice_theta(pSolver, pStackup)],
+        uhat[slice_delta(pSolver, pStackup)],
         q,
         t,
         pSolver,
-        pBilayer,
+        pStackup,
     )
     return f
 end

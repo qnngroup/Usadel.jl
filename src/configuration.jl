@@ -36,9 +36,9 @@ struct Material
 end
 
 """
-Struct for storing properties of a bilayer
+Struct for storing properties of a stackup
 """
-struct BilayerParameters
+struct StackupParameters
     ls::Float64 # dimensionless S-layer thickness (in xi)
     ln::Float64 # dimensionless N-layer thickness (in xi)
     l::Float64 # dimensionless total thickness (in xi)
@@ -51,11 +51,11 @@ struct BilayerParameters
     ss::Bool # true if structure is SS' instead of SN
     gamma::Float64 # interfacial resistance/transparency -> 0 = perfect interface
     @doc """
-        function BilayerParameters(
+        function StackupParameters(
             S_layer::Material,
             N_layer::Material,
             gamma::Float64
-        )::BilayerParameters
+        )::StackupParameters
 
     Creates a new instance with materials `S_layer` and `N_layer` on the bottom
     and top of the bilayer (respectively), and with a boundary transparency set by
@@ -63,7 +63,7 @@ struct BilayerParameters
     approaches infinity, the boundary becomes more insulating (weakend proximity
     effect).
     """
-    function BilayerParameters(S_layer::Material, N_layer::Material, gamma::Float64)
+    function StackupParameters(S_layer::Material, N_layer::Material, gamma::Float64)
         ls = S_layer.d / S_layer.xi
         ln = N_layer.d / S_layer.xi
         Dr = N_layer.D / S_layer.D
@@ -86,7 +86,7 @@ struct BilayerParameters
 end
 
 """
-Struct for configuring solver options for a bilayer
+Struct for configuring solver options
 """
 struct SolverParameters
     N_grid::Int # number of gridpoints

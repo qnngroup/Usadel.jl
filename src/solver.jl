@@ -6,7 +6,7 @@
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::SparseMatrixCSC{<:Number,Int}
 
 Generates sparsified Jacobian for a single energy, based on largest values of
@@ -21,7 +21,7 @@ function theta_jacobian(
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::SparseMatrixCSC{<:Number,Int}
     if pSolver.complex_theta
         pOneEnergy = SolverParameters(
@@ -34,18 +34,18 @@ function theta_jacobian(
             (uh_t) -> f_theta_complex(
                 uh_t,
                 split_deltahat(
-                    real.(uhat[slice_delta(pSolver, pBilayer)]),
+                    real.(uhat[slice_delta(pSolver, pStackup)]),
                     pSolver,
-                    pBilayer,
+                    pStackup,
                     false,
                 ),
                 1,
                 q,
                 t,
                 pOneEnergy,
-                pBilayer,
+                pStackup,
             ),
-            uhat[slice_theta(pSolver, pBilayer)][slice_theta_ne(1, pSolver)],
+            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(1, pSolver)],
             pSolver.pJFNK.Jf_fd,
         )
     else
@@ -54,13 +54,13 @@ function theta_jacobian(
         Jf_theta = Jacobian_FD(
             (uh_t) -> f_theta(
                 uh_t,
-                uhat[slice_delta(pSolver, pBilayer)],
+                uhat[slice_delta(pSolver, pStackup)],
                 q,
                 t,
                 pOneEnergy,
-                pBilayer,
+                pStackup,
             ),
-            uhat[slice_theta(pSolver, pBilayer)][slice_theta_ne(1, pSolver)],
+            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(1, pSolver)],
             pSolver.pJFNK.Jf_fd,
         )
     end
@@ -79,7 +79,7 @@ end
     usadel_jacobian(
         theta_jacobian::SparseMatrixCSC{<:Number,Int},
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::SparseMatrixCSC{<:Number,Int}
 
 Generates sparsified Jacobian for Usadel equations based on single-energy
@@ -88,11 +88,11 @@ Theta Jacobian (`theta_jacobian`).
 function usadel_jacobian(
     theta_jacobian::SparseMatrixCSC{<:Number,Int},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::SparseMatrixCSC{<:Number,Int}
-    N_unknown = size_u(pSolver, pBilayer)
+    N_unknown = size_u(pSolver, pStackup)
     Jf_usadel = sparse(eltype(theta_jacobian), I, N_unknown, N_unknown)
-    Jf_usadel[slice_theta(pSolver, pBilayer), slice_theta(pSolver, pBilayer)] = kron(
+    Jf_usadel[slice_theta(pSolver, pStackup), slice_theta(pSolver, pStackup)] = kron(
         sparse(eltype(theta_jacobian), I, pSolver.N_energy, pSolver.N_energy),
         theta_jacobian,
     )
@@ -103,7 +103,7 @@ end
     function generate_uinit(
         t::Float64,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::Vector{Float64}
 
 Generates initial guess ``\\hat{u}`` for Matsubara formalism assuming a reduced
@@ -117,7 +117,7 @@ through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 function generate_uinit(
     t::Float64,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Vector{Float64}
     N_g = pSolver.N_grid
     N_e = pSolver.N_energy
@@ -133,13 +133,13 @@ function generate_uinit(
         )
     delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g)
     theta = vec_energy(pSolver.energies)
-    return generate_uhat!([theta theta], [delta delta], pSolver, pBilayer)
+    return generate_uhat!([theta theta], [delta delta], pSolver, pStackup)
 end
 
 """
     function generate_thetainit(
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::Vector{ComplexF64}
 
 Generates initial guess for complex-valued ``\\Theta`` in quasiparticle energy
@@ -151,7 +151,7 @@ through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 """
 function generate_thetainit(
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Vector{ComplexF64}
     size_theta = 2 * pSolver.N_energy * pSolver.N_grid
     theta_init = zeros(ComplexF64, size_theta)
@@ -174,7 +174,7 @@ end
         qlist::AbstractArray{Float64},
         max_q_steps::Int,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
         progress_bar::Bool,
     )::Tuple{Array{Float64},Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
@@ -190,7 +190,7 @@ Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
 If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
 through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 
-The material configuration and geometry is specified with `pBilayer`.
+The material configuration and geometry is specified with `pStackup`.
 
 Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
 temperature index `ti` and gauge-invariant momentum index `qi`). Also returns,
@@ -203,11 +203,11 @@ function solve_usadel_simultaneous(
     qlist::AbstractArray{Float64},
     max_q_steps::Int,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     progress_bar::Bool,
 )::Tuple{Array{Float64},Array{Int},Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
-    u = zeros(Float64, size_u(pSolver, pBilayer), length(tlist), length(qlist))
+    u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
     # progress bar
     progress = Progress(
         length(qlist) * length(tlist);
@@ -227,14 +227,14 @@ function solve_usadel_simultaneous(
         local Tinv_usadel, Tinv_theta, current_peak
         current_peak = 0
         # generate initial guess
-        uinit = generate_uinit(t, pSolver, pBilayer)
+        uinit = generate_uinit(t, pSolver, pStackup)
         # create preconditioner
         if pSolver.pJFNK.matrix_free
-            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pBilayer)
-            Jf_usadel = usadel_jacobian(Jf_theta, pSolver, pBilayer)
+            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
+            Jf_usadel = usadel_jacobian(Jf_theta, pSolver, pStackup)
             Tinv_usadel = lu(Jf_usadel)
             Tinv_theta = lu(
-                Jf_usadel[slice_theta(pSolver, pBilayer), slice_theta(pSolver, pBilayer)],
+                Jf_usadel[slice_theta(pSolver, pStackup), slice_theta(pSolver, pStackup)],
             )
         else
             Tinv_usadel = lu(sparse(1.0I, 2, 2))
@@ -243,17 +243,17 @@ function solve_usadel_simultaneous(
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 u_guess = uinit
-                converged, _, _, u_guess[slice_theta(pSolver, pBilayer)] = newton(
+                converged, _, _, u_guess[slice_theta(pSolver, pStackup)] = newton(
                     (uguess) -> f_theta(
                         uguess,
-                        u_guess[slice_delta(pSolver, pBilayer)],
+                        u_guess[slice_delta(pSolver, pStackup)],
                         q,
                         t,
                         pSolver,
-                        pBilayer,
+                        pStackup,
                     ),
                     Tinv_theta,
-                    u_guess[slice_theta(pSolver, pBilayer)],
+                    u_guess[slice_theta(pSolver, pStackup)],
                     pSolver.pJFNK,
                 )
                 if (~converged)
@@ -273,7 +273,7 @@ function solve_usadel_simultaneous(
             prev_converged = 0
             while (q_steps[ti, qi] < max_q_steps)
                 converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
-                    (uguess) -> f_usadel(uguess, q_solve, t, pSolver, pBilayer),
+                    (uguess) -> f_usadel(uguess, q_solve, t, pSolver, pStackup),
                     Tinv_usadel,
                     u_guess,
                     pSolver.pJFNK,
@@ -303,7 +303,7 @@ function solve_usadel_simultaneous(
             end
             # get current
             current = abs(
-                calculate_current(u[:, ti, qi], q, t, pSolver, pBilayer) / (1 - t^2)^1.5,
+                calculate_current(u[:, ti, qi], q, t, pSolver, pStackup) / (1 - t^2)^1.5,
             )
             next!(
                 progress;
@@ -341,7 +341,7 @@ end
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
         progress_bar::Bool,
     )::Tuple{Array{ComplexF64},Array{Array{Int}},Array{Array{Float64}}}
 
@@ -357,7 +357,7 @@ Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
 If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
 through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 
-The material configuration and geometry is specified with `pBilayer`.
+The material configuration and geometry is specified with `pStackup`.
 
 Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
 temperature index `ti` and gauge-invariant momentum index `qi`). Also returns,
@@ -369,7 +369,7 @@ function solve_theta_quasiparticle_energies(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     progress_bar::Bool,
 )::Tuple{Array{ComplexF64},Array{Array{Int}},Array{Array{Float64}}}
     # preallocate solution
@@ -395,22 +395,22 @@ function solve_theta_quasiparticle_energies(
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             # Use BCS result to generate a preconditioner
-            theta_init = generate_thetainit(pSolver, pBilayer)
+            theta_init = generate_thetainit(pSolver, pStackup)
             uinit = [deltahat[:, ti, 1]; theta_init]
-            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pBilayer)
+            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
             Tinv_theta = lu(Jf_theta)
         else
             Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
         theta_ne = Vector{ComplexF64}(undef, 2 * pSolver.N_grid)
         for (qi, q) in enumerate(qlist)
-            delta = split_deltahat(deltahat[:, ti, qi], pSolver, pBilayer, false)
+            delta = split_deltahat(deltahat[:, ti, qi], pSolver, pStackup, false)
             local converged
             theta_ne = u[slice_theta_ne(length(pSolver.energies), pSolver), ti, qi]
             for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
                 converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
                     (uguess) ->
-                        f_theta_complex(uguess, delta, ne, q, t, pSolver, pBilayer),
+                        f_theta_complex(uguess, delta, ne, q, t, pSolver, pStackup),
                     Tinv_theta,
                     theta_init[slice_theta_ne(ne, pSolver)],
                     pSolver.pJFNK,
@@ -442,7 +442,7 @@ end
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::Float64
 
 Calculates out-of-plane current from a solution vector ``\\hat{u}`` at a
@@ -456,20 +456,20 @@ function calculate_current(
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Float64
     sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, 2)
     theta_i = zeros(pSolver.N_grid)
     total = zeros(pSolver.N_grid, 2)
-    thetahat = uhat[slice_theta(pSolver, pBilayer)]
+    thetahat = uhat[slice_theta(pSolver, pStackup)]
     for ne = 1:pSolver.N_energy
         for i = 1:2
             theta_i = thetahat[slice_theta_ne(ne, pSolver, i)]
             if (pSolver.use_spectral)
                 chebyshev_values!(theta_i, pSolver.x_dct_plan_theta)
             end
-            l = i == 1 ? pBilayer.ls / pBilayer.l : pBilayer.ln / pBilayer.l
-            DrNr = i == 1 ? 1 : pBilayer.Dr * pBilayer.Nr
+            l = i == 1 ? pStackup.ls / pStackup.l : pStackup.ln / pStackup.l
+            DrNr = i == 1 ? 1 : pStackup.Dr * pStackup.Nr
             sin2_theta[:, ne, i] = sin.(theta_i) .^ 2 .* (l * DrNr)
         end
     end
@@ -507,7 +507,7 @@ end
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
         pSolver::SolverParameters,
-        pBilayer::BilayerParameters,
+        pStackup::StackupParameters,
     )::Array{Float64}
 
 Calculates out-of-plane current for several solution vectors ``\\hat{u}`` at
@@ -522,12 +522,12 @@ function calculate_current(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
 )::Array{Float64}
     current = zeros(length(qlist), length(tlist))
     for (ti, t) in enumerate(tlist)
         for (qi, q) in enumerate(qlist)
-            current[qi, ti] = calculate_current(uhat[:, ti, qi], q, t, pSolver, pBilayer)
+            current[qi, ti] = calculate_current(uhat[:, ti, qi], q, t, pSolver, pStackup)
         end
     end
     return current

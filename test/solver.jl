@@ -18,7 +18,7 @@ function check_gap_fit(
     xlist::Vector{Int64},
     layer_list::Vector{Int64},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     rel_tol::Float64,
     abs_tol::Float64,
 )
@@ -26,7 +26,7 @@ function check_gap_fit(
         # for q = 0, check that delta roughly follows BCS fit deep in S layer
         for xi in xlist
             for layer in layer_list
-                _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
+                _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
                 @test isapprox(
                     delta[xi, layer],
                     1.76 * tanh(1.74 * sqrt(1 / t - 1)),
@@ -58,14 +58,14 @@ function check_dos(
     theta::Array{ComplexF64},
     pSolver::SolverParameters,
     pSolverQE::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     rel_tol::Float64,
     abs_tol::Float64,
 )
     for ti = 1:size(u, 2)
         # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
         # deep in the S layer for q = 0
-        _, delta = split_uhat(u[:, ti, 1], pSolver, pBilayer, true)
+        _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
         theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, true)
         dos = real.(cos.(theta_t[1, :, 1]))
         for (ne, E) in enumerate(pSolverQE.energies)
@@ -83,15 +83,15 @@ function check_matsubara(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     bilayer::Bool,
 )
     # calculate solutions with Matsubara formalism
     u, _, _, newton_err =
-        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pBilayer, false)
+        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pStackup, false)
     check_newton_convergence(newton_err)
     if bilayer
-        check_gap_fit(u, tlist, [1], [1], pSolver, pBilayer, 1e-1, 1e-2)
+        check_gap_fit(u, tlist, [1], [1], pSolver, pStackup, 1e-1, 1e-2)
     else
         check_gap_fit(
             u,
@@ -99,7 +99,7 @@ function check_matsubara(
             collect(1:pSolver.N_grid),
             [1; 2],
             pSolver,
-            pBilayer,
+            pStackup,
             5e-2,
             1e-3,
         )
@@ -113,7 +113,7 @@ function check_quasiparticle_energy(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     pSolver::SolverParameters,
-    pBilayer::BilayerParameters,
+    pStackup::StackupParameters,
     bilayer::Bool,
 )
     # now calculate in terms of QP energies (instead of Matsubara)
@@ -122,18 +122,18 @@ function check_quasiparticle_energy(
     Elist = collect(range(0.1, 5, 64))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, _, newton_err = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, pBilayer), :, :],
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
         tlist,
         qlist,
         pSolverQE,
-        pBilayer,
+        pStackup,
         false,
     )
     check_newton_convergence(newton_err)
     if bilayer
-        check_dos(u, theta, pSolver, pSolverQE, pBilayer, 1e-1, 1e-1)
+        check_dos(u, theta, pSolver, pSolverQE, pStackup, 1e-1, 1e-1)
     else
-        check_dos(u, theta, pSolver, pSolverQE, pBilayer, 1e-8, 1e-10)
+        check_dos(u, theta, pSolver, pSolverQE, pStackup, 1e-8, 1e-10)
     end
 end
 
@@ -157,7 +157,7 @@ end
                 n_layer = s_layer
                 gamma = 0.0
             end
-            pBilayer = BilayerParameters(s_layer, bilayer ? n_layer : s_layer, gamma)
+            pStackup = StackupParameters(s_layer, bilayer ? n_layer : s_layer, gamma)
             for quadrature in (true, false)
                 N_energy = quadrature ? 32 : 100
                 tlist = 10 .^ range(quadrature ? -2 : -1, -0.1, N_t)
@@ -178,13 +178,13 @@ end
                             ultraspherical,
                             quadrature,
                         )
-                        u = check_matsubara(tlist, qlist, pSolver, pBilayer, bilayer)
+                        u = check_matsubara(tlist, qlist, pSolver, pStackup, bilayer)
                         check_quasiparticle_energy(
                             u,
                             tlist,
                             qlist,
                             pSolver,
-                            pBilayer,
+                            pStackup,
                             bilayer,
                         )
                     end
@@ -198,7 +198,7 @@ end
         # check that it fits
         s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
         gamma = 0.0
-        pBilayer = BilayerParameters(s_layer, s_layer, gamma)
+        pStackup = StackupParameters(s_layer, s_layer, gamma)
         N_grid = 8
         N_t = 10
         N_q = 50
@@ -221,10 +221,10 @@ end
                         qlist,
                         20,
                         pSolver,
-                        pBilayer,
+                        pStackup,
                         false,
                     )
-                    current = calculate_current(u, tlist, qlist, pSolver, pBilayer)
+                    current = calculate_current(u, tlist, qlist, pSolver, pStackup)
                     # check that depairing current fits theory
                     idep = maximum(current, dims = 1)
                     @test isapprox(idep', (1 .- tlist .^ 2) .^ 1.5, rtol = 5e-2)
