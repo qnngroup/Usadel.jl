@@ -43,11 +43,28 @@ function solve_sn_theta(
     use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+    s_layer = Material(6.5e28, 4.0e-6, 40e-9, 9.0)
     n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
     gamma = 0.1
     N_grid = 32
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
+    u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, use_quadrature)
+    return u, pSolver, pStackup
+end
+
+# solve SNS case
+function solve_sns_theta(
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    use_quadrature::Bool,
+)::Tuple{Array{Float64},SolverParameters,StackupParameters}
+    # material setup
+    s1_layer = Material(6.5e28, 4.0e-6, 40e-9, 5.0)
+    n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
+    s2_layer = Material(2.5e28, 8.0e-6, 20e-9, 2.0)
+    gamma = [0.1, 1.0]
+    pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
+    N_grid = 32
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, use_quadrature)
     return u, pSolver, pStackup
 end

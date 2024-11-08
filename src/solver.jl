@@ -138,7 +138,7 @@ function generate_uinit(
     delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g)
     theta = vec_energy(pSolver.energies)
     return generate_uhat!(
-        repeat(delta, 1, pStackup.num_layer),
+        repeat(delta, 1, pStackup.num_S),
         repeat(theta, 1, pStackup.num_layer),
         pSolver,
         pStackup,

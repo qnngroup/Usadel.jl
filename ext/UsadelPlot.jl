@@ -20,7 +20,7 @@ function Usadel.plot_theta!(
     xoffset = 0
     for layer = 1:pStackup.num_layer
         xlist = vcat(xlist, (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset)
-        xoffset += xlist[end]
+        xoffset = xlist[end]
     end
     for ie = 1:pSolver.N_energy
         thetalist = []
@@ -81,7 +81,7 @@ function Usadel.plot_dos!(
     xoffset = 0
     for layer = 1:pStackup.num_layer
         xlist = vcat(xlist, (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset)
-        xoffset += xlist[end]
+        xoffset = xlist[end]
     end
     dos = real.(cos.(theta[:, :, 1]))
     for layer = 2:pStackup.num_layer

@@ -210,8 +210,13 @@ function generate_uhat!(
     pStackup::StackupParameters,
 )::Vector{<:Number}
     uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pStackup))
-    for layer = 1:pStackup.num_S
-        delta_slice = delta[:, layer]
+    layer_index = 0
+    for layer = 1:pStackup.num_layer
+        if pStackup.is_N[layer]
+            continue
+        end
+        layer_index += 1
+        delta_slice = delta[:, layer_index]
         if (pSolver.use_spectral)
             reverse!(delta_slice)
             chebyshev_coeffs!(delta_slice, pSolver.x_dct_plan_delta)
@@ -296,13 +301,12 @@ discretization.
         else
             # Neumann continuity BC
             temp[pSolver.N_grid-1] =
-                (
-                    pStackup.l[layer-1] / pStackup.l[layer] * pStackup.Dr[layer] /
-                    pStackup.Dr[layer-1] * pStackup.Nr[layer] / pStackup.Nr[layer-1]
-                ) *
+                (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
                 pSolver.neumann[1]' *
                 uhat_theta[slice_theta_layer(pSolver, layer)] -
-                pSolver.neumann[2]' * uhat_theta[slice_theta_layer(pSolver, layer - 1)]
+                (pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]) *
+                pSolver.neumann[2]' *
+                uhat_theta[slice_theta_layer(pSolver, layer - 1)]
         end
         if layer == pStackup.num_layer
             # Neumann BC with vacuum
@@ -524,11 +528,10 @@ function f_theta_complex(
     pStackup::StackupParameters,
 )::Vector{ComplexF64}
     f = similar(uhat_theta)
-    theta_i = Array{ComplexF64}(undef, pSolver.N_grid)
-    nonlinear = similar(theta_i)
-    temp = similar(theta_i)
-    cos_theta = similar(theta_i)
-    sin_theta = similar(theta_i)
+    nonlinear = Array{ComplexF64}(undef, pSolver.N_grid)
+    temp = similar(nonlinear)
+    cos_theta = similar(temp)
+    sin_theta = similar(temp)
     (pSolver.use_spectral ? f_theta_ultraspherical! : f_theta_finitediff!)(
         uhat_theta,
         delta,
@@ -617,7 +620,7 @@ function f_delta(
             chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
         end
         f[slice_delta_layer(pSolver, pStackup, layer)] =
-            log(t / pStackup.Tr[layer_index]) .* delta_layer -
+            log(t / pStackup.Tr[layer]) .* delta_layer -
             (2.0 * pi * t) .* total[:, layer_index]
     end
     return f

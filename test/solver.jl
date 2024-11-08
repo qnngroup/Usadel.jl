@@ -15,8 +15,7 @@ end
 function check_gap_fit(
     u::Array{Float64},
     tlist::Vector{Float64},
-    xlist::Vector{Int64},
-    layer_list::Vector{Int64},
+    xlist::Vector{Tuple{Int64,Int64}},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     rel_tol::Float64,
@@ -24,16 +23,14 @@ function check_gap_fit(
 )
     for (ti, t) in enumerate(tlist)
         # for q = 0, check that delta roughly follows BCS fit deep in S layer
-        for xi in xlist
-            for layer in layer_list
-                _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
-                @test isapprox(
-                    delta[xi, layer],
-                    1.76 * tanh(1.74 * sqrt(1 / t - 1)),
-                    rtol = rel_tol,
-                    atol = abs_tol,
-                )
-            end
+        for (xi, layer) in xlist
+            _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
+            @test isapprox(
+                delta[xi, layer],
+                1.76 * tanh(1.74 * sqrt(1 / t - 1)),
+                rtol = rel_tol,
+                atol = abs_tol,
+            )
         end
     end
 end
@@ -68,6 +65,7 @@ end
 function check_dos(
     u::Array{Float64},
     theta::Array{ComplexF64},
+    xlist::Vector{Tuple{Int64,Int64}},
     pSolver::SolverParameters,
     pSolverQE::SolverParameters,
     pStackup::StackupParameters,
@@ -77,16 +75,18 @@ function check_dos(
     for ti = 1:size(u, 2)
         # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
         # deep in the S layer for q = 0
-        _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
-        theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, pStackup, true)
-        dos = real.(cos.(theta_t[1, :, 1]))
-        for (ne, E) in enumerate(pSolverQE.energies)
-            @test isapprox(
-                dos[ne],
-                E < delta[1, 1] ? 0 : E / sqrt(E^2 - delta[1, 1]^2),
-                rtol = rel_tol,
-                atol = abs_tol,
-            )
+        for (xi, layer) in xlist
+            _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
+            theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, pStackup, true)
+            dos = real.(cos.(theta_t[xi, :, layer]))
+            for (ne, E) in enumerate(pSolverQE.energies)
+                @test isapprox(
+                    dos[ne],
+                    E < delta[xi, layer] ? 0 : E / sqrt(E^2 - delta[xi, layer]^2),
+                    rtol = rel_tol,
+                    atol = abs_tol,
+                )
+            end
         end
     end
 end
@@ -96,20 +96,28 @@ function check_matsubara(
     qlist::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    bilayer::Bool,
 )
     # calculate solutions with Matsubara formalism
     u, _, _, newton_err =
         solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pStackup, false)
     check_newton_convergence(newton_err)
-    if bilayer
-        check_gap_fit(u, tlist, [1], [1], pSolver, pStackup, 1e-1, 1e-2)
+    if pStackup.num_layer == 3
+        check_gap_fit(
+            u,
+            tlist,
+            [(1, 1), (pSolver.N_grid, 3)],
+            pSolver,
+            pStackup,
+            1e-1,
+            1e-2,
+        )
+    elseif pStackup.num_layer == 2
+        check_gap_fit(u, tlist, [(1, 1)], pSolver, pStackup, 1e-1, 1e-2)
     else
         check_gap_fit(
             u,
             tlist,
-            collect(1:pSolver.N_grid),
-            [1],
+            collect(zip(1:pSolver.N_grid, repeat([1], pSolver.N_grid))),
             pSolver,
             pStackup,
             5e-2,
@@ -126,7 +134,6 @@ function check_quasiparticle_energy(
     qlist::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    bilayer::Bool,
 )
     # now calculate in terms of QP energies (instead of Matsubara)
     # and comare with BCS (again deep in the S layer)
@@ -142,10 +149,21 @@ function check_quasiparticle_energy(
         false,
     )
     check_newton_convergence(newton_err)
-    if bilayer
-        check_dos(u, theta, pSolver, pSolverQE, pStackup, 1e-1, 1e-1)
+    if pStackup.num_layer == 3
+        check_dos(
+            u,
+            theta,
+            [(1, 1), (pSolver.N_grid, 3)],
+            pSolver,
+            pSolverQE,
+            pStackup,
+            1e-1,
+            1e-1,
+        )
+    elseif pStackup.num_layer == 2
+        check_dos(u, theta, [(1, 1)], pSolver, pSolverQE, pStackup, 1e-1, 1e-1)
     else
-        check_dos(u, theta, pSolver, pSolverQE, pStackup, 1e-8, 1e-10)
+        check_dos(u, theta, [(1, 1)], pSolver, pSolverQE, pStackup, 1e-8, 1e-10)
     end
 end
 
@@ -159,12 +177,17 @@ end
     N_q = 5
     qlist = collect(range(0.0, 0.4, N_q))
     @testset "solve-theta-delta" begin
-        for bilayer in (true, false)
-            if bilayer
+        for num_layer = 1:3
+            if num_layer == 3
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-                gamma = 0.1
-                pStackup = StackupParameters([s_layer, n_layer], [gamma])
+                gamma = [0.1, 1.0]
+                pStackup = StackupParameters([s_layer, n_layer, s_layer], gamma)
+            elseif num_layer == 2
+                s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+                n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
+                gamma = [0.1]
+                pStackup = StackupParameters([s_layer, n_layer], gamma)
             else
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 pStackup = StackupParameters([s_layer], [0.0])
@@ -176,9 +199,9 @@ end
                     # don't use a lot of grid points for monolayer since the solver
                     # is a bit ill-conditioned (this may be fixed by changing
                     # f_theta to support arbitrary layer stacks)
-                    N_grid = bilayer ? 32 : 8
+                    N_grid = num_layer == 1 ? 8 : 32
                     testname =
-                        (bilayer ? "sn-" : "s-") *
+                        (num_layer == 3 ? "sns-" : (num_layer == 2 ? "sn-" : "s-")) *
                         (quadrature ? "quad-" : "unit-") *
                         (ultraspherical ? "us" : "fd")
                     @testset "$testname" begin
@@ -189,15 +212,8 @@ end
                             ultraspherical,
                             quadrature,
                         )
-                        u = check_matsubara(tlist, qlist, pSolver, pStackup, bilayer)
-                        check_quasiparticle_energy(
-                            u,
-                            tlist,
-                            qlist,
-                            pSolver,
-                            pStackup,
-                            bilayer,
-                        )
+                        u = check_matsubara(tlist, qlist, pSolver, pStackup)
+                        check_quasiparticle_energy(u, tlist, qlist, pSolver, pStackup)
                     end
                     println("$(testname) complete")
                 end
