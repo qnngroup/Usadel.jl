@@ -50,7 +50,7 @@ function theta_jacobian(
         )
     else
         pOneEnergy =
-            SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral)
+            SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral, false)
         Jf_theta = Jacobian_FD(
             (uh_t) -> f_theta(
                 uh_t,
@@ -120,8 +120,7 @@ function generate_uinit(
     pBilayer::BilayerParameters,
 )::Vector{Float64}
     N_g = pSolver.N_grid
-    N_eu = pSolver.N_energy_unit
-    N_eq = pSolver.N_energy_quad
+    N_e = pSolver.N_energy
     vec_energy =
         e -> vec(
             ones(N_g) .*
@@ -133,15 +132,8 @@ function generate_uinit(
             )',
         )
     delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g)
-    if pSolver.use_energy_quadrature
-        e_unit = pSolver.energies[1:pSolver.N_energy_unit]
-        e_quad = pSolver.energies[1+pSolver.N_energy_unit:end]
-        theta_quad = [vec_energy(e_unit); vec_energy(e_quad)]
-        return generate_uhat!([theta_quad theta_quad], [delta delta], pSolver, pBilayer)
-    else
-        theta = vec_energy(0:N_eu-1)
-        return generate_uhat!([theta theta], [delta delta], pSolver, pBilayer)
-    end
+    theta = vec_energy(pSolver.energies)
+    return generate_uhat!([theta theta], [delta delta], pSolver, pBilayer)
 end
 
 """
@@ -251,23 +243,21 @@ function solve_usadel_simultaneous(
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 u_guess = uinit
-                if (pSolver.use_energy_quadrature)
-                    converged, _, _, u_guess[slice_theta(pSolver, pBilayer)] = newton(
-                        (uguess) -> f_theta(
-                            uguess,
-                            u_guess[slice_delta(pSolver, pBilayer)],
-                            q,
-                            t,
-                            pSolver,
-                            pBilayer,
-                        ),
-                        Tinv_theta,
-                        u_guess[slice_theta(pSolver, pBilayer)],
-                        pSolver.pJFNK,
-                    )
-                    if (~converged)
-                        break
-                    end
+                converged, _, _, u_guess[slice_theta(pSolver, pBilayer)] = newton(
+                    (uguess) -> f_theta(
+                        uguess,
+                        u_guess[slice_delta(pSolver, pBilayer)],
+                        q,
+                        t,
+                        pSolver,
+                        pBilayer,
+                    ),
+                    Tinv_theta,
+                    u_guess[slice_theta(pSolver, pBilayer)],
+                    pSolver.pJFNK,
+                )
+                if (~converged)
+                    break
                 end
             else
                 u_guess = u[:, ti, qi-1]
@@ -471,9 +461,6 @@ function calculate_current(
     sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, 2)
     theta_i = zeros(pSolver.N_grid)
     total = zeros(pSolver.N_grid, 2)
-    int = zeros(pSolver.N_energy)
-    deriv = zeros(pSolver.N_energy)
-    deriv_terms = zeros(Int(floor(pSolver.K_deriv / 2)) + 1)
     thetahat = uhat[slice_theta(pSolver, pBilayer)]
     for ne = 1:pSolver.N_energy
         for i = 1:2
@@ -487,31 +474,14 @@ function calculate_current(
         end
     end
     # compute sum
-    if pSolver.use_energy_quadrature
-        for i = 1:2
-            for nx = 1:pSolver.N_grid
-                # manual sum terms
-                total[nx, i] = sum(sin2_theta[nx, 1:pSolver.N_energy_unit, i])
-                # derivative terms
-                xslice = sin2_theta[nx, pSolver.N_energy_unit+1:end, i]
-                chebyshev_roots_coeffs!(xslice, pSolver.e_dct_plan)
-                deriv_terms = pSolver.e_deriv_Tn' * xslice
-                total[nx, i] -= deriv_terms[1] + (pSolver.K_deriv > 1 ? deriv_terms[2] : 0)
-                for k = 3:length(deriv_terms)
-                    if abs(deriv_terms[k]) > abs(deriv_terms[k-2])
-                        break
-                    end
-                    total[nx, i] -= deriv_terms[k]
-                end
-                # integral term
-                xslice =
-                    sin2_theta[nx, pSolver.N_energy_unit+1:end, i] .* pSolver.scale_ChebyInt
-                chebyshev_roots_coeffs!(xslice, pSolver.e_dct_plan)
-                total[nx, i] += pSolver.e_int_Tn' * xslice
+    for nx = 1:pSolver.N_grid
+        total[nx, :] .= 0
+        for ne = 1:pSolver.N_energy
+            for layer = 1:2
+                total[nx, layer] +=
+                    pSolver.matsubara_weights[ne] * sin2_theta[nx, ne, layer]
             end
         end
-    else
-        total = sum(sin2_theta, dims = 2)[:, 1, :]
     end
     # divide center point by 2 so we average contribution of the two overlapping gridpoints
     total[end, 1] /= 2

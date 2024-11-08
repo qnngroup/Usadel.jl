@@ -1,3 +1,4 @@
+using Revise
 using Usadel
 using Plots
 using LaTeXStrings
@@ -6,6 +7,7 @@ function solve_matsubara(
     t::Float64,
     q::Vector{Float64},
     pBilayer::BilayerParameters,
+    use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
     pNewton = IterativeParameters(1e-8, 0, 10)
@@ -13,19 +15,8 @@ function solve_matsubara(
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
     # simulation parameters
     N_grid = 32
-    N_energy_unit = 8
-    N_energy_quad = 32
-    K_deriv = 32
-    L_ChebyshevRational = 1.0
-    pSolver = SolverParameters(
-        N_grid,
-        N_energy_unit,
-        N_energy_quad,
-        K_deriv,
-        L_ChebyshevRational,
-        pJFNK,
-        true,
-    )
+    N_energy = 32
+    pSolver = SolverParameters(N_grid, N_energy, pJFNK, true, use_quadrature)
     u, _, gcr_iter, newton_err =
         solve_usadel_simultaneous([t], q, 20, pSolver, pBilayer, false)
     return u, pSolver
@@ -35,12 +26,13 @@ end
 function solve_equilibrium_theta(
     t::Float64,
     q::Vector{Float64},
+    use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters,BilayerParameters}
     # material setup
-    layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0)
-    gamma = 0.0
+    layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+    gamma = 0.1
     pBilayer = BilayerParameters(layer, layer, gamma)
-    u, pSolver = solve_matsubara(t, q, pBilayer)
+    u, pSolver = solve_matsubara(t, q, pBilayer, use_quadrature)
     return u, pSolver, pBilayer
 end
 
@@ -48,13 +40,14 @@ end
 function solve_sn_theta(
     t::Float64,
     q::Vector{Float64},
+    use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters,BilayerParameters}
     # material setup
-    s_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0)
+    s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
     n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
     gamma = 0.1
     pBilayer = BilayerParameters(s_layer, n_layer, gamma)
-    u, pSolver = solve_matsubara(t, q, pBilayer)
+    u, pSolver = solve_matsubara(t, q, pBilayer, use_quadrature)
     return u, pSolver, pBilayer
 end
 
@@ -63,8 +56,9 @@ function plot_theta(
     q::Vector{Float64},
     q_plot::Int,
     solver::Function,
+    use_quadrature::Bool,
 )::Plots.Plot
-    u, pSolver, pBilayer = solver(t, q)
+    u, pSolver, pBilayer = solver(t, q, use_quadrature)
     p = plot()
     plot_theta!(p, u, 1, q_plot, pSolver, pBilayer)
     return p
@@ -76,8 +70,9 @@ function plot_dos(
     Elist::Vector{Float64},
     x_plot::Int,
     solver::Function,
+    use_quadrature::Bool,
 )::Plots.Plot
-    u, pSolver, pBilayer = solver(t, q)
+    u, pSolver, pBilayer = solver(t, q, use_quadrature)
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[Usadel.slice_delta(pSolver, pBilayer), :, :],
@@ -115,8 +110,9 @@ function plot_dos(
     q::Float64,
     Elist::Vector{Float64},
     solver::Function,
+    use_quadrature::Bool,
 )::Plots.Plot
-    u, pSolver, pBilayer = solver(t, [q])
+    u, pSolver, pBilayer = solver(t, [q], use_quadrature)
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[Usadel.slice_delta(pSolver, pBilayer), :, :],

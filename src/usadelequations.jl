@@ -278,7 +278,7 @@ discretization.
     # energy term
     E =
         pSolver.complex_theta ? -2im * pSolver.energies[ne] :
-        2 * pi * t * (2 * pSolver.energies[ne] + 1)
+        2 * pi * t * (2 * pSolver.energies[ne] - 1)
     # get theta_n/theta_s
     for layer = 1:2
         theta = uhat_theta[slice_layer(pSolver, layer)]
@@ -356,7 +356,7 @@ difference discretization.
     # energy term
     E =
         pSolver.complex_theta ? -2im * pSolver.energies[ne] :
-        2 * pi * t * (2 * pSolver.energies[ne] + 1)
+        2 * pi * t * (2 * pSolver.energies[ne] - 1)
     # get theta_n/theta_s
     for layer = 1:2
         @views theta = u_theta[slice_layer(pSolver, layer)]
@@ -529,8 +529,7 @@ end
     )::Vector{Float64}
 
 Applies Matsubara gap self-consistency equation, using discretization set by
-`pSolver.use_spectral`. Uses energy quadrature if 
-`pSolver.use_energy_quadrature` is `true`.
+`pSolver.use_spectral`.
 
 ``\\Delta\\log\\frac{T}{T_{\\rm c0}} - 2\\pi T\\sum_{\\omega}\\left(\\sin\\Theta - \\frac{\\Delta}{\\omega}\\right)``
 """
@@ -546,8 +545,6 @@ function f_delta(
     N_layers = pBilayer.ss ? 2 : 1
     summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, N_layers)
     total = Array{Float64}(undef, pSolver.N_grid, N_layers)
-    xslice = Vector{Float64}(undef, pSolver.N_energy_quad)
-    deriv_terms = Array{Float64}(undef, size(pSolver.e_deriv_Tn, 2))
     theta_i = Vector{Float64}(undef, pSolver.N_grid)
     delta_i = similar(theta_i)
     for ne = 1:pSolver.N_energy
@@ -558,38 +555,20 @@ function f_delta(
                 chebyshev_values!(theta_i, pSolver.x_dct_plan_theta)
                 chebyshev_values!(delta_i, pSolver.x_dct_plan_delta)
             end
-            omega_n = t * pi * (2 * pSolver.energies[ne] + 1)
+            omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
             for nx = 1:pSolver.N_grid
                 summand[nx, ne, i] = sin(theta_i[nx]) - delta_i[nx] / omega_n
             end
         end
     end
     # compute sum
-    if pSolver.use_energy_quadrature
-        for i = 1:N_layers
-            for nx = 1:pSolver.N_grid
-                # manual sum terms
-                total[nx, i] = sum(summand[nx, 1:pSolver.N_energy_unit, i])
-                # derivative terms
-                xslice = summand[nx, pSolver.N_energy_unit+1:end, i]
-                chebyshev_roots_coeffs!(xslice, pSolver.e_dct_plan)
-                deriv_terms = pSolver.e_deriv_Tn' * xslice
-                total[nx, i] -= deriv_terms[1] + (pSolver.K_deriv > 1 ? deriv_terms[2] : 0)
-                for k = 3:length(deriv_terms)
-                    if abs(deriv_terms[k]) > abs(deriv_terms[k-2])
-                        break
-                    end
-                    total[nx, i] -= deriv_terms[k]
-                end
-                # integral term
-                xslice =
-                    summand[nx, pSolver.N_energy_unit+1:end, i] .* pSolver.scale_ChebyInt
-                chebyshev_roots_coeffs!(xslice, pSolver.e_dct_plan)
-                total[nx, i] += pSolver.e_int_Tn' * xslice
+    for nx = 1:pSolver.N_grid
+        total[nx, :] .= 0
+        for ne = 1:pSolver.N_energy
+            for layer = 1:N_layers
+                total[nx, layer] += pSolver.matsubara_weights[ne] * summand[nx, ne, layer]
             end
         end
-    else
-        total = sum(summand, dims = 2)[:, 1, :]
     end
     for i = 1:N_layers
         Tr = i == 1 ? 1.0 : pBilayer.Tr
