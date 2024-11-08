@@ -76,6 +76,31 @@ function Usadel.plot_dos!(
     nothing
 end
 
+function Usadel.plot_dos!(
+    p::Plots.Plot,
+    u::Array{ComplexF64},
+    t_plot::Int,
+    ilist::Vector{Float64},
+    x_plot::Int,
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+)::Nothing
+    dos = Array{Float64}(undef, size(pSolver.energies, 1), size(ilist, 1))
+    for ii = 1:size(ilist, 1)
+        theta = split_thetahat(u[:, t_plot, ii], pSolver, true)
+        if (x_plot > pSolver.N_grid)
+            dos[:, ii] = real.(cos.(theta[x_plot-pSolver.N_grid, :, 2]))
+        else
+            dos[:, ii] = real.(cos.(theta[x_plot, :, 1]))
+        end
+    end
+    heatmap!(p, ilist, pSolver.energies, dos)
+    xlabel!(p, L"I/I_{\rm dep}(t=0)")
+    ylabel!(p, L"E/k_BT_{c0}")
+    title!(L"N_{\rm qp}(E)/N_{\rm qp}(0)")
+    nothing
+end
+
 function Usadel.plot_iq!(
     p::Plots.Plot,
     u::Array{Float64},
