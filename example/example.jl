@@ -65,11 +65,33 @@ function solve_sns_theta(
     use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    s1_layer = Material(6.5e28, 4.0e-6, 40e-9, 5.0)
-    n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
+    s1_layer = Material(6.5e28, 4.0e-6, 20e-9, 5.0)
+    n_layer = Material(5.4e29, 2.0e-6, 5e-9, 0.0)
     s2_layer = Material(2.5e28, 8.0e-6, 20e-9, 2.0)
-    gamma = [0.1, 10.0]
+    gamma = [0.0, 0.5]
     pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
+    N_grid = 32
+    u, pSolver =
+        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    return u, pSolver, pStackup
+end
+
+# solve SNSNSSNS case
+function solve_heterojunction_theta(
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    use_spectral::Bool,
+    use_quadrature::Bool,
+)::Tuple{Array{Float64},SolverParameters,StackupParameters}
+    # material setup
+    s1 = Material(6.5e28, 4.0e-6, 20e-9, 5.0)
+    s2 = Material(2.5e28, 8.0e-6, 10e-9, 2.0)
+    s3 = Material(2.5e28, 8.0e-6, 20e-9, 1.0)
+    n1 = Material(1.4e30, 1.0e-8, 5e-9, 0.0)
+    n2 = Material(1.4e29, 2.0e-6, 10e-9, 0.0)
+    gamma = [0.2, 0.1, 0.0, 0.1, 0.2, 0.8, 0.0, 0.1, 0.3, 0.1, 0.1, 0.0, 0.4, 0.3]
+    layers = [s1, n1, s1, s2, n2, n1, s3, s1, n2, s3, n1, s2, s1, s1, s3]
+    pStackup = StackupParameters(layers, gamma)
     N_grid = 32
     u, pSolver =
         solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)

@@ -342,9 +342,16 @@ function discrete_gauss_quadrature(N::Int64)::Tuple{Vector{Float64},Vector{Float
     b_n = (pi^4) ./ ((3:4:(4*N-5)) .* ((5:4:(4*N-3)) .^ 2) .* (7:4:(4*N-1)))
     J = spdiagm(-1 => sqrt.(b_n), 0 => a_n, 1 => sqrt.(b_n))
 
-    # get eigenvalues and eigenvectors with ArnoldiMethod.jl
-    decomp, history = partialschur(J, nev = N, tol = 1e-15, which = :LM)
-    lambda, v = partialeigen(decomp)
+    # get eigenvalues and QR factorization with ArnoldiMethod.jl
+    # use Double64 to get sufficient precision for Krylov method
+    # the decomposition seems nondeterministic
+    decomp, history = partialschur(Double64.(J), nev = N, tol = 1e-30, which = :LM)
+    # LinearAlgebra's eigen doesn't like DoubleFloat
+    lambda, v = eigen(Float64.(decomp.R))
+    v = decomp.Q * v
+
+    # can also just do this with LinearAlgebra.jl:
+    # lambda, v = eigen(Array(J))
 
     # normal Golub-Welsh:
     # x_k = lambda

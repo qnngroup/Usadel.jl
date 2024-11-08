@@ -6,6 +6,7 @@ using ProgressMeter
 using FFTW
 using LinearAlgebra
 using SparseArrays
+using DoubleFloats
 using ArnoldiMethod
 using Trapz
 
