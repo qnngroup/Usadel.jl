@@ -176,12 +176,12 @@ end
     N_t = 5
     N_q = 5
     qlist = collect(range(0.0, 0.4, N_q))
-    @testset "solve-theta-delta" begin
+    @testset verbose = true "solve-theta-delta" begin
         for num_layer = 1:3
             if num_layer == 3
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-                gamma = [0.1, 1.0]
+                gamma = [10.0, 1.0]
                 pStackup = StackupParameters([s_layer, n_layer, s_layer], gamma)
             elseif num_layer == 2
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)

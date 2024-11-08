@@ -414,7 +414,7 @@ difference discretization.
                     -1.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[1]] +
                     2 * u_theta[slice_theta_layer(pSolver, layer + 1)[2]] -
                     0.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[3]]
-                ) - sin(
+                ) + sin(
                     u_theta[slice_theta_layer(pSolver, layer)[end]] -
                     u_theta[slice_theta_layer(pSolver, layer + 1)[1]],
                 )
