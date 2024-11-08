@@ -76,4 +76,28 @@ function Usadel.plot_dos!(
     nothing
 end
 
+function Usadel.plot_iq!(
+    p::Plots.Plot,
+    u::Array{Float64},
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    pSolver::SolverParameters,
+    pBilayer::BilayerParameters,
+)::Nothing
+    current = calculate_current(u, tlist, qlist, pSolver, pBilayer)
+    for (ti, t) in enumerate(tlist)
+        plot!(
+            p,
+            qlist,
+            current[:, ti],
+            markershape = :circle,
+            markersize = 2,
+            label = L"t = %$(t)",
+        )
+    end
+    xlabel!(p, L"q\xi_c")
+    ylabel!(p, L"I/I_{\rm dep}(t=0)")
+    nothing
+end
+
 end
