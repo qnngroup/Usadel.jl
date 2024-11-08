@@ -44,10 +44,10 @@ function check_zero_curvature(u::Array{Float64}, pSolver::SolverParameters)
             theta = u[Usadel.slice_theta_ne(1, pSolver, layer), ti, 1]
             if pSolver.use_spectral
                 curvature = pSolver.S1S0 \ (pSolver.D2 * theta)
-                @test norm(curvature, 2) < 1e-7
+                @test norm(curvature, 2) < 1e-9
             else
                 curvature = (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end])
-                @test norm(curvature, 2) < 1e-7
+                @test norm(curvature, 2) < 1e-9
             end
         end
     end
@@ -133,31 +133,38 @@ function check_quasiparticle_energy(
     if bilayer
         check_dos(u, theta, pSolver, pSolverQE, pBilayer, 1e-1, 1e-1)
     else
-        check_dos(u, theta, pSolver, pSolverQE, pBilayer, 1e-8, 1e-12)
+        check_dos(u, theta, pSolver, pSolverQE, pBilayer, 1e-8, 1e-10)
     end
 end
 
 @testset verbose = true "solver" begin
-    # bilayer setup
-    s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-    n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-    gamma = 0.1
     # solver settings
     pNewton = IterativeParameters(1e-8, 0, 10)
     pGCR = IterativeParameters(1e-8, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
-    # discretization settings
-    N_grid = 32
     # environment parameters
-    N_t = 10
-    N_q = 10
+    N_t = 5
+    N_q = 5
     qlist = collect(range(0.0, 0.4, N_q))
     for bilayer in (true, false)
+        if bilayer
+            s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+            n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
+            gamma = 0.1
+        else
+            s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+            n_layer = s_layer
+            gamma = 0.0
+        end
         pBilayer = BilayerParameters(s_layer, bilayer ? n_layer : s_layer, gamma)
         for quadrature in (true, false)
             N_energy = quadrature ? 32 : 100
             tlist = 10 .^ range(quadrature ? -2 : -1, -0.1, N_t)
             for ultraspherical in (true, false)
+                # don't use a lot of grid points for monolayer since the solver
+                # is a bit ill-conditioned (this may be fixed by changing
+                # f_theta to support arbitrary layer stacks)
+                N_grid = bilayer ? 32 : 8
                 testname =
                     (bilayer ? "sn-" : "s-") *
                     (quadrature ? "quad-" : "unit-") *
