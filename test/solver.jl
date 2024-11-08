@@ -146,29 +146,68 @@ end
     N_t = 5
     N_q = 5
     qlist = collect(range(0.0, 0.4, N_q))
-    for bilayer in (true, false)
-        if bilayer
-            s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-            n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-            gamma = 0.1
-        else
-            s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-            n_layer = s_layer
-            gamma = 0.0
+    @testset "solve-theta-delta" begin
+        for bilayer in (true, false)
+            if bilayer
+                s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+                n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
+                gamma = 0.1
+            else
+                s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+                n_layer = s_layer
+                gamma = 0.0
+            end
+            pBilayer = BilayerParameters(s_layer, bilayer ? n_layer : s_layer, gamma)
+            for quadrature in (true, false)
+                N_energy = quadrature ? 32 : 100
+                tlist = 10 .^ range(quadrature ? -2 : -1, -0.1, N_t)
+                for ultraspherical in (true, false)
+                    # don't use a lot of grid points for monolayer since the solver
+                    # is a bit ill-conditioned (this may be fixed by changing
+                    # f_theta to support arbitrary layer stacks)
+                    N_grid = bilayer ? 32 : 8
+                    testname =
+                        (bilayer ? "sn-" : "s-") *
+                        (quadrature ? "quad-" : "unit-") *
+                        (ultraspherical ? "us" : "fd")
+                    @testset "$testname" begin
+                        pSolver = SolverParameters(
+                            N_grid,
+                            N_energy,
+                            pJFNK,
+                            ultraspherical,
+                            quadrature,
+                        )
+                        u = check_matsubara(tlist, qlist, pSolver, pBilayer, bilayer)
+                        check_quasiparticle_energy(
+                            u,
+                            tlist,
+                            qlist,
+                            pSolver,
+                            pBilayer,
+                            bilayer,
+                        )
+                    end
+                    println("$(testname) complete")
+                end
+            end
         end
-        pBilayer = BilayerParameters(s_layer, bilayer ? n_layer : s_layer, gamma)
+    end
+    @testset verbose = true "calculate-current" begin
+        # solve equilibrium, get depairing current as a function of temperature
+        # check that it fits
+        s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+        gamma = 0.0
+        pBilayer = BilayerParameters(s_layer, s_layer, gamma)
+        N_grid = 8
+        N_t = 10
+        N_q = 50
+        tlist = collect(range(0.6, 0.95, N_t))
+        qlist = collect(range(0.0, 0.7, N_q))
         for quadrature in (true, false)
-            N_energy = quadrature ? 32 : 100
-            tlist = 10 .^ range(quadrature ? -2 : -1, -0.1, N_t)
+            N_energy = quadrature ? 8 : 16
             for ultraspherical in (true, false)
-                # don't use a lot of grid points for monolayer since the solver
-                # is a bit ill-conditioned (this may be fixed by changing
-                # f_theta to support arbitrary layer stacks)
-                N_grid = bilayer ? 32 : 8
-                testname =
-                    (bilayer ? "sn-" : "s-") *
-                    (quadrature ? "quad-" : "unit-") *
-                    (ultraspherical ? "us" : "fd")
+                testname = (quadrature ? "quad-" : "unit-") * (ultraspherical ? "us" : "fd")
                 @testset "$testname" begin
                     pSolver = SolverParameters(
                         N_grid,
@@ -177,10 +216,19 @@ end
                         ultraspherical,
                         quadrature,
                     )
-                    u = check_matsubara(tlist, qlist, pSolver, pBilayer, bilayer)
-                    check_quasiparticle_energy(u, tlist, qlist, pSolver, pBilayer, bilayer)
+                    u, _, _, _ = solve_usadel_simultaneous(
+                        tlist,
+                        qlist,
+                        20,
+                        pSolver,
+                        pBilayer,
+                        false,
+                    )
+                    current = calculate_current(u, tlist, qlist, pSolver, pBilayer)
+                    # check that depairing current fits theory
+                    idep = maximum(current, dims = 1)
+                    @test isapprox(idep', (1 .- tlist .^ 2) .^ 1.5, rtol = 5e-2)
                 end
-                println("$(testname) complete")
             end
         end
     end

@@ -39,7 +39,9 @@ export calculate_current
 # plotting methods (defined in ext/UsadelPlot.jl)
 function plot_theta!() end
 function plot_dos!() end
+function plot_iq!() end
 export plot_theta!
 export plot_dos!
+export plot_iq!
 
 end
