@@ -45,7 +45,7 @@ function theta_jacobian(
                 pOneEnergy,
                 pStackup,
             ),
-            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(1, pSolver)],
+            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(pSolver, pStackup, 1)],
             pSolver.pJFNK.Jf_fd,
         )
     else
@@ -60,14 +60,18 @@ function theta_jacobian(
                 pOneEnergy,
                 pStackup,
             ),
-            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(1, pSolver)],
+            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(pSolver, pStackup, 1)],
             pSolver.pJFNK.Jf_fd,
         )
     end
     Jf_theta_sparse =
-        pSolver.pJFNK.Jf_threshold *
-        sparse(eltype(uhat), I, 2 * pSolver.N_grid, 2 * pSolver.N_grid)
-    for r = 1:2*pSolver.N_grid
+        pSolver.pJFNK.Jf_threshold * sparse(
+            eltype(uhat),
+            I,
+            pStackup.num_layer * pSolver.N_grid,
+            pStackup.num_layer * pSolver.N_grid,
+        )
+    for r = 1:pStackup.num_layer*pSolver.N_grid
         N = norm(Jf_theta[r, :], Inf)
         indices = findall(abs.(Jf_theta[r, :]) .> pSolver.pJFNK.Jf_threshold * N)
         Jf_theta_sparse[r, indices] = Jf_theta[r, indices]
@@ -133,7 +137,12 @@ function generate_uinit(
         )
     delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g)
     theta = vec_energy(pSolver.energies)
-    return generate_uhat!([theta theta], [delta delta], pSolver, pStackup)
+    return generate_uhat!(
+        repeat(delta, 1, pStackup.num_layer),
+        repeat(theta, 1, pStackup.num_layer),
+        pSolver,
+        pStackup,
+    )
 end
 
 """
@@ -153,16 +162,19 @@ function generate_thetainit(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Vector{ComplexF64}
-    size_theta = 2 * pSolver.N_energy * pSolver.N_grid
+    size_theta = pStackup.num_layer * pSolver.N_energy * pSolver.N_grid
     theta_init = zeros(ComplexF64, size_theta)
     theta_init_slice = zeros(ComplexF64, pSolver.N_grid)
-    for layer = 1:2
+    for layer = 1:pStackup.num_layer
         for (ne, E) in enumerate(pSolver.energies)
             theta_init_slice = (pi / 4) .* ones(pSolver.N_grid) .+ 0.0im
             if (pSolver.use_spectral)
                 chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
             end
-            theta_init[slice_theta_ne(ne, pSolver, layer)] = theta_init_slice
+            theta_init[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
+                pSolver,
+                layer,
+            )]] = theta_init_slice
         end
     end
     return theta_init
@@ -373,7 +385,7 @@ function solve_theta_quasiparticle_energies(
     progress_bar::Bool,
 )::Tuple{Array{ComplexF64},Array{Array{Int}},Array{Array{Float64}}}
     # preallocate solution
-    size_theta = 2 * pSolver.N_energy * pSolver.N_grid
+    size_theta = pStackup.num_layer * pSolver.N_energy * pSolver.N_grid
     u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
     # progress bar
     progress = Progress(
@@ -402,20 +414,19 @@ function solve_theta_quasiparticle_energies(
         else
             Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
-        theta_ne = Vector{ComplexF64}(undef, 2 * pSolver.N_grid)
+        theta_ne = Vector{ComplexF64}(undef, pStackup.num_layer * pSolver.N_grid)
         for (qi, q) in enumerate(qlist)
             delta = split_deltahat(deltahat[:, ti, qi], pSolver, pStackup, false)
             local converged
-            theta_ne = u[slice_theta_ne(length(pSolver.energies), pSolver), ti, qi]
             for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
                 converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
                     (uguess) ->
                         f_theta_complex(uguess, delta, ne, q, t, pSolver, pStackup),
                     Tinv_theta,
-                    theta_init[slice_theta_ne(ne, pSolver)],
+                    theta_init[slice_theta_ne(pSolver, pStackup, ne)],
                     pSolver.pJFNK,
                 )
-                u[slice_theta_ne(ne, pSolver), ti, qi] = theta_ne
+                u[slice_theta_ne(pSolver, pStackup, ne), ti, qi] = theta_ne
                 next!(
                     progress;
                     showvalues = [
@@ -458,34 +469,39 @@ function calculate_current(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
-    sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, 2)
-    theta_i = zeros(pSolver.N_grid)
-    total = zeros(pSolver.N_grid, 2)
+    sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
+    theta_layer = zeros(pSolver.N_grid)
+    total = zeros(pSolver.N_grid, pStackup.num_layer)
     thetahat = uhat[slice_theta(pSolver, pStackup)]
     for ne = 1:pSolver.N_energy
-        for i = 1:2
-            theta_i = thetahat[slice_theta_ne(ne, pSolver, i)]
+        for layer = 1:pStackup.num_layer
+            theta_layer = thetahat[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
+                pSolver,
+                layer,
+            )]]
             if (pSolver.use_spectral)
-                chebyshev_values!(theta_i, pSolver.x_dct_plan_theta)
+                chebyshev_values!(theta_layer, pSolver.x_dct_plan_theta)
             end
-            l = i == 1 ? pStackup.ls / pStackup.l : pStackup.ln / pStackup.l
-            DrNr = i == 1 ? 1 : pStackup.Dr * pStackup.Nr
-            sin2_theta[:, ne, i] = sin.(theta_i) .^ 2 .* (l * DrNr)
+            l = pStackup.l[layer] / pStackup.l_tot
+            DrNr = pStackup.Dr[layer] * pStackup.Nr[layer]
+            sin2_theta[:, ne, layer] = sin.(theta_layer) .^ 2 .* (l * DrNr)
         end
     end
     # compute sum
     for nx = 1:pSolver.N_grid
         total[nx, :] .= 0
         for ne = 1:pSolver.N_energy
-            for layer = 1:2
+            for layer = 1:pStackup.num_layer
                 total[nx, layer] +=
                     pSolver.matsubara_weights[ne] * sin2_theta[nx, ne, layer]
             end
         end
     end
-    # divide center point by 2 so we average contribution of the two overlapping gridpoints
-    total[end, 1] /= 2
-    total[1, 2] /= 2
+    for layer = 1:pStackup.num_layer-1
+        # divide current at interfaces by 2 so we average contribution of the two overlapping gridpoints
+        total[end, layer] /= 2
+        total[1, layer+1] /= 2
+    end
     sum_sin2_theta = sum(total, dims = 2)[:, 1]
     if pSolver.use_spectral
         # perform integration by transforming to coefficient space and using

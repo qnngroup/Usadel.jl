@@ -38,16 +38,28 @@ function check_gap_fit(
     end
 end
 
-function check_zero_curvature(u::Array{Float64}, pSolver::SolverParameters)
+function check_zero_curvature(
+    u::Array{Float64},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)
     for ti = 1:size(u, 2)
-        for layer = 1:2
-            theta = u[Usadel.slice_theta_ne(1, pSolver, layer), ti, 1]
+        for layer = 1:pStackup.num_layer
+            theta = u[
+                Usadel.slice_theta(pSolver, pStackup)[Usadel.slice_theta_ne(
+                    pSolver,
+                    pStackup,
+                    1,
+                )[Usadel.slice_theta_layer(pSolver, layer)]],
+                ti,
+                1,
+            ]
             if pSolver.use_spectral
                 curvature = pSolver.S1S0 \ (pSolver.D2 * theta)
-                @test norm(curvature, 2) < 1e-9
+                @test norm(curvature, 2) < 1e-10
             else
                 curvature = (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end])
-                @test norm(curvature, 2) < 1e-9
+                @test norm(curvature, 2) < 1e-10
             end
         end
     end
@@ -66,7 +78,7 @@ function check_dos(
         # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
         # deep in the S layer for q = 0
         _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
-        theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, true)
+        theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, pStackup, true)
         dos = real.(cos.(theta_t[1, :, 1]))
         for (ne, E) in enumerate(pSolverQE.energies)
             @test isapprox(
@@ -97,13 +109,13 @@ function check_matsubara(
             u,
             tlist,
             collect(1:pSolver.N_grid),
-            [1; 2],
+            [1],
             pSolver,
             pStackup,
             5e-2,
             1e-3,
         )
-        check_zero_curvature(u, pSolver)
+        check_zero_curvature(u, pSolver, pStackup)
     end
     return u
 end
@@ -152,12 +164,11 @@ end
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
                 gamma = 0.1
+                pStackup = StackupParameters([s_layer, n_layer], [gamma])
             else
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-                n_layer = s_layer
-                gamma = 0.0
+                pStackup = StackupParameters([s_layer], [0.0])
             end
-            pStackup = StackupParameters(s_layer, bilayer ? n_layer : s_layer, gamma)
             for quadrature in (true, false)
                 N_energy = quadrature ? 32 : 100
                 tlist = 10 .^ range(quadrature ? -2 : -1, -0.1, N_t)
@@ -197,8 +208,7 @@ end
         # solve equilibrium, get depairing current as a function of temperature
         # check that it fits
         s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-        gamma = 0.0
-        pStackup = StackupParameters(s_layer, s_layer, gamma)
+        pStackup = StackupParameters([s_layer], [0.0])
         N_grid = 8
         N_t = 10
         N_q = 50

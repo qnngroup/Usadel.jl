@@ -1,4 +1,4 @@
-# simulation setup: material parameters and bilayer settings
+# structs for configuring materials, stackups, and solver
 
 """
 Struct for storing material properties
@@ -39,49 +39,50 @@ end
 Struct for storing properties of a stackup
 """
 struct StackupParameters
-    ls::Float64 # dimensionless S-layer thickness (in xi)
-    ln::Float64 # dimensionless N-layer thickness (in xi)
-    l::Float64 # dimensionless total thickness (in xi)
-    Dr::Float64 # dimensionless ratio of diffusivities (DN/DS)
-    Nr::Float64 # dimensionless ratio of single-spin electron DOS at fermi level in normal state (N0N/N0S)
-    Tr::Float64 # dimensionless ratio of critical temperatures for SS' bilayer (Tc0,S'/Tc0,S)
-    xi::Float64
-    S_layer::Material
-    N_layer::Material
-    ss::Bool # true if structure is SS' instead of SN
-    gamma::Float64 # interfacial resistance/transparency -> 0 = perfect interface
+    # all units normalized to xi, Tc of layer with highest Tc
+    l::Vector{Float64} # dimensionless thickness of layers (in xi)
+    l_tot::Float64 # total thickness of all layers (in xi)
+    Dr::Vector{Float64} # dimensionless ratio of diffusivity for each layer
+    Nr::Vector{Float64} # dimensionless ratio of single-spin electron DOS at fermi level in normal state for each layer
+    Tr::Vector{Float64} # dimensionless ratio of critical temperatures for each layer
+    layers::Vector{Material}
+    gamma::Vector{Float64}
+    is_N::Vector{Bool}
+    num_N::Int
+    num_S::Int
+    num_layer::Int
     @doc """
         function StackupParameters(
-            S_layer::Material,
-            N_layer::Material,
-            gamma::Float64
+            layers::Vector{Material},
+            gamma::Vector{Float64},
         )::StackupParameters
 
-    Creates a new instance with materials `S_layer` and `N_layer` on the bottom
-    and top of the bilayer (respectively), and with a boundary transparency set by
-    `gamma`. `gamma = 0` is a perfectly transparent boundary, and as `gamma`
-    approaches infinity, the boundary becomes more insulating (weakend proximity
-    effect).
+    Creates a new instance with materials in `layers` vector with interfacial
+    transparency specified by `gamma` vector. `gamma = 0` is a perfectly
+    transparent boundary, and as `gamma` approaches infinity, the boundary
+    becomes more insulating (weakend proximity effect).
     """
-    function StackupParameters(S_layer::Material, N_layer::Material, gamma::Float64)
-        ls = S_layer.d / S_layer.xi
-        ln = N_layer.d / S_layer.xi
-        Dr = N_layer.D / S_layer.D
-        Nr = N_layer.N0 / S_layer.N0
-        Tr = N_layer.Tc / S_layer.Tc
-        return new(
-            ls,
-            ln,
-            ls + ln,
-            Dr,
-            Nr,
-            Tr,
-            S_layer.xi,
-            S_layer,
-            N_layer,
-            N_layer.Tc > 0,
-            gamma,
-        )
+    function StackupParameters(layers::Vector{Material}, gamma::Vector{Float64})
+        ref_layer = layers[argmax(layer.Tc for layer in layers)]
+        l = Vector{Float64}(undef, size(layers, 1))
+        l_tot = 0.0
+        Dr = similar(l)
+        Nr = similar(l)
+        Tr = similar(l)
+        is_N = Vector{Bool}(undef, size(layers, 1))
+        num_N = 0
+        num_S = 0
+        for (li, layer) in enumerate(layers)
+            l[li] = layer.d / ref_layer.xi
+            l_tot += l[li]
+            Dr[li] = layer.D / ref_layer.D
+            Nr[li] = layer.N0 / ref_layer.N0
+            Tr[li] = layer.Tc / ref_layer.Tc
+            is_N[li] = layer.Tc == 0
+            num_N += layer.Tc == 0
+            num_S += layer.Tc != 0
+        end
+        return new(l, l_tot, Dr, Nr, Tr, layers, gamma, is_N, num_N, num_S, size(layers, 1))
     end
 end
 

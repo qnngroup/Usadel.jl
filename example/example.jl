@@ -15,7 +15,7 @@ function solve_matsubara(
     pGCR = IterativeParameters(1e-8, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
     # simulation parameters
-    N_energy = 4
+    N_energy = 32
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, true, use_quadrature)
     u, _, gcr_iter, newton_err =
         solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pStackup, true)
@@ -29,10 +29,9 @@ function solve_equilibrium_theta(
     use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-    gamma = 0.1
+    layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
     N_grid = 8
-    pStackup = StackupParameters(layer, layer, gamma)
+    pStackup = StackupParameters([layer], [0.0])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, use_quadrature)
     return u, pSolver, pStackup
 end
@@ -48,7 +47,7 @@ function solve_sn_theta(
     n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
     gamma = 0.1
     N_grid = 32
-    pStackup = StackupParameters(s_layer, n_layer, gamma)
+    pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, use_quadrature)
     return u, pSolver, pStackup
 end
@@ -60,10 +59,10 @@ function plot_theta(
     use_quadrature::Bool,
 )::Plots.Plot
     N_q = 5
-    qlist = collect(range(0, q, Int(N_q * q)))
+    qlist = collect(range(0, q, Int(round(N_q * q + 1))))
     u, pSolver, pStackup = solver([t], qlist, use_quadrature)
     p = plot()
-    plot_theta!(p, u, 1, N_q, pSolver, pStackup)
+    plot_theta!(p, u, 1, size(qlist, 1), pSolver, pStackup)
     return p
 end
 
@@ -86,13 +85,13 @@ function plot_dos_vs_E(
         true,
     )
     p = plot()
-    for (qi, q) in enumerate(q)
+    for (qi, q) in enumerate(qlist)
         plot_dos!(p, theta, 1, qi, x_plot, pSolverQE, pStackup)
     end
     cur_ylim = ylims(p)
     cur_ylim = (-0.1, cur_ylim[2])
     cur_xlim = xlims(p)
-    for (qi, q) in enumerate(q)
+    for (qi, q) in enumerate(qlist)
         plot!(
             p,
             -20 .+ zeros(2),
@@ -128,7 +127,7 @@ function plot_dos_vs_x_E(
         true,
     )
     p = plot()
-    plot_dos!(p, theta, 1, 1, pSolverQE, pStackup)
+    plot_dos!(p, theta, 1, size(qlist, 1), pSolverQE, pStackup)
     plot!(legend = false)
     return p
 end
