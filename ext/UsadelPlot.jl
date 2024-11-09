@@ -54,11 +54,16 @@ function Usadel.plot_dos!(
     pStackup::StackupParameters,
 )::Nothing
     theta = split_thetahat(u[:, t_plot, q_plot], pSolver, pStackup, true)
-    if (x_plot > pSolver.N_grid)
-        dos = real.(cos.(theta[x_plot-pSolver.N_grid, :, 2]))
-    else
-        dos = real.(cos.(theta[x_plot, :, 1]))
-    end
+    dos =
+        real.(
+            cos.(
+                theta[
+                    ((x_plot-1)%pSolver.N_grid)+1,
+                    :,
+                    1+Int(floor((x_plot - 1) / pSolver.N_grid)),
+                ]
+            )
+        )
     plot!(p, pSolver.energies, dos, markershape = :circle, markersize = 2, label = "")
     xlabel!(p, L"E/k_BT_{c0}")
     ylabel!(p, L"N(E)/N(0)")

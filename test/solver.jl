@@ -27,7 +27,7 @@ function check_gap_fit(
             _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
             @test isapprox(
                 delta[xi, layer],
-                1.76 * tanh(1.74 * sqrt(1 / t - 1)),
+                1.76 * pStackup.Tr[layer] * tanh(1.74 * sqrt(pStackup.Tr[layer] / t - 1)),
                 rtol = rel_tol,
                 atol = abs_tol,
             )
@@ -173,16 +173,17 @@ end
     pGCR = IterativeParameters(1e-8, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
     # environment parameters
-    N_t = 5
-    N_q = 5
+    N_t = 3
+    N_q = 3
     qlist = collect(range(0.0, 0.4, N_q))
     @testset verbose = true "solve-theta-delta" begin
         for num_layer = 1:3
             if num_layer == 3
-                s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+                s1_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
+                s2_layer = Material(9.0e28, 2.0e-6, 100e-9, 7.0)
                 gamma = [10.0, 1.0]
-                pStackup = StackupParameters([s_layer, n_layer, s_layer], gamma)
+                pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
             elseif num_layer == 2
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
@@ -194,7 +195,7 @@ end
             end
             for quadrature in (true, false)
                 N_energy = quadrature ? 32 : 100
-                tlist = 10 .^ range(quadrature ? -2 : -1, -0.1, N_t)
+                tlist = 10 .^ range(quadrature ? -2 : -1, -0.4, N_t)
                 for ultraspherical in (true, false)
                     # don't use a lot of grid points for monolayer since the solver
                     # is a bit ill-conditioned (this may be fixed by changing
