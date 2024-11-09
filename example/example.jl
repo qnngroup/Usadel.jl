@@ -65,10 +65,11 @@ function solve_sns_theta(
     use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    s1_layer = Material(6.5e28, 4.0e-6, 20e-9, 5.0)
-    n_layer = Material(5.4e29, 2.0e-6, 5e-9, 0.0)
-    s2_layer = Material(2.5e28, 8.0e-6, 20e-9, 2.0)
-    gamma = [0.0, 0.5]
+    s1_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
+    n_layer = Material(5.4e29, 2.0e-6, 10e-9, 0.0)
+    #s2_layer = Material(2.5e28, 8.0e-6, 100e-9, 7.0)
+    s2_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0 / 1.76)
+    gamma = [10.0, 1.0]
     pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
     N_grid = 32
     u, pSolver =
