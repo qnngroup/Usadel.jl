@@ -10,7 +10,8 @@ function Usadel.plot_theta!(
     t_plot::Int,
     q_plot::Int,
     pSolver::SolverParameters,
-    pStackup::StackupParameters,
+    pStackup::StackupParameters;
+    colors = :default,
 )::Nothing
     sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup, true)
     x_n =
@@ -32,11 +33,17 @@ function Usadel.plot_theta!(
             p,
             xlist,
             thetalist,
-            markershape = :circle,
-            markersize = 2,
+            #markershape = :circle,
+            #markersize = 1.5,
+            #markerstrokewidth = 0.5,
+            linewidth = 1.5,
             label = label,
             legend = :bottomleft,
             ylim = (-0.1, 0.1 + pi / 2),
+            color = ie,
+            palette = colors,
+            framestyle = :box,
+            yticks = ([0:(pi/4):(pi/2);], ["0", "\\pi/4", "\\pi/2"]),
         )
     end
     xlabel!(p, L"x/\xi_c")
@@ -51,7 +58,8 @@ function Usadel.plot_dos!(
     q_plot::Int,
     x_plot::Int,
     pSolver::SolverParameters,
-    pStackup::StackupParameters,
+    pStackup::StackupParameters;
+    colors = :default,
 )::Nothing
     theta = split_thetahat(u[:, t_plot, q_plot], pSolver, pStackup, true)
     dos =
@@ -64,7 +72,9 @@ function Usadel.plot_dos!(
                 ]
             )
         )
-    plot!(p, pSolver.energies, dos, markershape = :circle, markersize = 2, label = "")
+    #plot!(p, pSolver.energies, dos, markershape = :circle, markersize = 1.5, label = "", palette = colors, markerstrokewidth = 0.2)
+    plot!(p, pSolver.energies, dos, linewidth = 1.5, label = "", palette = colors)
+    plot!(p, framestyle = :box)
     xlabel!(p, L"E/k_BT_{c0}")
     ylabel!(p, L"N(E)/N(0)")
     nothing
