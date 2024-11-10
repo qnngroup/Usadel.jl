@@ -123,7 +123,7 @@ end
 
 function compare_fd_us()
     # grid discretization sweep
-    log2_N_grid_list = 2:1:7
+    log2_N_grid_list = 2:1:10
     log2_N_grid_US_max = min(7, log2_N_grid_list[end])
     log2_N_grid_FD_min = 3
     # temperature sweep
@@ -210,6 +210,8 @@ function compare_fd_us()
                     end
                     if norm_ref < 1e-20
                         error[disc_i, ti, n, qi] = NaN
+                    else
+                        error[disc_i, ti, n, qi] /= norm_ref
                     end
                 end
             end
