@@ -5,7 +5,7 @@
 images/
 data/
 scratchwork/
-example/*.toml
+paper/Manifest.toml
 *.ipynb
 docs/build
 docs/Manifest.toml
