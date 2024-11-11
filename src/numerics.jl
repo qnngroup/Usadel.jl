@@ -315,124 +315,6 @@ function int_ChebyTn(N::Int)::Array{Float64}
     return int_Tn
 end
 
-"""
-    function discrete_gauss_quadrature(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
-
-Returns ``w_k``, ``x_k``, the weights and abscissae that approximate the
-infinite series:
-
-``\\sum_{n=1}^{\\infty}f(n) = \\sum_{k=1}^{N}w_kf(x_k) + \\epsilon_N``
-
-for ``f(z)`` with asymptotic expansion in powers of ``z^{-2}``. Note that this
-is not optimal for the Matsubara sums in the Usadel equation and will likely
-require many terms at lower temperatures. However, it is still better than
-a direct sum and has better numerical stability than Euler-Maclaurin.
-
-Ideally, one would construct a quadrature rule that well-approximates summands
-with both odd and even symmetry (since the equilibrium solution to the Usadel
-equations has summand with a 1/n^3 dependence)
-"""
-function discrete_gauss_quadrature(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
-
-    mu_0 = (pi^2) / 6
-
-    # construct Jacobi matrix
-    a_n = (2 * pi^2) ./ ((1:4:(4*N-3)) .* (5:4:(4*N+1)))
-    a_n[1] = pi^2 / 15
-    b_n = (pi^4) ./ ((3:4:(4*N-5)) .* ((5:4:(4*N-3)) .^ 2) .* (7:4:(4*N-1)))
-    J = spdiagm(-1 => sqrt.(b_n), 0 => a_n, 1 => sqrt.(b_n))
-
-    # get eigenvalues and QR factorization with ArnoldiMethod.jl
-    # use BigFloat to get sufficient precision for Krylov method
-    # the decomposition seems nondeterministic
-    decomp, history = partialschur(BigFloat.(J), nev = N, tol = 1e-30, which = :LM)
-    # LinearAlgebra's eigen doesn't like DoubleFloat
-    lambda, v = eigen(Float64.(decomp.R))
-    v = decomp.Q * v
-
-    # can also just do this with LinearAlgebra.jl:
-    # lambda, v = eigen(Array(J))
-
-    # normal Golub-Welsh:
-    # x_k = lambda
-    # w_k = mu_0 .* (v[1, :]) .^ 2
-    #
-    # however, because p_n(z) are orthogonal polynomials in z = 1/k^2,
-    # x_k = 1/sqrt(lambda)
-    # w_k are scaled as well by 1/lambda (1/sqrt(lambda)^2)
-
-    x_k = 1 ./ sqrt.(lambda)
-    w_k = (mu_0 ./ lambda) .* (v[1, :]) .^ 2
-    # abscissae in increasing order
-    reverse!(x_k)
-    reverse!(w_k)
-    return w_k, x_k
-end
-
-
-"""
-    function bernoulli_over_factorial(N_max)::Array{BigFloat}
-
-Calculates ``\\frac{B_n}{n!}`` for ``n < N_{\\rm max}``.
-"""
-function bernoulli_over_factorial(N_max)::Array{BigFloat}
-    Bn = Array{BigFloat}(undef, N_max + 1)
-    for n = 0:N_max
-        krange = 0:n-1
-        if (n > 1) & (n % 2 == 1)
-            Bn[n+1] = 0
-        else
-            Bn[n+1] =
-                (n == 0 ? 1 : 0) / factorial(big(n)) -
-                sum(Bn[1:n] ./ BigFloat.(n .- krange .+ 1) ./ factorial.(big.(n .- krange)))
-        end
-    end
-    return Bn
-end
-
-"""
-    function riemann_zeta(N_max::Int64)::Vector{BigFloat}
-Computes a lookup table of ``\\zeta(n)`` evaluated at integer `n` up to `N_max`.
-For even `n = 2m`, uses closed form:
-``\\zeta(2m) = \\frac{|B_{2m}|(2\\pi)^{2m}}{2(2m)!}``
-For odd `n = 2m + 1`, uses precomputed lookup table for small `n`.
-Approximates series with a truncated sum of 1000 elements for `n > 9`.
-"""
-function riemann_zeta(N_max::Int64)::Vector{BigFloat}
-    zeta = zeros(BigFloat, N_max - 1)
-    B2n_2n! = bernoulli_over_factorial(2 * N_max)
-    for n = 1:N_max-1
-        if (n + 1) % 2 == 0
-            zeta[n] = abs(B2n_2n![n+2]) * (2 * BigFloat(pi))^(n + 1) / 2
-        else
-            if n + 1 == 3
-                zeta[n] = big"1.20205690315959428539973816151"
-            elseif n + 1 == 5
-                zeta[n] = big"1.03692775514336992633136548645"
-            elseif n + 1 == 7
-                zeta[n] = big"1.00834927738192282683979754984"
-            elseif n + 1 == 9
-                zeta[n] = big"1.00200839282608221441785276923"
-            elseif n + 1 == 11
-                zeta[n] = big"1.00049418860411946455870228252"
-            elseif n + 1 == 13
-                zeta[n] = big"1.00012271334757848914675183652"
-            else
-                zeta[n] = sum(BigFloat.((1:100000)) .^ (-1.0 * (n + 1)))
-            end
-        end
-    end
-    return zeta
-end
-
-function monien_odd(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
-    a_n = zeros(N)
-    b_n = zeros(N - 1)
-    M = riemann_zeta(2 * N + 2)[3:end]
-    #for n = 2:N
-    #end
-end
-
 # ported from PARI/GP
 function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
     n2 = Int(floor(n / 2))
@@ -516,14 +398,10 @@ function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
     R = similar(P)
     Q[1] = 1
     for i = n-1:-1:1
-        println("Q$(i) = $(Float64.(Q[1:min(n-1-i+3, size_P)]))")
-        println("P$(i) = $(Float64.(P[1:min(n-1-i+2, size_P)]))")
         R[1] = 0
         for j = 1:size_P-1
             R[j+1] = Q[j] * v[i]
         end
-        println("R$(i) = $(Float64.(R[1:min(n-1-i+4,size_P)]))")
-        println("=====================================================================")
         for j = 1:size_P
             Q[j] += P[j]
             P[j] = R[j]
@@ -531,4 +409,23 @@ function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
     end
     P += Q
     return P, Q
+end
+
+
+"""
+    function monien_general(N::Int64)::Tuple{Vector{Float64}, Vector{Float64}}
+
+Returns ``w_k``, ``x_k``, the weights and abscissae that approximate the
+infinite series:
+
+``\\sum_{n=1}^{\\infty}f(n) = \\sum_{k=1}^{N}w_kf(x_k) + \\epsilon_N``
+
+for ``f(z) = \\frac{a_2}{z^2} + \\frac{a_3}{z^3} + \\frac{a_3}{z^3} + \\ldots``.
+"""
+function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
+    # what is the right size for the moments M ???
+    P, Q = pade(veczeta(1, 2, 3 + 2 * N))
+    x_k = AMRVW.roots(Q)
+    w_k = -Polynomial(P).(x_k) ./ derivative(Polynomial(Q)).(x_k)
+    return w_k, x_k
 end
