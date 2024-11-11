@@ -6,9 +6,9 @@ using ProgressMeter
 using FFTW
 using LinearAlgebra
 using SparseArrays
-using DoubleFloats
 using ArnoldiMethod
 using Trapz
+using SpecialFunctions
 
 # fundamental constants
 const kB = 1.381e-23 # J/K

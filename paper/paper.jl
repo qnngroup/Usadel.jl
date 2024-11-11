@@ -8,6 +8,10 @@ using LinearAlgebra
 using BenchmarkTools
 using Interpolations
 
+# saving
+using JLD2
+using Dates
+
 using Plots.PlotMeasures
 
 # solver options
@@ -19,6 +23,7 @@ s1 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
 s2 = Material(2.5e28, 1.0e-5, 20e-9, 4.0)
 n = Material(5.4e29, 2.0e-6, 10e-9, 0.0)
 sns_stackup = StackupParameters([s1, n, s2], [0.0, 0.5])
+s_stackup = StackupParameters([s1], [0.0])
 
 dpi = 100 # fixed internal DPI
 cm_to_px = dpi / 2.54
@@ -121,19 +126,17 @@ function delta_to_coeffs!(
     end
 end
 
-function compare_fd_us()
+function compare_fd_us(N_energy)
     # grid discretization sweep
     log2_N_grid_list = 2:1:10
     log2_N_grid_US_max = min(7, log2_N_grid_list[end])
     log2_N_grid_FD_min = 3
     # temperature sweep
-    #tlist = [0.01, 0.1, 0.5]
     tlist = [0.1]
-    # fixed number of energies = 32
-    N_energy = 32
     use_quadrature = true
     # use 100 values of q to get an accurate timing measurement
     N_q = 10
+    qlist = collect(range(0, 0.6, N_q))
     # configurations for reference solutions
     pSolverRefUS =
         SolverParameters(2^(log2_N_grid_US_max + 1), N_energy, pJFNK, true, use_quadrature)
@@ -145,9 +148,8 @@ function compare_fd_us()
         use_quadrature,
     )
     # allocate arrays for results
-    performance =
-        Array{BenchmarkTools.Trial}(undef, 2, length(tlist), length(log2_N_grid_list))
-    error = Array{Float64}(undef, 2, length(tlist), length(log2_N_grid_list), N_q)
+    performance = Array{Any}(nothing, 2, length(log2_N_grid_list))
+    error = zeros(2, length(log2_N_grid_list), N_q)
     # do comparison
     for (disc_i, spectral) in enumerate((true, false))
         if spectral
@@ -157,65 +159,223 @@ function compare_fd_us()
             println("benchmarking finite difference method")
             pSolverRef = pSolverRefFD
         end
-        for (ti, t) in enumerate(tlist)
-            qlist = collect(range(0, 0.6 - t^2, N_q))
-            println("  t = $t: computing reference solution")
-            u_ref, _, _, _ =
-                solve_usadel_simultaneous([t], qlist, 20, pSolverRef, sns_stackup, false)
-            for (n, log2_N) in enumerate(log2_N_grid_list)
-                println("    testing N_grid = $(2^log2_N)")
-                if !spectral & (log2_N < log2_N_grid_FD_min)
-                    println("[finite difference]: log2_N too small, skipping")
-                    error[disc_i, ti, n, :] .= NaN
-                    continue
-                end
-                if spectral & (log2_N > log2_N_grid_US_max)
-                    println("[ultraspherical]: log2_N too big, skipping")
-                    error[disc_i, ti, n, :] .= NaN
-                    continue
-                end
-                pSolver =
-                    SolverParameters(2^log2_N, N_energy, pJFNK, spectral, use_quadrature)
-                println("    solving once to get solution")
-                u, _, _, _ =
-                    solve_usadel_simultaneous([t], qlist, 20, pSolver, sns_stackup, false)
-                println("    benchmarking")
-                #t = @benchmark solve_usadel_simultaneous([$t], $qlist, 20, $pSolver, $sns_stackup, false)
-                #performance[disc_i, ti, n] = t
-                for (qi, q) in enumerate(qlist)
-                    error[disc_i, ti, n, qi] = 0
-                    norm_ref = 0
-                    _, delta = split_uhat(u[:, 1, qi], pSolver, sns_stackup, false)
-                    _, delta_ref =
-                        split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup, false)
-                    if spectral
-                        delta_to_coeffs!(delta, pSolver, sns_stackup)
-                        delta_to_coeffs!(delta_ref, pSolverRef, sns_stackup)
-                        for layer = 1:sns_stackup.num_layer
-                            error[disc_i, ti, n, qi] +=
-                                norm(delta_ref[1:2^log2_N, layer] - delta[:, layer], 2)
-                            norm_ref += norm(delta_ref[1:2^log2_N, layer], 2)
-                        end
-                    else
-                        x_fd = 1:(pSolverRef.N_grid-1)/(pSolver.N_grid-1):pSolverRef.N_grid
-                        for layer = 1:sns_stackup.num_layer
-                            interp_ref = interpolate(
-                                delta_ref[:, layer],
-                                BSpline(Quadratic(Line(OnCell()))),
-                            )
-                            error[disc_i, ti, n, qi] +=
-                                norm(interp_ref.(x_fd) - delta[:, layer], 2)
-                            norm_ref += norm(interp_ref.(x_fd), 2)
-                        end
+        u_ref, _, _, _ =
+            solve_usadel_simultaneous(tlist, qlist, 20, pSolverRef, sns_stackup, false)
+        for (n, log2_N) in enumerate(log2_N_grid_list)
+            println("    testing N_grid = $(2^log2_N)")
+            if !spectral & (log2_N < log2_N_grid_FD_min)
+                println("[finite difference]: log2_N too small, skipping")
+                error[disc_i, n, :] .= NaN
+                continue
+            end
+            if spectral & (log2_N > log2_N_grid_US_max)
+                println("[ultraspherical]: log2_N too big, skipping")
+                error[disc_i, n, :] .= NaN
+                continue
+            end
+            pSolver = SolverParameters(2^log2_N, N_energy, pJFNK, spectral, use_quadrature)
+            println("    solving once to get solution")
+            u, _, _, _ =
+                solve_usadel_simultaneous(tlist, qlist, 20, pSolver, sns_stackup, false)
+            println("    benchmarking")
+            performance[disc_i, n] = @benchmark solve_usadel_simultaneous(
+                $tlist,
+                $qlist,
+                20,
+                $pSolver,
+                $sns_stackup,
+                false,
+            )
+            for (qi, q) in enumerate(qlist)
+                error[disc_i, n, qi] = 0
+                norm_ref = 0
+                _, delta = split_uhat(u[:, 1, qi], pSolver, sns_stackup, false)
+                _, delta_ref = split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup, false)
+                if spectral
+                    delta_to_coeffs!(delta, pSolver, sns_stackup)
+                    delta_to_coeffs!(delta_ref, pSolverRef, sns_stackup)
+                    for layer = 1:sns_stackup.num_layer
+                        error[disc_i, n, qi] +=
+                            norm(delta_ref[1:2^log2_N, layer] - delta[:, layer], 2)
+                        norm_ref += norm(delta_ref[1:2^log2_N, layer], 2)
                     end
-                    if norm_ref < 1e-20
-                        error[disc_i, ti, n, qi] = NaN
-                    else
-                        error[disc_i, ti, n, qi] /= norm_ref
+                else
+                    x_fd = 1:(pSolverRef.N_grid-1)/(pSolver.N_grid-1):pSolverRef.N_grid
+                    for layer = 1:sns_stackup.num_layer
+                        interp_ref = interpolate(
+                            delta_ref[:, layer],
+                            BSpline(Quadratic(Line(OnCell()))),
+                        )
+                        error[disc_i, n, qi] += norm(interp_ref.(x_fd) - delta[:, layer], 2)
+                        norm_ref += norm(interp_ref.(x_fd), 2)
                     end
+                end
+                if norm_ref < 1e-20
+                    error[disc_i, n, qi] = NaN
+                else
+                    error[disc_i, n, qi] /= norm_ref
                 end
             end
         end
     end
-    return performance, error
+    fname = "data/error_results_us_vs_fd$(Dates.now()).jld2"
+    jldsave(
+        fname;
+        log2_N_grid_list,
+        log2_N_grid_US_max,
+        log2_N_grid_FD_min,
+        tlist,
+        N_energy,
+        use_quadrature,
+        N_q,
+        qlist,
+        pSolverRefUS,
+        pSolverRefFD,
+        performance,
+        error,
+    )
+    return performance, error, fname
+end
+
+function compare_unit_quad(N_grid)
+    # energy discretization sweep
+    log2_N_energy_list = 2:1:8
+    # temperature sweep
+    tlist = [0.01]
+    use_spectral = true
+    # use 100 values of q to get an accurate timing measurement
+    N_q = 10
+    qlist = collect(range(0, 0.6, N_q))
+    # configuration for reference solutions
+    pSolverRef =
+        SolverParameters(N_grid, 2^(log2_N_energy_list[end] + 1), pJFNK, use_spectral, true)
+    # allocate arrays for results
+    performance = Array{Any}(nothing, 2, length(log2_N_energy_list))
+    error = zeros(2, length(log2_N_energy_list), N_q)
+    # do comparison
+    for (sum_i, quadrature) in enumerate((true, false))
+        if quadrature
+            println("benchmarking quadrature method")
+        else
+            println("benchmarking unit-spaced method")
+        end
+        u_ref, _, _, _ =
+            solve_usadel_simultaneous(tlist, qlist, 20, pSolverRef, s_stackup, false)
+        #solve_usadel_simultaneous(tlist, qlist, 20, pSolverRef, sns_stackup, false)
+        for (n, log2_N) in enumerate(log2_N_energy_list)
+            println("    testing N_energy = $(2^log2_N)")
+            pSolver = SolverParameters(N_grid, 2^log2_N, pJFNK, use_spectral, quadrature)
+            println("    solving once to get solution")
+            u, _, _, _ =
+                solve_usadel_simultaneous(tlist, qlist, 20, pSolver, s_stackup, false)
+            #solve_usadel_simultaneous(tlist, qlist, 20, pSolver, sns_stackup, false)
+            println("    benchmarking")
+            performance[sum_i, n] = @benchmark solve_usadel_simultaneous(
+                $tlist,
+                $qlist,
+                20,
+                $pSolver,
+                $s_stackup,
+                false,
+            )
+            #performance[sum_i, n] = @benchmark solve_usadel_simultaneous($tlist, $qlist, 20, $pSolver, $sns_stackup, false)
+            for (qi, q) in enumerate(qlist)
+                error[sum_i, n, qi] = 0
+                norm_ref = 0
+                _, delta = split_uhat(u[:, 1, qi], pSolver, s_stackup, false)
+                #_, delta = split_uhat(u[:, 1, qi], pSolver, sns_stackup, false)
+                _, delta_ref = split_uhat(u_ref[:, 1, qi], pSolverRef, s_stackup, false)
+                #split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup, false)
+                #for layer = 1:sns_stackup.num_layer
+                for layer = 1:s_stackup.num_layer
+                    error[sum_i, n, qi] += norm(delta[:, layer] - delta_ref[:, layer], 2)
+                    norm_ref = norm(delta_ref[:, layer], 2)
+                end
+                error[sum_i, n, qi] /= norm_ref
+            end
+        end
+    end
+    fname = "data/error_results_unit_vs_quad_$(Dates.now()).jld2"
+    jldsave(
+        fname;
+        log2_N_energy_list,
+        tlist,
+        N_grid,
+        use_spectral,
+        N_q,
+        qlist,
+        pSolverRef,
+        performance,
+        error,
+    )
+    return performance, error, fname
+end
+
+function fig2a(fname)
+    # compare ultraspherical and finite difference differentation methods
+    # good results for N_energy = 32: "data/error_results_us_vs_fd2024-11-10T13:47:50.204.jld2"
+    # good results for N_energy = 8: "data/error_results_us_vs_fd2024-11-10T13:53:36.932.jld2"
+    # good results for N_energy = 2: "data/error_results_us_vs_fd2024-11-10T13:57:19.072.jld2"
+    p = plot()
+    jldopen(fname, "r") do file
+        performance = file["performance"]
+        error = file["error"]
+        N_q = file["N_q"]
+        log2_N_grid_list = file["log2_N_grid_list"]
+        log2_N_grid_US_max = file["log2_N_grid_US_max"]
+        log2_N_grid_FD_min = file["log2_N_grid_FD_min"]
+        fd_start = sum(log2_N_grid_list .< log2_N_grid_FD_min) + 1
+        us_end = sum(log2_N_grid_list .<= log2_N_grid_US_max)
+        us_times = getfield.(minimum.(performance[1, 1:us_end]), :time) / 1e9 / N_q
+        fd_times = getfield.(minimum.(performance[2, fd_start:end]), :time) / 1e9 / N_q
+        plot!(
+            p,
+            us_times,
+            error[1, 1:us_end, 1],
+            markershape = :circle,
+            markersize = 2,
+            label = "ultraspherical",
+        )
+        plot!(
+            p,
+            fd_times,
+            error[2, fd_start:end, 1],
+            markershape = :circle,
+            markersize = 2,
+            label = "finite difference",
+        )
+        plot!(yaxis = :log, xaxis = :log)
+    end
+    return p
+end
+
+function fig2b(fname)
+    # compare unit spaced and quadrature Matsubara sum techniques
+    p = plot()
+    jldopen(fname, "r") do file
+        performance = file["performance"]
+        error = file["error"]
+        N_q = file["N_q"]
+        log2_N_energy_list = file["log2_N_energy_list"]
+        quad_times = getfield.(minimum.(performance[1, :]), :time) / 1e9 / N_q
+        unit_times = getfield.(minimum.(performance[2, :]), :time) / 1e9 / N_q
+        plot!(
+            p,
+            quad_times,
+            error[1, :, 1] .+ 1e-5,
+            markershape = :circle,
+            markersize = 2,
+            label = "quadrature",
+        )
+        plot!(
+            p,
+            unit_times,
+            error[2, :, 1] .+ 1e-5,
+            markershape = :circle,
+            markersize = 2,
+            label = "unit-spaced",
+        )
+        plot!(yaxis = :log, xaxis = :log)
+    end
+    return p
 end

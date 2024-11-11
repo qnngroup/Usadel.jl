@@ -343,9 +343,9 @@ function discrete_gauss_quadrature(N::Int64)::Tuple{Vector{Float64},Vector{Float
     J = spdiagm(-1 => sqrt.(b_n), 0 => a_n, 1 => sqrt.(b_n))
 
     # get eigenvalues and QR factorization with ArnoldiMethod.jl
-    # use Double64 to get sufficient precision for Krylov method
+    # use BigFloat to get sufficient precision for Krylov method
     # the decomposition seems nondeterministic
-    decomp, history = partialschur(Double64.(J), nev = N, tol = 1e-30, which = :LM)
+    decomp, history = partialschur(BigFloat.(J), nev = N, tol = 1e-30, which = :LM)
     # LinearAlgebra's eigen doesn't like DoubleFloat
     lambda, v = eigen(Float64.(decomp.R))
     v = decomp.Q * v
@@ -367,4 +367,102 @@ function discrete_gauss_quadrature(N::Int64)::Tuple{Vector{Float64},Vector{Float
     reverse!(x_k)
     reverse!(w_k)
     return w_k, x_k
+end
+
+
+"""
+    function bernoulli_over_factorial(N_max)::Array{BigFloat}
+
+Calculates ``\\frac{B_n}{n!}`` for ``n < N_{\\rm max}``.
+"""
+function bernoulli_over_factorial(N_max)::Array{BigFloat}
+    Bn = Array{BigFloat}(undef, N_max + 1)
+    for n = 0:N_max
+        krange = 0:n-1
+        if (n > 1) & (n % 2 == 1)
+            Bn[n+1] = 0
+        else
+            Bn[n+1] =
+                (n == 0 ? 1 : 0) / factorial(big(n)) -
+                sum(Bn[1:n] ./ BigFloat.(n .- krange .+ 1) ./ factorial.(big.(n .- krange)))
+        end
+    end
+    return Bn
+end
+
+"""
+    function riemann_zeta(N_max::Int64)::Vector{BigFloat}
+Computes a lookup table of ``\\zeta(n)`` evaluated at integer `n` up to `N_max`.
+For even `n = 2m`, uses closed form:
+``\\zeta(2m) = \\frac{|B_{2m}|(2\\pi)^{2m}}{2(2m)!}``
+For odd `n = 2m + 1`, uses precomputed lookup table for small `n`.
+Approximates series with a truncated sum of 1000 elements for `n > 9`.
+"""
+function riemann_zeta(N_max::Int64)::Vector{BigFloat}
+    zeta = zeros(BigFloat, N_max - 1)
+    B2n_2n! = bernoulli_over_factorial(2 * N_max)
+    for n = 1:N_max-1
+        if (n + 1) % 2 == 0
+            zeta[n] = abs(B2n_2n![n+2]) * (2 * BigFloat(pi))^(n + 1) / 2
+        else
+            if n + 1 == 3
+                zeta[n] = big"1.20205690315959428539973816151"
+            elseif n + 1 == 5
+                zeta[n] = big"1.03692775514336992633136548645"
+            elseif n + 1 == 7
+                zeta[n] = big"1.00834927738192282683979754984"
+            elseif n + 1 == 9
+                zeta[n] = big"1.00200839282608221441785276923"
+            elseif n + 1 == 11
+                zeta[n] = big"1.00049418860411946455870228252"
+            elseif n + 1 == 13
+                zeta[n] = big"1.00012271334757848914675183652"
+            else
+                zeta[n] = sum(BigFloat.((1:100000)) .^ (-1.0 * (n + 1)))
+            end
+        end
+    end
+    return zeta
+end
+
+function monien_odd(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
+    a_n = zeros(N)
+    b_n = zeros(N - 1)
+    M = riemann_zeta(2 * N + 2)[3:end]
+    #for n = 2:N
+    #end
+end
+
+function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
+    n2 = Int(floor(n / 2))
+    q = zeros(BigFloat, n + 1)
+    e = zeros(BigFloat, n)
+    c = zeros(BigFloat, n + 1)
+    c[1] = M[1]
+    for k = 1:n
+        # should check if M[k] is zero
+        q[k] = M[k+1] / M[k]
+    end
+    for j = 1:Int(floor(n / 2))
+        c[2*j] = -q[1]
+        for k = 0:(n-2*j)
+            e[k+1] = (e[k+2] + q[k+2]) - q[k+1]
+        end
+        for k = 0:(n-2*j)
+            q[k+1] = (q[k+2] * e[k+2]) / e[k+1]
+        end
+        c[2*j+1] = -e[1]
+    end
+    if (n % 2) == 1
+        c[n+1] = -q[1]
+    end
+    return c
+end
+
+function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
+    v = zeros(BigFloat, N)
+    for j = 0:N-1
+        v[j+1] = zeta(BigInt(a * j + b))
+    end
+    return v
 end
