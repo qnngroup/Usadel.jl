@@ -433,6 +433,7 @@ function monien_odd(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
     #end
 end
 
+# ported from PARI/GP
 function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
     n2 = Int(floor(n / 2))
     q = zeros(BigFloat, n + 1)
@@ -459,8 +460,14 @@ function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
     return c
 end
 
+# ported from PARI/GP
+# see https://arxiv.org/pdf/1309.2877
 function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
+    # number of iterations
     n = 128
+    # PARI actually does some calculation for how many iterations are needed to
+    # reach desired precision. 128 seems to work reasonably well (and is the
+    # value for the default when prec=320).
     c = BigInt(2)^(2 * n - 1)
     d = BigFloat(c)
     z = zeros(BigFloat, N)
@@ -474,10 +481,15 @@ function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
         u = BigInt(k)^a
         for j = 1:N-1
             t /= u
-            # should check t > 0
+            if t == 0
+                # no point in continuing to add if t = 0
+                break
+            end
             z[j+1] += t
         end
         c = k * (2 * k - 1) * c
+        # this is exact; there is no remainder
+        # should probably check
         c = c / (2 * (n - k + 1) * (n + k - 1))
         d += c
     end
@@ -492,4 +504,31 @@ function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
         k += a
     end
     return z
+end
+
+# ported from PARI/GP
+function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
+    n = size(M, 1) - 2
+    v = qd(M, n)
+    size_P = Int(floor(size(M, 1) / 2))
+    P = zeros(BigFloat, size_P)
+    Q = zeros(BigFloat, size_P)
+    R = similar(P)
+    Q[1] = 1
+    for i = n-1:-1:1
+        println("Q$(i) = $(Float64.(Q[1:min(n-1-i+3, size_P)]))")
+        println("P$(i) = $(Float64.(P[1:min(n-1-i+2, size_P)]))")
+        R[1] = 0
+        for j = 1:size_P-1
+            R[j+1] = Q[j] * v[i]
+        end
+        println("R$(i) = $(Float64.(R[1:min(n-1-i+4,size_P)]))")
+        println("=====================================================================")
+        for j = 1:size_P
+            Q[j] += P[j]
+            P[j] = R[j]
+        end
+    end
+    P += Q
+    return P, Q
 end
