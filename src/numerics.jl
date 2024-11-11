@@ -460,9 +460,36 @@ function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
 end
 
 function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
-    v = zeros(BigFloat, N)
-    for j = 0:N-1
-        v[j+1] = zeta(BigInt(a * j + b))
+    n = 128
+    c = BigInt(2)^(2 * n - 1)
+    d = BigFloat(c)
+    z = zeros(BigFloat, N)
+    for k = n:-1:2
+        # dvii(x,y) = dvmdii(x,y,NULL) -> floor(x/y)
+        t = floor(d / (BigInt(k)^b))
+        if (k % 2 == 0)
+            t = -t
+        end
+        z[1] += t
+        u = BigInt(k)^a
+        for j = 1:N-1
+            t /= u
+            # should check t > 0
+            z[j+1] += t
+        end
+        c = k * (2 * k - 1) * c
+        c = c / (2 * (n - k + 1) * (n + k - 1))
+        d += c
     end
-    return v
+    # k = 1
+    for j = 1:N
+        z[j] += d
+    end
+    d += 1
+    k = b - 1
+    for j = 0:N-1
+        z[j+1] = (z[j+1] * BigInt(2)^k) / (d * (BigInt(2)^k - 1))
+        k += a
+    end
+    return z
 end
