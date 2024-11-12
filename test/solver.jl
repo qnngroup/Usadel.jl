@@ -168,6 +168,8 @@ function check_quasiparticle_energy(
 end
 
 @testset verbose = true "solver" begin
+    # set arbitrary precision for quadrature calculation
+    setprecision(1024)
     # solver settings
     pNewton = IterativeParameters(1e-8, 0, 10)
     pGCR = IterativeParameters(1e-8, 0, 300)
@@ -194,7 +196,7 @@ end
                 pStackup = StackupParameters([s_layer], [0.0])
             end
             for quadrature in (true, false)
-                N_energy = quadrature ? 32 : 100
+                N_energy = quadrature ? 16 : 100
                 tlist = 10 .^ range(quadrature ? -2 : -1, -0.4, N_t)
                 for ultraspherical in (true, false)
                     # don't use a lot of grid points for monolayer since the solver

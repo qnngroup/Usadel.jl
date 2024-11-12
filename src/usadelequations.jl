@@ -540,24 +540,28 @@ function f_theta_complex(
     pStackup::StackupParameters,
 )::Vector{ComplexF64}
     f = similar(uhat_theta)
-    nonlinear = Array{ComplexF64}(undef, pSolver.N_grid)
-    temp = similar(nonlinear)
-    cos_theta = similar(temp)
-    sin_theta = similar(temp)
-    (pSolver.use_spectral ? f_theta_ultraspherical! : f_theta_finitediff!)(
-        uhat_theta,
-        delta,
-        ne,
-        q,
-        t,
-        pSolver,
-        pStackup,
-        f,
-        nonlinear,
-        temp,
-        cos_theta,
-        sin_theta,
-    )
+    if pSolver.use_spectral
+        nonlinear = Array{ComplexF64}(undef, pSolver.N_grid)
+        temp = similar(nonlinear)
+        cos_theta = similar(temp)
+        sin_theta = similar(temp)
+        f_theta_ultraspherical!(
+            uhat_theta,
+            delta,
+            ne,
+            q,
+            t,
+            pSolver,
+            pStackup,
+            f,
+            nonlinear,
+            temp,
+            cos_theta,
+            sin_theta,
+        )
+    else
+        f_theta_finitediff!(uhat_theta, delta, ne, q, t, pSolver, pStackup, f)
+    end
     return f
 end
 
