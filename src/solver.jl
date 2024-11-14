@@ -125,18 +125,8 @@ function generate_uinit(
 )::Vector{Float64}
     N_g = pSolver.N_grid
     N_e = pSolver.N_energy
-    vec_energy =
-        e -> vec(
-            ones(N_g) .*
-            asin.(
-                1 ./ (
-                    1 .+
-                    ((pi * t) .* (2 .* e .+ 1)) ./ (1.764 * tanh(1.74 * sqrt(1 / t - 1)))
-                )
-            )',
-        )
     delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g)
-    theta = vec_energy(pSolver.energies)
+    theta = (pi / 4) .* ones(N_g * N_e)
     return generate_uhat!(
         repeat(delta, 1, pStackup.num_S),
         repeat(theta, 1, pStackup.num_layer),
@@ -253,32 +243,16 @@ function solve_usadel_simultaneous(
             Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
         for (qi, q) in enumerate(qlist)
-            if (qi == 1)
-                u_guess = uinit
-                converged, _, _, u_guess[slice_theta(pSolver, pStackup)] = newton(
-                    (uguess) -> f_theta(
-                        uguess,
-                        u_guess[slice_delta(pSolver, pStackup)],
-                        q,
-                        t,
-                        pSolver,
-                        pStackup,
-                    ),
-                    Tinv_theta,
-                    u_guess[slice_theta(pSolver, pStackup)],
-                    pSolver.pJFNK,
-                )
-                if (~converged)
-                    break
-                end
-            else
-                u_guess = u[:, ti, qi-1]
-            end
+            u_guess = (qi == 1) ? uinit : u[:, ti, qi-1]
             converged = false
-            if length(qlist) > 1
-                dq = qlist[2] - qlist[1]
+            if qi > 1
+                dq = qlist[qi] - qlist[qi-1]
             else
-                dq = 0
+                if length(qlist) > 1
+                    dq = qlist[2] - qlist[1]
+                else
+                    dq = 0
+                end
             end
             q_solve = q
             q_steps[ti, qi] = 0
