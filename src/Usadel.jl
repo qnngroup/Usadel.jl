@@ -6,10 +6,8 @@ using ProgressMeter
 using FFTW
 using LinearAlgebra
 using SparseArrays
-using ArnoldiMethod
 using Trapz
 using Polynomials
-using AMRVW
 
 # fundamental constants
 const kB = 1.381e-23 # J/K
