@@ -1,5 +1,4 @@
 [deps]
-AMRVW = "233ec0c9-6b8d-4766-b9a2-a16e389fc38a"
 BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
 Interpolations = "a98d9a8b-a2ab-59e6-89dd-64a1c18fca59"
 JLD2 = "033835bb-8acc-5ee8-8aae-3f567f8a3819"
