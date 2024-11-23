@@ -429,41 +429,70 @@ end
 """
     function monien_general(N::Int64)::Tuple{Vector{Float64}, Vector{Float64}}
 
-Returns ``w_k``, ``x_k``, the weights and abscissae that approximate the
+Returns ``x_k``, ``w_k``, the abscissae and weights that approximate the
 infinite series:
 
 ``\\sum_{n=1}^{\\infty}f(n) = \\sum_{k=1}^{N}w_kf(x_k) + \\epsilon_N``
 
 for ``f(z) = \\frac{a_2}{z^2} + \\frac{a_3}{z^3} + \\frac{a_3}{z^3} + \\ldots``.
+
+Computes abscissae by finding zeros of denominator Q(z) of Pade approximant of
+continued fraction expansion of moment generating function for the scalar product
+
+``\\sum_{k=1}^{\\infty}\\frac{1}{k^2}p_n(1/k)p_m(1/k)``
+
+Mostly uses functions ported from PARI/GP, however root-finding step is modified
+to be quasi-linear time, using Newton method for all roots instead of just the
+first m = deg(Q)/2 - 1 roots.
 """
 function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
     # what is the right size for the moments M ???
     P, Q = pade(veczeta(1, 2, 3 + 2 * N))
     Qp = derivative(Q)
+    Qp0 = Qp
     x_k = zeros(BigFloat, size(Q.coeffs, 1) - 1)
-    # find first half of roots with Newton method
+    # find roots with exact Newton method
+    # first m roots are close to 1, 2, ... m
     m = Int(floor(size(Q.coeffs, 1) / 2)) - 1
     max_iter = 20
+    # keep track of initial m roots and divide them out of Q
     Qr = Polynomial([big"1.0"])
-    for j = 1:m
-        z = BigFloat(j)
+    for j = 1:size(x_k, 1)
+        # first roots close to 1 ... m
+        # for additional roots, we've divided first m roots out
+        # of polynomial, so just take previous root as an initial guess
+        z = j <= m ? BigFloat(j) : x_k[j-1]
         local dz
         for k = 1:max_iter
             dz = Q(z) / Qp(z)
             z -= dz
-            if abs(dz / j) < big"1e-50"
+            if abs(dz / z) < big"1e-80"
                 break
             end
         end
-        if abs(dz / j) > big"1e-50"
-            println("ERROR, Newton didn't converge generating Monien weights")
+        if abs(dz / z) > big"1e-80"
+            println("ERROR: Monien convergence failure. increase precision")
+            break
         end
         x_k[j] = z
         Qr *= Polynomial([-z, 1])
+        if j == m
+            # when j == m, divide out all previous roots from polynomial
+            Q = div(Q, Qr)
+            Qp = derivative(Q)
+        elseif j > m
+            # for each additional root, divide it out of the polynomial
+            Q = div(Q, Polynomial([-z, 1]))
+            Qp = derivative(Q)
+        end
     end
-    # get roots of remaining poly after dividing out ones found with Newton
-    Qupper = div(Q, Qr)
-    x_k[m+1:end] = AMRVW.roots(Qupper.coeffs)
-    w_k = -P.(x_k) ./ Qp.(x_k)
-    return w_k, x_k
+    # verify that the abscissae are positive
+    for j = 2:size(x_k, 1)
+        if (x_k[j-1] > x_k[j]) || (x_k[j] < 1)
+            println("ERROR: invalid weight. try increase precision")
+            break
+        end
+    end
+    w_k = -P.(x_k) ./ Qp0.(x_k)
+    return x_k, w_k
 end

@@ -169,7 +169,7 @@ struct SolverParameters
         use_energy_quadrature::Bool,
     )
         if use_energy_quadrature
-            matsubara_weights, energies = monien_general(N_energy)
+            energies, matsubara_weights = monien_general(N_energy)
         else
             matsubara_weights = ones(N_energy)
             energies = collect(range(1, N_energy, N_energy))
