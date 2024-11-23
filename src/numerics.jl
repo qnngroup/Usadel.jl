@@ -400,11 +400,11 @@ end
 """
     function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
 
-Computes coefficients for Pade rational approximation P/Q of a moment-generating
-function with moments given by M. Ported from PARI/GP
+Computes polynomials P and Q of Pade rational approximation P/Q of a
+moment-generating function with moments given by M. Ported from PARI/GP
 """
 # ported from PARI/GP
-function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
+function pade(M::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{BigFloat}}
     n = size(M, 1) - 2
     v = qd(M, n)
     size_P = Int(floor(size(M, 1) / 2))
@@ -423,7 +423,7 @@ function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
         end
     end
     P += Q
-    return P, Q
+    return Polynomial(P), Polynomial(Q)
 end
 
 """
@@ -439,7 +439,31 @@ for ``f(z) = \\frac{a_2}{z^2} + \\frac{a_3}{z^3} + \\frac{a_3}{z^3} + \\ldots``.
 function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
     # what is the right size for the moments M ???
     P, Q = pade(veczeta(1, 2, 3 + 2 * N))
-    x_k = AMRVW.roots(Q)
-    w_k = -Polynomial(P).(x_k) ./ derivative(Polynomial(Q)).(x_k)
+    Qp = derivative(Q)
+    x_k = zeros(BigFloat, size(Q.coeffs, 1) - 1)
+    # find first half of roots with Newton method
+    m = Int(floor(size(Q.coeffs, 1) / 2)) - 1
+    max_iter = 20
+    Qr = Polynomial([big"1.0"])
+    for j = 1:m
+        z = BigFloat(j)
+        local dz
+        for k = 1:max_iter
+            dz = Q(z) / Qp(z)
+            z -= dz
+            if abs(dz / j) < big"1e-50"
+                break
+            end
+        end
+        if abs(dz / j) > big"1e-50"
+            println("ERROR, Newton didn't converge generating Monien weights")
+        end
+        x_k[j] = z
+        Qr *= Polynomial([-z, 1])
+    end
+    # get roots of remaining poly after dividing out ones found with Newton
+    Qupper = div(Q, Qr)
+    x_k[m+1:end] = AMRVW.roots(Qupper.coeffs)
+    w_k = -P.(x_k) ./ Qp.(x_k)
     return w_k, x_k
 end
