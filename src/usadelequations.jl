@@ -582,6 +582,7 @@ Applies Matsubara gap self-consistency equation, using discretization set by
 function f_delta(
     uhat_delta::Vector{Float64},
     uhat_theta::Vector{Float64},
+    q::Float64,
     t::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
@@ -592,6 +593,9 @@ function f_delta(
     total = Array{Float64}(undef, pSolver.N_grid, pStackup.num_S)
     theta_layer = Vector{Float64}(undef, pSolver.N_grid)
     delta_layer = similar(theta_layer)
+    # omega = t * pi * (2 * n - 1) for n > 0
+    # take a cutoff of omega = 1000
+    omega_c = 1000
     for ne = 1:pSolver.N_energy
         layer_index = 0
         for layer = 1:pStackup.num_layer
@@ -612,7 +616,12 @@ function f_delta(
             omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
             for nx = 1:pSolver.N_grid
                 summand[nx, ne, layer_index] =
-                    sin(theta_layer[nx]) - delta_layer[nx] / omega_n
+                    sin(theta_layer[nx]) * (omega_c / (omega_c + omega_n))
+                summand[nx, ne, layer_index] +=
+                    (2 * delta_layer[nx] * cos(theta_layer[nx])) /
+                    (2 * omega_n + pStackup.Dr[layer] * q^2 * cos(theta_layer[nx])) *
+                    (omega_n / (omega_c + omega_n))
+                summand[nx, ne, layer_index] -= delta_layer[nx] / omega_n
             end
         end
     end
@@ -669,6 +678,7 @@ function f_usadel(
     f[slice_delta(pSolver, pStackup)] = f_delta(
         uhat[slice_delta(pSolver, pStackup)],
         uhat[slice_theta(pSolver, pStackup)],
+        q,
         t,
         pSolver,
         pStackup,

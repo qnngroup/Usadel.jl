@@ -195,10 +195,10 @@ through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 The material configuration and geometry is specified with `pStackup`.
 
 Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
-temperature index `ti` and gauge-invariant momentum index `qi`). Also returns,
-for each `ti`, `qi` pair: the number of adaptive `q` steps taken, the number of
-GCR iterations for each Newton iteration, and the relative error in `uhat` for
-each Newton iteration.
+temperature index `ti` and gauge-invariant momentum index `qi`), and whether
+or not the solver converged. Also returns, for each `ti`, `qi` pair: the number
+of adaptive `q` steps taken, the number of GCR iterations for each Newton
+iteration, and the relative error in `uhat` for each Newton iteration.
 """
 function solve_usadel_simultaneous(
     tlist::AbstractArray{Float64},
@@ -207,7 +207,7 @@ function solve_usadel_simultaneous(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     progress_bar::Bool,
-)::Tuple{Array{Float64},Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+)::Tuple{Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
     # progress bar
@@ -222,6 +222,7 @@ function solve_usadel_simultaneous(
     q_steps = Array{Int}(undef, length(tlist), length(qlist))
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
+    converged = false
     # Threads.@threads for ti = 1:length(tlist)
     # local uinit
     for ti = 1:length(tlist)
@@ -318,7 +319,7 @@ function solve_usadel_simultaneous(
             end
         end
     end
-    return u, q_steps, gcr_iter, newton_err
+    return u, converged, q_steps, gcr_iter, newton_err
 end
 
 """
@@ -346,9 +347,10 @@ through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 The material configuration and geometry is specified with `pStackup`.
 
 Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
-temperature index `ti` and gauge-invariant momentum index `qi`). Also returns,
-for each `ti`, `qi` pair: the number of GCR iterations for each Newton iteration
-and the relative error in `uhat` for each Newton iteration.
+temperature index `ti` and gauge-invariant momentum index `qi`), as well as
+whether or not the solver converged. Also returns, for each `ti`, `qi` pair:
+the number of GCR iterations for each Newton iteration and the relative error
+in `uhat` for each Newton iteration.
 """
 function solve_theta_quasiparticle_energies(
     deltahat::Array{Float64},
@@ -357,7 +359,7 @@ function solve_theta_quasiparticle_energies(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     progress_bar::Bool,
-)::Tuple{Array{ComplexF64},Array{Array{Int}},Array{Array{Float64}}}
+)::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
     # preallocate solution
     size_theta = pStackup.num_layer * pSolver.N_energy * pSolver.N_grid
     u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
@@ -375,6 +377,7 @@ function solve_theta_quasiparticle_energies(
     newton_err =
         Array{Array{Float64}}(undef, length(tlist), length(qlist), length(pSolver.energies))
     # Threads.@threads for ti = 1:length(tlist)
+    converged = false
     for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv_theta
@@ -391,7 +394,6 @@ function solve_theta_quasiparticle_energies(
         theta_ne = Vector{ComplexF64}(undef, pStackup.num_layer * pSolver.N_grid)
         for (qi, q) in enumerate(qlist)
             delta = split_deltahat(deltahat[:, ti, qi], pSolver, pStackup, false)
-            local converged
             for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
                 converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
                     (uguess) ->
@@ -418,7 +420,7 @@ function solve_theta_quasiparticle_energies(
             end
         end
     end
-    return u, gcr_iter, newton_err
+    return u, converged, gcr_iter, newton_err
 end
 
 """
