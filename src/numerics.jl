@@ -315,7 +315,12 @@ function int_ChebyTn(N::Int)::Array{Float64}
     return int_Tn
 end
 
-# ported from PARI/GP
+"""
+    function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
+
+Computes continued fraction expansion using quotient-difference
+algorithm. Ported from PARI/GP.
+"""
 function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
     n2 = Int(floor(n / 2))
     q = zeros(BigFloat, n + 1)
@@ -342,8 +347,12 @@ function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
     return c
 end
 
-# ported from PARI/GP
-# see https://arxiv.org/pdf/1309.2877
+"""
+    function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
+
+Computes zeta function up to ``N`` Ported from PARI/GP. See also
+https://arxiv.org/pdf/1309.2877
+"""
 function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
     # number of iterations
     n = 128
@@ -388,6 +397,12 @@ function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
     return z
 end
 
+"""
+    function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
+
+Computes coefficients for Pade rational approximation P/Q of a moment-generating
+function with moments given by M. Ported from PARI/GP
+"""
 # ported from PARI/GP
 function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
     n = size(M, 1) - 2
@@ -410,7 +425,6 @@ function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
     P += Q
     return P, Q
 end
-
 
 """
     function monien_general(N::Int64)::Tuple{Vector{Float64}, Vector{Float64}}
