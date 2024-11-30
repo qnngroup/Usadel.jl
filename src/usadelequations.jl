@@ -1,39 +1,39 @@
 """
     @inline function f_theta_ultraspherical!(
-        uhat_theta_ne::AbstractVector{<:Number},
-        uhat_z_ne::AbstractVector{<:Number},
-        uhat_phi_ne::AbstractVector{<:Number},
-        theta_ne::Array{<:Number},
-        z_ne::Array{<:Number},
-        phi_ne::Array{<:Number},
+        uhat_theta_ne::AbstractVector{Float64},
+        uhat_z_ne::AbstractVector{Float64},
+        uhat_phi_ne::AbstractVector{Float64},
+        theta_ne::Array{Float64},
+        z_ne::Array{Float64},
+        phi_ne::Array{Float64},
         ne::Int,
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-        f::Vector{<:Number},
-        nonlinear::Vector{<:Number},
-        temp::Vector{<:Number},
+        f::Vector{Float64},
+        nonlinear::Vector{Float64},
+        temp::Vector{Float64},
     )::Nothing
 
 Applies ``\\hat{\\Theta}`` differential equation using ultraspherical
 discretization.
 """
 @inline function f_theta_ultraspherical!(
-    uhat_theta_ne::AbstractVector{<:Number},
-    uhat_z_ne::AbstractVector{<:Number},
-    uhat_phi_ne::AbstractVector{<:Number},
-    theta_ne::Array{<:Number},
-    z_ne::Array{<:Number},
-    phi_ne::Array{<:Number},
+    uhat_theta_ne::AbstractVector{Float64},
+    uhat_z_ne::AbstractVector{Float64},
+    uhat_phi_ne::AbstractVector{Float64},
+    theta_ne::AbstractArray{Float64},
+    z_ne::AbstractArray{Float64},
+    phi_ne::AbstractArray{Float64},
     ne::Int,
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    f::Vector{<:Number},
-    nonlinear::Vector{<:Number},
-    temp::Vector{<:Number},
+    f::Vector{Float64},
+    nonlinear::Vector{Float64},
+    temp::Vector{Float64},
 )::Nothing
     # energy term
     E = pi * t * (2 * pSolver.energies[ne] - 1)
@@ -98,29 +98,29 @@ end
 
 """
     @inline function f_theta_finitediff!(
-        u_theta::AbstractVector{<:Number},
+        u_theta::AbstractVector{Float64},
         delta::Array{Float64},
         ne::Int,
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-        f::Vector{<:Number},
+        f::Vector{Float64},
     )::Nothing
 
 Applies ``\\hat{\\Theta}`` differential equation using 2nd-order finite
 difference discretization.
 """
 @inline function f_theta_finitediff!(
-    u_theta_ne::AbstractVector{<:Number},
-    u_z_ne::AbstractVector{<:Number},
-    u_phi_ne::AbstractVector{<:Number},
+    u_theta_ne::AbstractVector{Float64},
+    u_z_ne::AbstractVector{Float64},
+    u_phi_ne::AbstractVector{Float64},
     ne::Int,
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    f::Vector{<:Number},
+    f::Vector{Float64},
 )::Nothing
     # energy term
     E = pi * t * (2 * pSolver.energies[ne] - 1)
@@ -190,7 +190,7 @@ end
         t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::Vector{<:Number}
+    )::Vector{Float64}
 
 Applies ``\\hat{\\Theta}`` differential equation with Matsubara formalism, using
 discretization set by `pSolver.use_spectral`. Inlines
@@ -203,9 +203,9 @@ function f_theta(
     uhat_theta::Vector{Float64},
     uhat_z::Vector{Float64},
     uhat_phi::Vector{Float64},
-    theta::Array{<:Number},
-    z::Array{<:Number},
-    phi::Array{<:Number},
+    theta::Array{Float64},
+    z::Array{Float64},
+    phi::Array{Float64},
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
@@ -254,122 +254,68 @@ function f_theta(
     return f
 end
 
-#function f_z(
-#    theta::Array{<:Number},
-#    z::Array{<:Number},
-#    phi::Array{<:Number},
-#    q::Float64,
-#    t::Float64,
-#    pSolver::SolverParameters,
-#    pStackup::StackupParameters,
-#)
-#    f = Vector{Float64}(undef, pSolver.size_order)
-#    for layer=1:pStackup.N_layer
-#        for ne=1:pSolver.N_energy
-#            for nx=1:pSolver.N_grid
-#                sum = 0
-#                for me=1:pSolver.N_energy
-#                end
-#                f[slice_z_layer(2 * pi * t * sum pStackup.lambda[abs(n - m)] * sin(theta[nx, ne, layer])
-#            end
-#        end
-#    end
-#end
-
 """
-    function f_delta(
-        uhat_delta::Vector{Float64},
-        uhat_theta::Vector{Float64},
-        t::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Vector{Float64}
-
-Applies Matsubara gap self-consistency equation, using discretization set by
-`pSolver.use_spectral`.
-
-``\\Delta\\log\\frac{T}{T_{\\rm c0}} - 2\\pi T\\sum_{\\omega}\\left(\\sin\\Theta - \\frac{\\Delta}{\\omega}\\right)``
-"""
-function f_delta(
-    uhat_delta::Vector{Float64},
-    uhat_theta::Vector{Float64},
-    q::Float64,
-    t::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Vector{Float64}
-    # evaluate self-consistency equation for updating delta, assuming a fixed theta
-    f = similar(uhat_delta)
-    summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.N_S)
-    total = Array{Float64}(undef, pSolver.N_grid, pStackup.N_S)
-    theta_layer = Vector{Float64}(undef, pSolver.N_grid)
-    delta_layer = similar(theta_layer)
-    # omega = t * pi * (2 * n - 1) for n > 0
-    # take a cutoff of omega = 1000
-    omega_c = 1000
-    for ne = 1:pSolver.N_energy
-        layer_index = 0
-        for layer = 1:pStackup.N_layer
-            if pStackup.is_N[layer]
-                continue
-            end
-            layer_index += 1
-            theta_layer =
-                uhat_theta[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
-                    pSolver,
-                    layer,
-                )]]
-            delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
-            if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.x_dct_plan_theta)
-                chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-            end
-            omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
-            for nx = 1:pSolver.N_grid
-                summand[nx, ne, layer_index] =
-                    sin(theta_layer[nx]) * (omega_c / (omega_c + omega_n))
-                summand[nx, ne, layer_index] +=
-                    (2 * delta_layer[nx] * cos(theta_layer[nx])) /
-                    (2 * omega_n + pStackup.Dr[layer] * q^2 * cos(theta_layer[nx])) *
-                    (omega_n / (omega_c + omega_n))
-                summand[nx, ne, layer_index] -= delta_layer[nx] / omega_n
-            end
-        end
-    end
-    # compute sum
-    for nx = 1:pSolver.N_grid
-        total[nx, :] .= 0
-        for ne = 1:pSolver.N_energy
-            for layer = 1:pStackup.N_S
-                total[nx, layer] += pSolver.matsubara_weights[ne] * summand[nx, ne, layer]
-            end
-        end
-    end
-    layer_index = 0
-    for layer = 1:pStackup.N_layer
-        if pStackup.is_N[layer]
-            continue
-        end
-        layer_index += 1
-        delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
-        if (pSolver.use_spectral)
-            chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-        end
-        f[slice_delta_layer(pSolver, pStackup, layer)] =
-            log(t / pStackup.Tr[layer]) .* delta_layer -
-            (2.0 * pi * t) .* total[:, layer_index]
-    end
-    return f
-end
-
-"""
-    function f_usadel(
-        uhat::Vector{<:Number},
+    function f_zphi(
+        theta::Array{},
+        z::Array{Float64},
+        phi::Array{Float64},
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::Vector{<:Number}
+    )::Tuple{Vector{Float64}, Vector{Float64}}
+
+Evaluate self-consistency equations for ``Z`` and ``\\phi = \\Delta Z``.
+Returns tuple `f_z`, `f_phi` equal to the error for ``Z`` and ``\\phi``
+respectively.
+"""
+function f_zphi(
+    theta::Array{},
+    z::Array{Float64},
+    phi::Array{Float64},
+    q::Float64,
+    t::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Tuple{Vector{Float64},Vector{Float64}}
+    size_z = size_order(pSolver, pStackup)
+    f_z = Vector{Float64}(undef, size_z)
+    f_phi = Vector{Float64}(undef, size_z)
+    for layer = 1:pStackup.N_layer
+        layer_slice = slice_z_layer(pSolver, layer)
+        for ne = 1:pSolver.N_energy
+            ne_slice = slice_z_ne(pSolver, pStackup, ne)
+            for nx = 1:pSolver.N_grid
+                sin_sum = 0
+                for me = 1:pSolver.N_energy
+                    sin_sum +=
+                        pSolver.matsubara_weights[me] *
+                        pStackup.lambda[abs(n - m)] *
+                        sin(theta[nx, ne, layer])
+                    cos_sum +=
+                        pSolver.matsubara_weights[me] *
+                        pStackup.lambda[abs(n - m)] *
+                        cos(theta[nx, ne, layer])
+                end
+                @views f_z[ne_slice[layer_slice[nx]]] =
+                    pi * t * (2 * pSolver.energies[ne] - 1) * (z[nx, ne, layer] - 1) -
+                    2 * pi * t * sin_sum
+                @views f_phi[ne_slice[layer_slice[nx]]] =
+                    phi[nx, ne, layer] - 2 * pi * t * cos_sum
+            end
+        end
+    end
+    return f_z, f_phi
+end
+
+"""
+    function f_usadel(
+        uhat::Vector{Float64},
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Vector{Float64}
 
 Applies Matsubara gap self-consistency equation and Usadel differential equation
 simultaneously, using discretization set by `pSolver.use_spectral`. Uses energy
@@ -378,46 +324,35 @@ quadrature if `pSolver.use_energy_quadrature` is `true`.
 See also [f\\_theta](@ref) and [f\\_delta](@ref).
 """
 function f_usadel(
-    uhat::Vector{<:Number},
+    uhat::Vector{Float64},
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Vector{<:Number}
+)::Vector{Float64}
     # evaluate both theta and delta to simultaneously solve
     f = similar(uhat)
-    delta = Array{Float64}(undef, pSolver.N_grid, pStackup.N_layer)
-    for layer = 1:pStackup.N_layer
-        if pStackup.is_N[layer]
-            delta[:, layer] = zeros(pSolver.N_grid)
-        else
-            if pSolver.use_spectral
-                delta_layer = uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
-                    pSolver,
-                    pStackup,
-                    layer,
-                )]]
-                chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-                delta[:, layer] = delta_layer
-            else
-                @views delta[:, layer] =
-                    uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
-                        pSolver,
-                        pStackup,
-                        layer,
-                    )]]
-            end
-        end
-    end
-    f[slice_delta(pSolver, pStackup)] = f_delta(
-        uhat[slice_delta(pSolver, pStackup)],
+    uhat[slice_theta(pSolver, pStackup)]
+    theta, z, phi = split_uhat(uhat, pSolver, pStackup, false)
+    f[slice_theta(pSolver, pStackup)] = f_theta(
+        uhat_theta::Vector{Float64},
+        theta::Array{Float64},
+        uhat_z::Vector{Float64},
+        uhat_phi::Vector{Float64},
+        z::Array{Float64},
+        phi::Array{Float64},
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
         uhat[slice_theta(pSolver, pStackup)],
+        z,
         q,
         t,
         pSolver,
         pStackup,
     )
-    f[slice_theta(pSolver, pStackup)] = f_theta(
+    f[slice_z(pSolver, pStackup)], f[slice_phi(pSolver, pStackup)] = f_zphi(
         uhat[slice_theta(pSolver, pStackup)],
         uhat[slice_delta(pSolver, pStackup)],
         q,

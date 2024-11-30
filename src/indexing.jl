@@ -202,184 +202,117 @@ Alias to [`slice_z_layer`](@ref)
 end
 
 """
-    function split_Xhat(
-        Xhat::Vector{<:Number},
+    function split_thetahat(
+        thetahat::Vector{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         reverse_output::Bool,
-        fill::Bool,
-        fill_elem::Float64,
-        slice_ne_fn::Function,
-        slice_layer_fn::Function,
-    )::Array{<:Number}
+    )::Array{Float64}
 
-Convert vector ``\\hat{X}`` into an array of ``X`` (a vector of size `N_grid`
+Convert vector ``\\hat{\\Theta}`` into an array of ``\\Theta`` (of size `N_grid`
 ``\\times`` `N_energy` ``\\times`` `N_layer`). If `reverse_output` is `true`,
-then reverse the ``X`` vectors after applying a Chebyshev transform (useful for
-plotting). If `fill` is `true`, then fill with `fill_elem` for layers with
-``T_c = 0``. Use curried function `(Int) -> UnitRange` for `slice_ne_fn` and
-`slice_layer_fn` to access individual layers `X[:,ne,layer]`.
+then reverse the ``\\Theta`` vectors after applying a Chebyshev transform (useful
+for plotting)
 """
-function split_Xhat(
-    Xhat::Vector{<:Number},
+function split_thetahat(
+    thetahat::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     reverse_output::Bool,
-    fill::Bool,
-    fill_elem::Float64,
-    slice_ne_fn::Function,
-    slice_layer_fn::Function,
-)::Array{<:Number}
-    X = Array{eltype(Xhat)}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.N_layer)
-    X_layer = Vector{eltype(Xhat)}(undef, pSolver.N_grid)
+)::Array{Float64}
+    theta =
+        Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.N_layer)
+    theta_layer = Vector{eltype(thetahat)}(undef, pSolver.N_grid)
     for layer = 1:pStackup.N_layer
-        if (pStackup.is_N[layer] && fill)
-            X[:, :, layer] = fill_elem .* ones(pSolver.N_grid, pSolver.N_energy)
+        for ne = 1:pSolver.N_energy
+            theta_layer = thetahat[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
+                pSolver,
+                layer,
+            )]]
+            if (pSolver.use_spectral)
+                chebyshev_values!(theta_layer, pSolver.dct_plan)
+                if (reverse_output)
+                    reverse!(theta_layer)
+                end
+            end
+            theta[:, ne, layer] = theta_layer
+        end
+
+    end
+    return theta
+end
+
+"""
+    function split_zphi(
+        zhat::Vector{Float64},
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+        fill_elem::Float64,
+    )::Array{Float64}
+
+Convert vector ``Z`` or ``\\phi`` into an array (of size `N_grid` ``\\times``
+`N_energy` ``\\times`` `N_layer`). No Chebyshev transform is performed.  Fill
+all `N` layers (``T_c = 0``) with `fill_elem` (1 for ``Z``, 0 for ``\\psi``).
+"""
+function split_zphi(
+    zphi::Vector{Float64},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+    fill_elem::Float64,
+)::Array{Float64}
+    zphi_arr =
+        Array{eltype(zphihat)}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.N_layer)
+    for layer = 1:pStackup.N_layer
+        if (pStackup.is_N[layer])
+            zphi_arr[:, :, layer] = fill_elem .* ones(pSolver.N_grid, pSolver.N_energy)
         else
             for ne = 1:pSolver.N_energy
-                X_layer = Xhat[slice_ne_fn(ne)[slice_layer_fn(layer)]]
-                if (pSolver.use_spectral)
-                    chebyshev_values!(X_layer, pSolver.dct_plan)
-                    if (reverse_output)
-                        reverse!(X_layer)
-                    end
-                end
-                X[:, ne, layer] = X_layer
+                # same slice for Z and phi
+                zphi_arr[:, ne, layer] =
+                    zphi[slice_z_ne(pSolver, pStackup, ne)[slice_z_layer(pSolver, layer)]]
             end
         end
     end
-    return X
-end
-
-"""
-    function split_thetahat(
-        thetahat::Vector{<:Number},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-        reverse_output::Bool,
-    )::Array{<:Number}
-
-Convert vector ``\\hat{\\Theta}`` into an array of ``\\Theta`` (a vector of size
-N_grid x N_energy x N_layer). If `reverse_output` is `true`, then reverse the
-``\\Theta`` vectors after applying a Chebyshev transform (useful for plotting).
-"""
-function split_thetahat(
-    thetahat::Vector{<:Number},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-    reverse_output::Bool,
-)::Array{<:Number}
-    return split_Xhat(
-        thetahat,
-        pSolver,
-        pStackup,
-        reverse_output,
-        false,
-        0.0,
-        (ne) -> slice_theta_ne(pSolver, pStackup, ne),
-        (layer) -> slice_theta_layer(pSolver, layer),
-    )
-end
-
-"""
-    function split_zhat(
-        zhat::Vector{<:Number},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-        reverse_output::Bool,
-    )::Array{<:Number}
-
-Convert vector ``\\hat{Z}`` into an array of ``Z`` (a vector of size
-N_grid x N_energy x N_layer). If `reverse_output` is `true`, then reverse the
-``Z`` vectors after applying a Chebyshev transform (useful for plotting).
-Fill all `N` layers (``T_c = 0``) with ``Z(x, ne) = 1``
-"""
-function split_zhat(
-    zhat::Vector{<:Number},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-    reverse_output::Bool,
-)::Array{<:Number}
-    return split_Xhat(
-        zhat,
-        pSolver,
-        pStackup,
-        reverse_output,
-        true,
-        1.0,
-        (ne) -> slice_z_ne(pSolver, pStackup, ne),
-        (layer) -> slice_z_layer(pSolver, layer),
-    )
-end
-
-"""
-    function split_phihat(
-        zhat::Vector{<:Number},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-        reverse_output::Bool,
-    )::Array{<:Number}
-
-Convert vector ``\\hat{\\phi}`` into an array of ``\\phi`` (a vector of size
-N_grid x N_energy x N_layer). If `reverse_output` is `true`, then reverse the
-``Z`` vectors after applying a Chebyshev transform (useful for plotting).
-Fill all `N` layers (``T_c = 0``) with ``\\phi(x, ne) = 0``
-"""
-function split_phihat(
-    phihat::Vector{<:Number},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-    reverse_output::Bool,
-)::Array{<:Number}
-    return split_Xhat(
-        zhat,
-        pSolver,
-        pStackup,
-        reverse_output,
-        true,
-        0.0,
-        (ne) -> slice_z_ne(pSolver, pStackup, ne),
-        (layer) -> slice_z_layer(pSolver, layer),
-    )
+    return zphi_arr
 end
 
 """
     function split_uhat(
-        uhat::Vector{<:Number},
+        uhat::Vector{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-        reverse_order::Bool,
-    )::Tuple{Array{<:Number},Array{<:Number},Array{<:Number}}
+        reverse_output::Bool,
+    )::Tuple{Array{Float64},Array{Float64},Array{Float64}}
 
 Convert unknown vector ``\\hat{u}`` into arrays of ``\\Theta``, ``Z``, and
-``\\phi``. If `reverse_order` is `true`, then reverse the elements of each
+``\\phi``. If `reverse_output` is `true`, then reverse the elements of each
 vector after applying a Chebyshev transform (useful for plotting).
 """
 function split_uhat(
-    uhat::Vector{<:Number},
+    uhat::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    reverse_order::Bool,
-)::Tuple{Array{<:Number},Array{<:Number}}
+    reverse_output::Bool,
+)::Tuple{Array{Float64},Array{Float64}}
     theta = split_thetahat(
         uhat[slice_theta(pSolver, pStackup)],
         pSolver,
         pStackup,
-        reverse_order,
+        reverse_output,
     )
-    Z = split_zhat(uhat[slice_z(pSolver, pStackup)], pSolver, pStackup, reverse_order)
-    phi = split_phihat(uhat[slice_phi(pSolver, pStackup)], pSolver, pStackup, reverse_order)
-    return theta, Z, phi
+    z = split_zphi(uhat[slice_z(pSolver, pStackup)], pSolver, pStackup, 1.0)
+    phi = split_phihat(uhat[slice_phi(pSolver, pStackup)], pSolver, pStackup, 0.0)
+    return theta, z, phi
 end
 
 """
     function generate_uhat!(
-        theta::Array{<:Number},
-        z::Array{<:Number},
-        phi::Array{<:Number},
+        theta::Array{Float64},
+        z::Array{Float64},
+        phi::Array{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::Vector{<:Number}
+    )::Vector{Float64}
 
 Use arrays of ``\\Theta(x, ne, layer)``, ``Z(x, ne, layer)``, and
 ``\\phi(x, ne, layer)`` to construct an unknown vector ``\\hat{u}``. Spatial
@@ -387,12 +320,12 @@ discretization must be on a Chebyshev extrema grid if `pSolver.use_spectral`
 is `true`.
 """
 function generate_uhat!(
-    theta::Array{<:Number},
-    z::Array{<:Number},
-    phi::Array{<:Number},
+    theta::Array{Float64},
+    z::Array{Float64},
+    phi::Array{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Vector{<:Number}
+)::Vector{Float64}
     uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pStackup))
     # keep track of which S layer we're on
     s_layer_index = 0
@@ -406,12 +339,6 @@ function generate_uhat!(
                 # same slice for z/phi
                 slice_ne = slice_z_ne(pSolver, pStackup, ne)
                 slice_layer = slice_ne[slice_z_layer(pSolver, layer)]
-                if (pSolver.use_spectral)
-                    reverse!(z_layer)
-                    reverse!(phi_layer)
-                    chebyshev_coeffs!(z_layer, pSolver.dct_plan)
-                    chebyshev_coeffs!(phi_layer, pSolver.dct_plan)
-                end
                 uhat[slice_z(pSolver, pStackup)[slice_layer]] = z_layer
                 uhat[slice_phi(pSolver, pStackup)[slice_layer]] = phi_layer
             end
