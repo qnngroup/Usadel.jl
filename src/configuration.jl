@@ -48,9 +48,9 @@ struct StackupParameters
     layers::Vector{Material}
     gamma::Vector{Float64}
     is_N::Vector{Bool}
-    num_N::Int
-    num_S::Int
-    num_layer::Int
+    N_N::Int
+    N_S::Int
+    N_layer::Int
     @doc """
         function StackupParameters(
             layers::Vector{Material},
@@ -96,7 +96,7 @@ struct SolverParameters
 
     pJFNK::JFNKParameters # parameters for matrix free newton solver
 
-    complex_theta::Bool # if true, treat theta as complex and use imaginary energy
+    realaxis::Bool # if true, treat theta as complex and use imaginary energy
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
 
@@ -107,9 +107,7 @@ struct SolverParameters
     D1::SparseMatrixCSC{Float64,Int} # Ultraspherical differentiation matrix
     D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian (D1*D1)
     S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (U0) -> Ultraspherical 2 (U2) conversion matrix
-    # separate DCT plans for theta and delta since delta is always real, but theta can be complex
-    x_dct_plan_delta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
-    x_dct_plan_theta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
+    dct_plan::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
     @doc """
         function SolverParameters(
             N_grid::Int,
@@ -118,7 +116,7 @@ struct SolverParameters
             use_spectral::Bool,
         )::SolverParameters
 
-    Constructor for quasiparticle energy solver.
+    Constructor for quasiparticle energy / real axis solver.
     Specify desired energies ``E`` to solve over with `energies`.
 
     Spatial discretization is configured with `N_grid` and `use_spectral`
@@ -191,15 +189,12 @@ struct SolverParameters
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         matsubara_weights::Vector{Float64},
-        complex_theta::Bool,
+        realaxis::Bool,
         use_spectral::Bool,
     )
-        u = rand(Float64, N_grid)
+        u = rand(realaxis ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTxDelta = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
-        u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
-        # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTxTheta = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTx = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
         # boundary conditions
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2, (0:N_grid-1) .^ 2]
         dirichlet = [(-1) .^ (0:N_grid-1), ones(N_grid)]
@@ -208,7 +203,7 @@ struct SolverParameters
             N_energy,
             use_spectral,
             pJFNK,
-            complex_theta,
+            realaxis,
             energies,
             matsubara_weights,
             neumann,
@@ -217,8 +212,7 @@ struct SolverParameters
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
-            pDCTxDelta,
-            pDCTxTheta,
+            pDCTx,
         )
     end
 end

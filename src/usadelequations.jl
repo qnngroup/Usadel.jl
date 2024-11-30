@@ -1,7 +1,11 @@
 """
     @inline function f_theta_ultraspherical!(
-        uhat_theta::AbstractVector{<:Number},
-        delta::Array{Float64},
+        uhat_theta_ne::AbstractVector{<:Number},
+        uhat_z_ne::AbstractVector{<:Number},
+        uhat_phi_ne::AbstractVector{<:Number},
+        theta_ne::Array{<:Number},
+        z_ne::Array{<:Number},
+        phi_ne::Array{<:Number},
         ne::Int,
         q::Float64,
         t::Float64,
@@ -10,16 +14,18 @@
         f::Vector{<:Number},
         nonlinear::Vector{<:Number},
         temp::Vector{<:Number},
-        cos_theta::Vector{<:Number},
-        sin_theta::Vector{<:Number},
     )::Nothing
 
 Applies ``\\hat{\\Theta}`` differential equation using ultraspherical
 discretization.
 """
 @inline function f_theta_ultraspherical!(
-    uhat_theta::AbstractVector{<:Number},
-    delta::Array{Float64},
+    uhat_theta_ne::AbstractVector{<:Number},
+    uhat_z_ne::AbstractVector{<:Number},
+    uhat_phi_ne::AbstractVector{<:Number},
+    theta_ne::Array{<:Number},
+    z_ne::Array{<:Number},
+    phi_ne::Array{<:Number},
     ne::Int,
     q::Float64,
     t::Float64,
@@ -28,23 +34,19 @@ discretization.
     f::Vector{<:Number},
     nonlinear::Vector{<:Number},
     temp::Vector{<:Number},
-    cos_theta::Vector{<:Number},
-    sin_theta::Vector{<:Number},
 )::Nothing
     # energy term
-    E =
-        pSolver.complex_theta ? -2im * pSolver.energies[ne] :
-        2 * pi * t * (2 * pSolver.energies[ne] - 1)
+    E = pi * t * (2 * pSolver.energies[ne] - 1)
     # get theta_n/theta_s
-    for layer = 1:pStackup.num_layer
-        theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        chebyshev_values!(theta, pSolver.x_dct_plan_theta)
+    for layer = 1:pStackup.N_layer
+        temp = theta[:, layer]
+        chebyshev_values!(temp, pSolver.dct_plan)
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
         for nx = 1:pSolver.N_grid
             nonlinear[nx] =
-                2 * delta[nx, layer] * cos(theta[nx]) -
-                sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
+                2 * (phi_ne[nx, layer] / z_ne[nx, layer]) * cos(temp[nx]) -
+                sin(temp[nx]) * (2 * z_ne[nx, layer] * E + (Dr * q^2) * cos(temp[nx]))
         end
         # convert nonlinear term back to ultraspherical basis
         chebyshev_coeffs!(nonlinear, pSolver.x_dct_plan_theta)
@@ -52,7 +54,7 @@ discretization.
         for nx = 1:pSolver.N_grid
             nonlinear[nx] = (((l / 2)^2) / Dr) * temp[nx]
         end
-        @views theta = uhat_theta[slice_theta_layer(pSolver, layer)]
+        @views theta = uhat_theta_ne[slice_theta_layer(pSolver, layer)]
         # 2nd spatial derivative with ultraspherical differentiation matrix D2
         temp = pSolver.D2 * theta
         for nx = 1:pSolver.N_grid
@@ -66,12 +68,12 @@ discretization.
             @views temp[pSolver.N_grid-1] =
                 (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
                 pSolver.neumann[1]' *
-                uhat_theta[slice_theta_layer(pSolver, layer)] -
+                uhat_theta_ne[slice_theta_layer(pSolver, layer)] -
                 (pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]) *
                 pSolver.neumann[2]' *
-                uhat_theta[slice_theta_layer(pSolver, layer - 1)]
+                uhat_theta_ne[slice_theta_layer(pSolver, layer - 1)]
         end
-        if layer == pStackup.num_layer
+        if layer == pStackup.N_layer
             # Neumann BC with vacuum
             @views temp[pSolver.N_grid] = pSolver.neumann[2]' * theta
         else
@@ -80,12 +82,13 @@ discretization.
                 (
                     pStackup.gamma[layer] * 2 / pStackup.l[layer+1] * (
                         pSolver.neumann[1]' *
-                        uhat_theta[slice_theta_layer(pSolver, layer + 1)]
+                        uhat_theta_ne[slice_theta_layer(pSolver, layer + 1)]
                     )
                 ) + sin(
-                    pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)] -
+                    pSolver.dirichlet[2]' *
+                    uhat_theta_ne[slice_theta_layer(pSolver, layer)] -
                     pSolver.dirichlet[1]' *
-                    uhat_theta[slice_theta_layer(pSolver, layer + 1)],
+                    uhat_theta_ne[slice_theta_layer(pSolver, layer + 1)],
                 )
         end
         f[slice_theta_layer(pSolver, layer)] = temp
@@ -109,8 +112,9 @@ Applies ``\\hat{\\Theta}`` differential equation using 2nd-order finite
 difference discretization.
 """
 @inline function f_theta_finitediff!(
-    u_theta::AbstractVector{<:Number},
-    delta::Array{Float64},
+    u_theta_ne::AbstractVector{<:Number},
+    u_z_ne::AbstractVector{<:Number},
+    u_phi_ne::AbstractVector{<:Number},
     ne::Int,
     q::Float64,
     t::Float64,
@@ -119,12 +123,12 @@ difference discretization.
     f::Vector{<:Number},
 )::Nothing
     # energy term
-    E =
-        pSolver.complex_theta ? -2im * pSolver.energies[ne] :
-        2 * pi * t * (2 * pSolver.energies[ne] - 1)
+    E = pi * t * (2 * pSolver.energies[ne] - 1)
     # get theta_n/theta_s
-    for layer = 1:pStackup.num_layer
-        @views theta = u_theta[slice_theta_layer(pSolver, layer)]
+    for layer = 1:pStackup.N_layer
+        @views theta = u_theta_ne[slice_theta_layer(pSolver, layer)]
+        @views phi = u_phi_ne[slice_phi_layer(pSolver, layer)]
+        @views z = u_z_ne[slice_z_layer(pSolver, layer)]
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
         for nx = 2:pSolver.N_grid-1
@@ -132,8 +136,8 @@ difference discretization.
                 (-2.0 * theta[nx] + theta[nx-1] + theta[nx+1]) *
                 ((pSolver.N_grid - 1.0) / l)^2.0 +
                 (1.0 / Dr) * (
-                    2.0 * delta[nx, layer] * cos(theta[nx]) -
-                    sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
+                    2.0 * (phi[nx] / z[nx]) * cos(theta[nx]) -
+                    sin(theta[nx]) * (2 * z[nx] * E + (Dr * q^2) * cos(theta[nx]))
                 )
         end
         if layer == 1
@@ -157,7 +161,7 @@ difference discretization.
                     u_theta[slice_theta_layer(pSolver, layer - 1)[end-2]]
                 )
         end
-        if layer == pStackup.num_layer
+        if layer == pStackup.N_layer
             # Neumann BC with vacuum (forward/backward difference, 1/N^2 accuracy)
             # https://en.wikipedia.org/wiki/Finite_difference_coefficient
             f[slice_theta_layer(pSolver, layer)[end]] =
@@ -179,7 +183,7 @@ difference discretization.
 end
 
 """
-    function f_theta(
+    function f_theta_matsubara(
         uhat_theta::Vector{Float64},
         uhat_delta::Vector{Float64},
         q::Float64,
@@ -197,51 +201,32 @@ implement the function.
 """
 function f_theta(
     uhat_theta::Vector{Float64},
-    uhat_delta::Vector{Float64},
+    uhat_z::Vector{Float64},
+    uhat_phi::Vector{Float64},
+    theta::Array{<:Number},
+    z::Array{<:Number},
+    phi::Array{<:Number},
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Vector{<:Number}
+)::Vector{Float64}
     # evaluates equations for updating theta, assuming a fixed delta
     f = similar(uhat_theta)
-    f_ne = Vector{Float64}(undef, pSolver.N_grid * pStackup.num_layer)
-    theta = Vector{Float64}(undef, pSolver.N_grid)
+    f_ne = Vector{Float64}(undef, pSolver.N_grid * pStackup.N_layer)
     if pSolver.use_spectral
-        nonlinear = similar(theta)
-        temp = similar(theta)
-        cos_theta = similar(theta)
-        sin_theta = similar(theta)
-        delta_layer = Vector{Float64}(undef, pSolver.N_grid)
-    end
-    delta = Array{Float64}(undef, pSolver.N_grid, pStackup.num_layer)
-    for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            delta[:, layer] = zeros(pSolver.N_grid)
-        else
-            if pSolver.use_spectral
-                delta_layer = uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
-                    pSolver,
-                    pStackup,
-                    layer,
-                )]]
-                chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-                delta[:, layer] = delta_layer
-            else
-                @views delta[:, layer] =
-                    uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
-                        pSolver,
-                        pStackup,
-                        layer,
-                    )]]
-            end
-        end
+        nonlinear = Vector{Float64}(undef, pSolver.N_grid)
+        temp = similar(nonlinear)
     end
     for ne = 1:pSolver.N_energy
         if pSolver.use_spectral
             @views f_theta_ultraspherical!(
                 uhat_theta[slice_theta_ne(pSolver, pStackup, ne)],
-                delta,
+                uhat_z[slice_z_ne(pSolver, pStackup, ne)],
+                uhat_phi[slice_z_ne(pSolver, pStackup, ne)],
+                theta[:, ne, :],
+                z[:, ne, :],
+                phi[:, ne, :],
                 ne,
                 q,
                 t,
@@ -250,13 +235,12 @@ function f_theta(
                 f_ne,
                 nonlinear,
                 temp,
-                cos_theta,
-                sin_theta,
             )
         else
             @views f_theta_finitediff!(
                 uhat_theta[slice_theta_ne(pSolver, pStackup, ne)],
-                delta,
+                uhat_z[slice_z_ne(pSolver, pStackup, ne)],
+                uhat_phi[slice_phi_ne(pSolver, pStackup, ne)],
                 ne,
                 q,
                 t,
@@ -270,58 +254,27 @@ function f_theta(
     return f
 end
 
-"""
-    function f_theta_complex(
-        uhat_theta::Vector{ComplexF64},
-        delta::Array{Float64},
-        ne::Int,
-        q::Float64,
-        t::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Vector{ComplexF64}
-
-Applies ``\\hat{\\Theta}`` differential equation with quasiparticle energy
-formulation, using discretization set by `pSolver.use_spectral`. Inlines
-[f\\_theta\\_ultraspherical!](@ref) or [f\\_theta\\_finitediff\\!](@ref) to actually
-implement the function.
-
-``D\\partial_x^2\\Theta + (2iE - Dq^2\\cos\\Theta)\\sin\\Theta + 2\\Delta\\cos\\Theta``
-"""
-function f_theta_complex(
-    uhat_theta::Vector{ComplexF64},
-    delta::Array{Float64},
-    ne::Int,
-    q::Float64,
-    t::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Vector{ComplexF64}
-    f = similar(uhat_theta)
-    if pSolver.use_spectral
-        nonlinear = Array{ComplexF64}(undef, pSolver.N_grid)
-        temp = similar(nonlinear)
-        cos_theta = similar(temp)
-        sin_theta = similar(temp)
-        f_theta_ultraspherical!(
-            uhat_theta,
-            delta,
-            ne,
-            q,
-            t,
-            pSolver,
-            pStackup,
-            f,
-            nonlinear,
-            temp,
-            cos_theta,
-            sin_theta,
-        )
-    else
-        f_theta_finitediff!(uhat_theta, delta, ne, q, t, pSolver, pStackup, f)
-    end
-    return f
-end
+#function f_z(
+#    theta::Array{<:Number},
+#    z::Array{<:Number},
+#    phi::Array{<:Number},
+#    q::Float64,
+#    t::Float64,
+#    pSolver::SolverParameters,
+#    pStackup::StackupParameters,
+#)
+#    f = Vector{Float64}(undef, pSolver.size_order)
+#    for layer=1:pStackup.N_layer
+#        for ne=1:pSolver.N_energy
+#            for nx=1:pSolver.N_grid
+#                sum = 0
+#                for me=1:pSolver.N_energy
+#                end
+#                f[slice_z_layer(2 * pi * t * sum pStackup.lambda[abs(n - m)] * sin(theta[nx, ne, layer])
+#            end
+#        end
+#    end
+#end
 
 """
     function f_delta(
@@ -347,8 +300,8 @@ function f_delta(
 )::Vector{Float64}
     # evaluate self-consistency equation for updating delta, assuming a fixed theta
     f = similar(uhat_delta)
-    summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.num_S)
-    total = Array{Float64}(undef, pSolver.N_grid, pStackup.num_S)
+    summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.N_S)
+    total = Array{Float64}(undef, pSolver.N_grid, pStackup.N_S)
     theta_layer = Vector{Float64}(undef, pSolver.N_grid)
     delta_layer = similar(theta_layer)
     # omega = t * pi * (2 * n - 1) for n > 0
@@ -356,7 +309,7 @@ function f_delta(
     omega_c = 1000
     for ne = 1:pSolver.N_energy
         layer_index = 0
-        for layer = 1:pStackup.num_layer
+        for layer = 1:pStackup.N_layer
             if pStackup.is_N[layer]
                 continue
             end
@@ -387,13 +340,13 @@ function f_delta(
     for nx = 1:pSolver.N_grid
         total[nx, :] .= 0
         for ne = 1:pSolver.N_energy
-            for layer = 1:pStackup.num_S
+            for layer = 1:pStackup.N_S
                 total[nx, layer] += pSolver.matsubara_weights[ne] * summand[nx, ne, layer]
             end
         end
     end
     layer_index = 0
-    for layer = 1:pStackup.num_layer
+    for layer = 1:pStackup.N_layer
         if pStackup.is_N[layer]
             continue
         end
@@ -433,6 +386,29 @@ function f_usadel(
 )::Vector{<:Number}
     # evaluate both theta and delta to simultaneously solve
     f = similar(uhat)
+    delta = Array{Float64}(undef, pSolver.N_grid, pStackup.N_layer)
+    for layer = 1:pStackup.N_layer
+        if pStackup.is_N[layer]
+            delta[:, layer] = zeros(pSolver.N_grid)
+        else
+            if pSolver.use_spectral
+                delta_layer = uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
+                    pSolver,
+                    pStackup,
+                    layer,
+                )]]
+                chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
+                delta[:, layer] = delta_layer
+            else
+                @views delta[:, layer] =
+                    uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
+                        pSolver,
+                        pStackup,
+                        layer,
+                    )]]
+            end
+        end
+    end
     f[slice_delta(pSolver, pStackup)] = f_delta(
         uhat[slice_delta(pSolver, pStackup)],
         uhat[slice_theta(pSolver, pStackup)],
