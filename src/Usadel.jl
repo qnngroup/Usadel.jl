@@ -18,6 +18,7 @@ const me = 9.1093e-31 # kg
 include("numerics.jl")
 include("monien.jl")
 include("configuration.jl")
+include("indexing.jl")
 include("usadelequations.jl")
 include("solver.jl")
 

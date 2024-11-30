@@ -59,6 +59,7 @@ end
 function fig1_setup()
     N_grid = 32
     N_energy = 8
+    setprecision(512)
     use_spectral = true
     use_quadrature = true
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
