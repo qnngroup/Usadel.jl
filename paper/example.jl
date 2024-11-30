@@ -12,11 +12,13 @@ function solve_matsubara(
     use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
-    pNewton = IterativeParameters(1e-8, 0, 10)
-    pGCR = IterativeParameters(1e-8, 0, 300)
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
+    pNewton = IterativeParameters(1e-9, 0, 15)
+    pGCR = IterativeParameters(1e-9, 0, 300)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # simulation parameters
-    N_energy = 32
+    setprecision(4096)
+    #N_energy = use_quadrature ? 16 : 64
+    N_energy = 40
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
     u, _, gcr_iter, newton_err =
         solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pStackup, true)
@@ -47,9 +49,13 @@ function solve_sn_theta(
     use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    s_layer = Material(6.5e28, 4.0e-6, 40e-9, 9.0)
-    n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-    gamma = 0.1
+    #s_layer = Material(6.5e28, 4.0e-6, 40e-9, 9.0)
+    #n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
+    s_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
+    #n_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0*(1-10.0^(-0.00001)))
+    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.0)
+    #gamma = 0.1
+    gamma = 0.0
     N_grid = 32
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver =
@@ -105,12 +111,13 @@ function plot_theta(
     solver::Function,
     use_spectral::Bool,
     use_quadrature::Bool,
+    plot_fn::Function,
 )::Plots.Plot
     N_q = 5
     qlist = collect(range(0, q, Int(round(N_q * q + 1))))
     u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
     p = plot()
-    plot_theta!(p, u, 1, size(qlist, 1), pSolver, pStackup)
+    plot_fn(p, u, 1, size(qlist, 1), pSolver, pStackup)
     return p
 end
 

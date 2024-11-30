@@ -20,34 +20,87 @@ function Usadel.plot_theta!(
     xlist = []
     xoffset = 0
     for layer = 1:pStackup.num_layer
-        xlist = vcat(xlist, (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset)
+        xlist = (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset
         xoffset = xlist[end]
-    end
-    for ie = 1:pSolver.N_energy
-        thetalist = []
-        for layer = 1:pStackup.num_layer
-            thetalist = vcat(thetalist, sol_theta[:, ie, layer] .% (2 * pi))
+        for ie = 1:pSolver.N_energy
+            thetalist = sol_theta[:, ie, layer] .% (2 * pi)
+            label = ie < 7 ? L"\Theta(x,\omega_{%$(ie)})" : ""
+            plot!(
+                p,
+                xlist,
+                thetalist,
+                #markershape = :circle,
+                #markersize = 1.5,
+                #markerstrokewidth = 0.5,
+                linewidth = 1.5,
+                label = label,
+                legend = :bottomleft,
+                ylim = (-0.1, 0.1 + pi / 2),
+                color = ie,
+                palette = colors,
+                framestyle = :box,
+                #yticks = ([0:(pi/4):(pi/2);], ["0", "\\pi/4", "\\pi/2"]),
+            )
         end
-        label = ie < 7 ? L"\Theta(x,\omega_{%$(ie)})" : ""
-        plot!(
-            p,
-            xlist,
-            thetalist,
-            #markershape = :circle,
-            #markersize = 1.5,
-            #markerstrokewidth = 0.5,
-            linewidth = 1.5,
-            label = label,
-            legend = :bottomleft,
-            ylim = (-0.1, 0.1 + pi / 2),
-            color = ie,
-            palette = colors,
-            framestyle = :box,
-            yticks = ([0:(pi/4):(pi/2);], ["0", "\\pi/4", "\\pi/2"]),
-        )
     end
     xlabel!(p, L"x/\xi_c")
     ylabel!(p, L"\Theta")
+    nothing
+end
+
+function Usadel.plot_d2_theta!(
+    p::Plots.Plot,
+    u::Array{Float64},
+    t_plot::Int,
+    q_plot::Int,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters;
+    colors = :default,
+)::Nothing
+    sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup, true)
+    d2_theta = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
+    temp = zeros(pSolver.N_grid)
+    x_n =
+        pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
+        range(-1, 1, pSolver.N_grid)
+    xlist = []
+    xoffset = 0
+    for layer = 1:pStackup.num_layer
+        xlist = (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset
+        xoffset = xlist[end]
+        for ie = 1:pSolver.N_energy
+            thetalist = sol_theta[:, ie, layer] .% (2 * pi)
+            temp = thetalist
+            if pSolver.use_spectral
+                Usadel.chebyshev_coeffs!(temp, pSolver.x_dct_plan_theta)
+                temp = pSolver.S1S0 \ (pSolver.D2 * (temp .* (2 / pStackup.l[layer])^2))
+                Usadel.chebyshev_values!(temp, pSolver.x_dct_plan_theta)
+            else
+                temp =
+                    (-2 .* thetalist .+ thetalist[2:end] .+ thetalist[1:end-1]) .*
+                    ((pSolver.N_grid - 1) / pStackup.l[layer])^2.0
+            end
+            d2_theta[:, ie, layer] = temp
+        end
+        for ix = 1:pSolver.N_grid
+            label = L"\partial_x^2\Theta(%$(xlist[ix]),n)"
+            plot!(
+                p,
+                pSolver.energies,
+                abs.(d2_theta[ix, :, layer]),
+                linewidth = 1.5,
+                label = label,
+                legend = :bottomleft,
+                ylim = (1e-10, 1e1),
+                color = ix,
+                palette = colors,
+                framestyle = :box,
+                yaxis = :log,
+            )
+        end
+    end
+    xlabel!(p, L"n")
+    ylabel!(p, L"\partial_x^2\Theta")
     nothing
 end
 

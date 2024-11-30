@@ -1,6 +1,7 @@
 using Revise
 using Usadel
-using Plots
+using Plots;
+gr();
 using LaTeXStrings
 
 # benchmarking
@@ -15,15 +16,26 @@ using Dates
 using Plots.PlotMeasures
 
 # solver options
-pNewton = IterativeParameters(1e-8, 0, 10)
-pGCR = IterativeParameters(1e-8, 0, 200)
+pNewton = IterativeParameters(1e-9, 0, 15)
+pGCR = IterativeParameters(1e-9, 0, 300)
 pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
 
-s1 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
-s2 = Material(2.5e28, 1.0e-5, 20e-9, 4.0)
-n = Material(5.4e29, 2.0e-6, 10e-9, 0.0)
+s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
+s1 = Material(6.5e28, 4.0e-6, 4 * s0.xi, 9.0)
+s2 = Material(2.5e28, 1.0e-5, 3 * s0.xi, 4.0)
+n = Material(5.4e29, 4.0e-7, 2 * s0.xi, 0.0)
 sns_stackup = StackupParameters([s1, n, s2], [0.2, 0.5])
 s_stackup = StackupParameters([s1], [0.0])
+
+#ss_Tc_sweep = [StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc*(1-Tr))], [0.0]) for Tr in [0; 10 .^ range(-12, -2, 11)]]
+ss_Tc_sweep = [
+    StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * (1 - Tr))], [0.0]) for
+    Tr in [0; 10 .^ range(-1, -0.00001, 4)]
+]
+ss_gamma_sweep = [
+    StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * 0.999)], [gamma]) for
+    gamma in [0; 10 .^ range(0, 4, 5)]
+]
 
 dpi = 100 # fixed internal DPI
 cm_to_px = dpi / 2.54
@@ -46,18 +58,17 @@ end
 
 function fig1_setup()
     N_grid = 32
-    N_energy = 16
+    N_energy = 8
     use_spectral = true
     use_quadrature = true
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
     tlist = [0.09]
     qlist = [0.0]
-    u, _, _, _ = solve_usadel_simultaneous(tlist, qlist, 20, pSolver, sns_stackup, false)
+    u, _, _, _, _ = solve_usadel_simultaneous(tlist, qlist, 20, pSolver, sns_stackup, false)
     return u, pSolver, tlist, qlist
 end
 
-function fig1a()
-    u, pSolver, _, _ = fig1_setup()
+function fig1a(u, pSolver)
     p = plot()
     for interface in cumsum(sns_stackup.l[1:end-1])
         plot!(
@@ -72,16 +83,27 @@ function fig1a()
     n_color = Int(ceil(pSolver.N_energy * 1.3))
     colors = palette(cgrad(:default), n_color, rev = true)[n_color-pSolver.N_energy:end]
     plot_theta!(p, u, 1, 1, pSolver, sns_stackup, colors = colors)
-    resize_fig!(p, (9, 5.5))
     plot!(legend = false)
-    xlabel!(p, L"x/\xi_{c,1}")
-    savefig("images/fig1a.svg")
     return p
 end
 
-function fig1b()
-    Elist = collect(range(0.001, 4, 100))
-    #Elist = [range(0.001, 0.3, 50)]#; range(0.301, 0.8, 40); range(0.801, 1.5, 10); range(1.501, 2, 30); range(2.01, 5, 10)]
+function fig1b(u, pSolver, tlist, qlist)
+    Elist = collect(range(0.01, 2.5, 40))
+    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
+    theta, _, _ = solve_theta_quasiparticle_energies(
+        u[Usadel.slice_delta(pSolver, sns_stackup), :, :],
+        tlist,
+        qlist,
+        pSolverQE,
+        sns_stackup,
+        false,
+    )
+    p = plot()
+    plot_dos!(p, theta, 1, 1, pSolverQE, sns_stackup)
+    return p
+end
+
+function fig1c(u, pSolver, tlist, qlist)
     Elist = [
         range(0.001, 0.07, 5)
         range(0.07, 0.15, 20)
@@ -89,9 +111,8 @@ function fig1b()
         range(0.5, 0.8, 70)
         range(0.8, 1.7, 50)
         range(1.7, 1.9, 20)
-        range(1.9, 3, 20)
+        range(1.9, 5, 50)
     ]
-    u, pSolver, tlist, qlist = fig1_setup()
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, _, _ = solve_theta_quasiparticle_energies(
         u[Usadel.slice_delta(pSolver, sns_stackup), :, :],
@@ -107,10 +128,44 @@ function fig1b()
     colors =
         palette(cgrad(:grays), n_color)[Int(round(n_color / 2))-1:Int(round(n_color / 2))+1]
     for x_plot in xlist
-        plot_dos!(p, theta, 1, 1, x_plot, pSolverQE, sns_stackup, colors = colors)
+        that = split_thetahat(theta[:, 1, 1], pSolverQE, sns_stackup, true)
+        dos =
+            real.(
+                cos.(
+                    that[
+                        ((x_plot-1)%pSolverQE.N_grid)+1,
+                        :,
+                        1+Int(floor((x_plot - 1) / pSolverQE.N_grid)),
+                    ]
+                )
+            )
+        plot!(p, dos, pSolverQE.energies, linewidth = 1.5, label = "", palette = colors)
     end
-    resize_fig!(p, (6, 5.5))
-    savefig("images/fig1b.svg")
+    plot!(p, framestyle = :box, ymirror = true)
+    xlabel!(p, L"N_{\rm qp}(E)/N_{\rm qp}(0)")
+    ylabel!(p, L"E/k_BT_{c0}")
+    return p
+end
+
+function fig1()
+    u, pSolver, tlist, qlist = fig1_setup()
+    pa = fig1a(u, pSolver)
+    plot!(
+        pa,
+        xlim = (0, sum(sns_stackup.l)),
+        xlabel = "",
+        xticks = :none,
+        left_margin = 2mm,
+    )
+    pb = fig1b(u, pSolver, tlist, qlist)
+    plot!(pb, title = "", colorbar = false, left_margin = 2mm, bottom_margin = 2mm)
+    plot!(yticks = ([0:1:2;], [0, 1, 2]))
+    pc = fig1c(u, pSolver, tlist, qlist)
+    plot!(pc, ylim = (0, 4.7), bottom_margin = 2mm, right_margin = 2mm)
+    p = plot(pa, pb, pc, layout = @layout [[a{0.4h}; b{0.6h}] c{0.25w}])
+    resize_fig!(p, (14, 7))
+    plot!(p, dpi = 600)
+    savefig("images/fig1.svg")
     return p
 end
 
@@ -159,8 +214,12 @@ function compare_fd_us(N_energy)
             println("benchmarking finite difference method")
             pSolverRef = pSolverRefFD
         end
-        u_ref, _, _, _ =
+        u_ref, converged, _, _, _ =
             solve_usadel_simultaneous(tlist, qlist, 20, pSolverRef, sns_stackup, false)
+        if !converged
+            println("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
+            return nothing
+        end
         for (n, log2_N) in enumerate(log2_N_grid_list)
             println("    testing N_grid = $(2^log2_N)")
             if !spectral & (log2_N < log2_N_grid_FD_min)
@@ -175,17 +234,22 @@ function compare_fd_us(N_energy)
             end
             pSolver = SolverParameters(2^log2_N, N_energy, pJFNK, spectral, use_quadrature)
             println("    solving once to get solution")
-            u, _, _, _ =
+            u, converged, _, _, _ =
                 solve_usadel_simultaneous(tlist, qlist, 20, pSolver, sns_stackup, false)
-            println("    benchmarking")
-            performance[disc_i, n] = @benchmark solve_usadel_simultaneous(
-                $tlist,
-                $qlist,
-                20,
-                $pSolver,
-                $sns_stackup,
-                false,
-            )
+            if converged
+                println("    benchmarking")
+                performance[disc_i, n] = @benchmark solve_usadel_simultaneous(
+                    $tlist,
+                    $qlist,
+                    20,
+                    $pSolver,
+                    $sns_stackup,
+                    false,
+                )
+            else
+                println("    did not converge, skipping benchmark")
+                performance[sum_i, stackup_i, n] = nothing
+            end
             for (qi, q) in enumerate(qlist)
                 error[disc_i, n, qi] = 0
                 norm_ref = 0
@@ -237,61 +301,76 @@ function compare_fd_us(N_energy)
     return performance, error, fname
 end
 
-function compare_unit_quad(N_grid)
-    setprecision(4096)
+function compare_unit_quad(N_grid, stackup_list)
+    #setprecision(1024)
+    setprecision(2048) # required for N_energy_ref > 80
     # energy discretization sweep
-    N_energy_list = Int.(round.(2 .^ range(0, 7, 15)))[2:end]
-    N_energy_quad_max = 64
+    N_energy_list = unique(Int.(round.(2 .^ range(0, 7, 12))))
+    N_energy_quad_max = 85
+    N_energy_ref = 90
     # temperature sweep
-    tlist = [0.01]
+    tlist = [0.1]
     use_spectral = true
     # use 100 values of q to get an accurate timing measurement
     N_q = 10
-    qlist = collect(range(0, 0.6, N_q))
+    qlist = collect(range(0, 0.1, N_q))
     # configuration for reference solutions
     println("computing reference configuration, this may take some time")
-    pSolverRef = SolverParameters(N_grid, 2 * N_energy_quad_max, pJFNK, use_spectral, true)
+    pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, use_spectral, true)
     # allocate arrays for results
-    performance = Array{Any}(nothing, 2, length(N_energy_list))
-    error = zeros(2, length(N_energy_list), N_q)
+    performance = Array{Any}(nothing, 2, length(stackup_list), length(N_energy_list))
+    error = zeros(2, length(stackup_list), length(N_energy_list), N_q)
     # do comparison
-    u_ref, _, _, _ =
-        solve_usadel_simultaneous(tlist, qlist, 20, pSolverRef, sns_stackup, false)
-    for (sum_i, quadrature) in enumerate((true, false))
-        if quadrature
-            println("benchmarking quadrature method")
-        else
-            println("benchmarking unit-spaced method")
+    for (stackup_i, stackup) in enumerate(stackup_list)
+        u_ref, converged, _, _, _ =
+            solve_usadel_simultaneous(tlist, qlist, 20, pSolverRef, stackup, false)
+        if !converged
+            println("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
+            return nothing
         end
-        for (n, N_energy) in enumerate(N_energy_list)
-            if quadrature & (N_energy > N_energy_quad_max)
-                error[sum_i, n, :] .= NaN
-                continue
+        for (sum_i, quadrature) in enumerate((true, false))
+            if quadrature
+                println("benchmarking quadrature method")
+            else
+                println("benchmarking unit-spaced method")
             end
-            println("    testing N_energy = $(N_energy)")
-            pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, quadrature)
-            println("    solving once to get solution")
-            u, _, _, _ =
-                solve_usadel_simultaneous(tlist, qlist, 20, pSolver, sns_stackup, false)
-            println("    benchmarking")
-            performance[sum_i, n] = @benchmark solve_usadel_simultaneous(
-                $tlist,
-                $qlist,
-                20,
-                $pSolver,
-                $sns_stackup,
-                false,
-            )
-            for (qi, q) in enumerate(qlist)
-                error[sum_i, n, qi] = 0
-                norm_ref = 0
-                _, delta = split_uhat(u[:, 1, qi], pSolver, sns_stackup, false)
-                _, delta_ref = split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup, false)
-                for layer = 1:sns_stackup.num_layer
-                    error[sum_i, n, qi] += norm(delta[:, layer] - delta_ref[:, layer], 2)
-                    norm_ref = norm(delta_ref[:, layer], 2)
+            for (n, N_energy) in enumerate(N_energy_list)
+                if quadrature & (N_energy > N_energy_quad_max)
+                    error[sum_i, stackup_i, n, :] .= NaN
+                    continue
                 end
-                error[sum_i, n, qi] /= norm_ref
+                println("    testing N_energy = $(N_energy)")
+                pSolver =
+                    SolverParameters(N_grid, N_energy, pJFNK, use_spectral, quadrature)
+                println("    solving once to get solution")
+                u, converged, _, _, _ =
+                    solve_usadel_simultaneous(tlist, qlist, 20, pSolver, stackup, false)
+                if converged
+                    println("    benchmarking")
+                    performance[sum_i, stackup_i, n] = @benchmark solve_usadel_simultaneous(
+                        $tlist,
+                        $qlist,
+                        20,
+                        $pSolver,
+                        $stackup,
+                        false,
+                    )
+                else
+                    println("    did not converge, skipping benchmark")
+                    performance[sum_i, stackup_i, n] = nothing
+                end
+                for (qi, q) in enumerate(qlist)
+                    error[sum_i, stackup_i, n, qi] = 0
+                    norm_ref = 0
+                    _, delta = split_uhat(u[:, 1, qi], pSolver, stackup, false)
+                    _, delta_ref = split_uhat(u_ref[:, 1, qi], pSolverRef, stackup, false)
+                    for layer = 1:stackup.num_layer
+                        error[sum_i, stackup_i, n, qi] +=
+                            norm(delta[:, layer] - delta_ref[:, layer], 2)
+                        norm_ref = norm(delta_ref[:, layer], 2)
+                    end
+                    error[sum_i, stackup_i, n, qi] /= norm_ref
+                end
             end
         end
     end
@@ -306,6 +385,7 @@ function compare_unit_quad(N_grid)
         N_q,
         qlist,
         pSolverRef,
+        stackup_list,
         performance,
         error,
     )
@@ -333,7 +413,7 @@ function fig2a(fname)
             p,
             us_times,
             error[1, 1:us_end, 1],
-            markershape = :circle,
+            markershape = :utriangle,
             markersize = 2,
             label = "ultraspherical",
         )
@@ -345,15 +425,21 @@ function fig2a(fname)
             markersize = 2,
             label = "finite difference",
         )
-        plot!(yaxis = :log, xaxis = :log)
+        plot!(p, yaxis = :log, xaxis = :log)
+        plot!(p, ylim = (1e-16, 1e2), ytick = 10.0 .^ collect(-16:4:0))
+        plot!(p, legend = :topright, framestyle = :box)
     end
-    xlabel!("runtime [s]")
-    ylabel!("relative error")
+    xlabel!(p, "runtime [s]")
+    ylabel!(p, "relative error")
+    plot!(p, size = (300, 200))
     return p
 end
 
 function fig2b(fname)
     # compare unit spaced and quadrature Matsubara sum techniques
+    # N_grid = 8 -> "data/error_results_unit_vs_quad_2024-11-18T13:21:38.668.jld2"
+    # N_grid = 8 -> "data/error_results_unit_vs_quad_2024-11-18T15:15:53.641.jld2"
+    #   good visualization for how changing Tc,S' for SS' bilayer destroys the convergence
     p = plot()
     jldopen(fname, "r") do file
         performance = file["performance"]
@@ -362,28 +448,48 @@ function fig2b(fname)
         N_energy_list = file["N_energy_list"]
         N_energy_quad_max = file["N_energy_quad_max"]
         qlist = file["qlist"]
+        stackup_list = file["stackup_list"]
         quad_end = sum(N_energy_list .<= N_energy_quad_max)
-        quad_times = getfield.(minimum.(performance[1, 1:quad_end]), :time) / 1e9 / N_q
-        unit_times = getfield.(minimum.(performance[2, :]), :time) / 1e9 / N_q
+        quad_times = getfield.(minimum.(performance[1, :, 1:quad_end]), :time) / 1e9 / N_q
+        unit_times = zeros(size(performance, 2), size(performance, 3))
+        for i = 1:size(performance, 2)
+            for j = 1:size(performance, 3)
+                if !(
+                    isnothing(performance[2, i, j]) ||
+                    typeof(performance[2, i, j]) == Float64
+                )
+                    unit_times[i, j] =
+                        getfield(minimum(performance[2, i, j]), :time) / 1e9 / N_q
+                end
+            end
+        end
         plot!(
             p,
-            quad_times,
-            error[1, 1:quad_end, 1:end],
+            quad_times',
+            error[1, :, 1:quad_end, 1]',
             markershape = :utriangle,
             markersize = 2,
-            label = qlist',
+            label = "quadrature",
         )
         plot!(
             p,
-            unit_times,
-            error[2, :, 1:end],
+            unit_times',
+            error[2, :, :, 1]',
             markershape = :circle,
             markersize = 2,
-            label = qlist',
+            label = "unit-spaced",
         )
-        plot!(yaxis = :log, xaxis = :log)
+        plot!(p, yaxis = :log, xaxis = :log)
+        plot!(p, ylim = (1e-16, 1e2), ytick = 10.0 .^ collect(-16:4:2))
+        #plot!(p, legend=:bottomleft, framestyle=:box)
+        plot!(p, legend = false, framestyle = :box)
+        mintime =
+            min(minimum(quad_times[quad_times.>0]), minimum(unit_times[unit_times.>0]))
+        maxtime = max(maximum(quad_times), maximum(unit_times))
+        plot!(p, xlim = (mintime / 2, maxtime * 2))
     end
-    xlabel!("runtime [s]")
-    ylabel!("relative error")
+    xlabel!(p, "runtime [s]")
+    ylabel!(p, "relative error")
+    plot!(p, size = (300, 200))
     return p
 end
