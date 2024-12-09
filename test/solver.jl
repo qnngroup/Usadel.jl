@@ -2,7 +2,8 @@ using Usadel
 using Test
 using LinearAlgebra
 
-function check_newton_convergence(newton_err::Array{Array{Float64}})
+function check_newton_convergence(converged::Bool, newton_err::Array{Array{Float64}})
+    @test converged
     for i = 1:size(newton_err, 1)
         for j = 1:size(newton_err, 2)
             for k = 1:size(newton_err, 3)
@@ -98,9 +99,9 @@ function check_matsubara(
     pStackup::StackupParameters,
 )
     # calculate solutions with Matsubara formalism
-    u, _, _, newton_err =
+    u, converged, _, _, newton_err =
         solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pStackup, false)
-    check_newton_convergence(newton_err)
+    check_newton_convergence(converged, newton_err)
     if pStackup.num_layer == 3
         check_gap_fit(
             u,
@@ -140,7 +141,7 @@ function check_quasiparticle_energy(
     # requires running check_matsubara_sn() first to calculate Delta(x)
     Elist = collect(range(0.1, 5, 64))
     pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
-    theta, _, newton_err = solve_theta_quasiparticle_energies(
+    theta, converged, _, newton_err = solve_theta_quasiparticle_energies(
         u[Usadel.slice_delta(pSolver, pStackup), :, :],
         tlist,
         qlist,
@@ -148,7 +149,7 @@ function check_quasiparticle_energy(
         pStackup,
         false,
     )
-    check_newton_convergence(newton_err)
+    check_newton_convergence(converged, newton_err)
     if pStackup.num_layer == 3
         check_dos(
             u,

@@ -176,7 +176,7 @@ end
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         progress_bar::Bool,
-    )::Tuple{Array{Float64},Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+    )::Tuple{Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently, given a list
 of reduced temperatures `tlist` and gauge-invariant momenta `qlist`. Uses
@@ -328,7 +328,7 @@ end
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         progress_bar::Bool,
-    )::Tuple{Array{ComplexF64},Array{Array{Int}},Array{Array{Float64}}}
+    )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Usadel equations in terms of quasiparticle energies specified by
 `pSolver.energies`, over a list of reduced temperatures `tlist` and
