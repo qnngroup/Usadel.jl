@@ -125,7 +125,6 @@ function Usadel.plot_dos!(
                 ]
             )
         )
-    #plot!(p, pSolver.energies, dos, markershape = :circle, markersize = 1.5, label = "", palette = colors, markerstrokewidth = 0.2)
     plot!(p, pSolver.energies, dos, linewidth = 1.5, label = "", palette = colors)
     plot!(p, framestyle = :box)
     xlabel!(p, L"E/k_BT_{c0}")
