@@ -273,7 +273,11 @@ function split_zphi(
             for ne = 1:pSolver.N_matsubara
                 # same slice for Z and phi
                 zphi_arr[:, ne, layer] =
-                    zphi[slice_z_ne(pSolver, pStackup, ne)[slice_z_layer(pSolver, layer)]]
+                    zphi[slice_z_ne(pSolver, pStackup, ne)[slice_z_layer(
+                        pSolver,
+                        pStackup,
+                        layer,
+                    )]]
             end
         end
     end
@@ -334,15 +338,23 @@ function generate_uhat!(
     # keep track of which S layer we're on
     s_layer_index = 0
     for layer = 1:pStackup.N_layer
+        if !pStackup.is_N[layer]
+            s_layer_index += 1
+        end
         for ne = 1:pSolver.N_matsubara
             if !pStackup.is_N[layer]
                 # Z, phi
-                s_layer_index += 1
                 z_layer = z[:, ne, s_layer_index]
                 phi_layer = phi[:, ne, s_layer_index]
                 # same slice for z/phi
                 slice_ne = slice_z_ne(pSolver, pStackup, ne)
-                slice_layer = slice_ne[slice_z_layer(pSolver, layer)]
+                slice_layer = slice_ne[slice_z_layer(pSolver, pStackup, layer)]
+                if (pSolver.use_spectral)
+                    reverse!(z_layer)
+                    reverse!(phi_layer)
+                    chebyshev_coeffs!(z_layer, pSolver.dct_plan)
+                    chebyshev_coeffs!(phi_layer, pSolver.dct_plan)
+                end
                 uhat[slice_z(pSolver, pStackup)[slice_layer]] = z_layer
                 uhat[slice_phi(pSolver, pStackup)[slice_layer]] = phi_layer
             end
@@ -352,7 +364,7 @@ function generate_uhat!(
             theta_layer = theta[:, ne, layer]
             if (pSolver.use_spectral)
                 reverse!(theta_layer)
-                chebyshev_coeffs!(theta_layer, pSolver.x_dct_plan_theta)
+                chebyshev_coeffs!(theta_layer, pSolver.dct_plan)
             end
             uhat[slice_theta(pSolver, pStackup)[slice_layer]] = theta_layer
         end

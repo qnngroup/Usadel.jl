@@ -128,7 +128,7 @@ difference discretization.
     for layer = 1:pStackup.N_layer
         @views theta = u_theta_ne[slice_theta_layer(pSolver, layer)]
         @views phi = u_phi_ne[slice_phi_layer(pSolver, layer)]
-        @views z = u_z_ne[slice_z_layer(pSolver, layer)]
+        @views z = u_z_ne[slice_z_layer(pSolver, pStackup, layer)]
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
         for nx = 2:pSolver.N_grid-1
@@ -282,20 +282,32 @@ function f_zphi(
     f_z = Vector{Float64}(undef, size_z)
     f_phi = Vector{Float64}(undef, size_z)
     for layer = 1:pStackup.N_layer
-        layer_slice = slice_z_layer(pSolver, layer)
+        layer_slice = slice_z_layer(pSolver, pStackup, layer)
+        Tr2 = pStackup.Tr[layer]^2
+        l0 = pStackup.layers[layer].lambda0
         for ne = 1:pSolver.N_matsubara
             ne_slice = slice_z_ne(pSolver, pStackup, ne)
             for nx = 1:pSolver.N_grid
                 sin_sum = 0
                 for me = 1:pSolver.N_matsubara
+                    # omega0 ~ Tc^2/lambda0
+                    lambda =
+                        Tr2 / (
+                            Tr2 / l0 +
+                            (
+                                pi *
+                                t *
+                                2 *
+                                (
+                                    pSolver.matsubara_indices[ne] -
+                                    pSolver.matsubara_indices[me]
+                                )
+                            )^2
+                        )
                     sin_sum +=
-                        pSolver.matsubara_weights[me] *
-                        pStackup.lambda[abs(n - m)] *
-                        sin(theta[nx, ne, layer])
+                        pSolver.matsubara_weights[me] * lambda * sin(theta[nx, ne, layer])
                     cos_sum +=
-                        pSolver.matsubara_weights[me] *
-                        pStackup.lambda[abs(n - m)] *
-                        cos(theta[nx, ne, layer])
+                        pSolver.matsubara_weights[me] * lambda * cos(theta[nx, ne, layer])
                 end
                 @views f_z[ne_slice[layer_slice[nx]]] =
                     pi *

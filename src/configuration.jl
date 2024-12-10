@@ -12,6 +12,7 @@ struct Material
     xi::Float64 # coherence length in m
     N0::Float64 # single-spin electron density of states at fermi level in normal state in 1/J/m^3
     Tc::Float64 # critical temperature in Kelvin
+    lambda0::Float64 # mass enhancement parameter from Eliashberg spectral function (unitless)
     @doc """
         function Material(
             n::Float64,
@@ -26,12 +27,12 @@ struct Material
 
     If `Tc` is zero, then the material is assumed to be a normal metal.
     """
-    function Material(n::Float64, rho::Float64, d::Float64, Tc::Float64)
+    function Material(n::Float64, rho::Float64, d::Float64, Tc::Float64, lambda0::Float64)
         vf = hbar * (3 * pi * n)^(1 / 3) / me
         l = me * vf / (n * e^2 * rho)
         D = vf * l / 3
         N0 = 1 / (2 * rho * e^2 * D)
-        return new(n, rho, d, D, vf, sqrt(hbar * D / (2 * kB * Tc)), N0, Tc)
+        return new(n, rho, d, D, vf, sqrt(hbar * D / (2 * kB * Tc)), N0, Tc, lambda0)
     end
 end
 

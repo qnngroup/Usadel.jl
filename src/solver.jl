@@ -1,5 +1,3 @@
-# functions for actually solving the bilayer
-
 """
     function theta_jacobian(
         uhat::Vector{<:Number},
@@ -290,7 +288,7 @@ function calculate_current(
                 layer,
             )]]
             if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.x_dct_plan_theta)
+                chebyshev_values!(theta_layer, pSolver.dct_plan)
             end
             l = pStackup.l[layer] / pStackup.l_tot
             DrNr = pStackup.Dr[layer] * pStackup.Nr[layer]
@@ -317,7 +315,7 @@ function calculate_current(
         # perform integration by transforming to coefficient space and using
         # analytic expression for integral of Chebyshev basis polynomials
         j = q * t * (sum_sin2_theta)
-        chebyshev_coeffs!(j, pSolver.x_dct_plan_delta)
+        chebyshev_coeffs!(j, pSolver.dct_plan)
         current = sum(pSolver.x_int_Tn .* j) / 2
     else
         current = q * t * trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta)
