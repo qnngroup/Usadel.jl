@@ -111,7 +111,7 @@ Get indices for ``Z``, to index into an unknown vector ``u`` or
     pStackup::StackupParameters,
 )::UnitRange{Int64}
     offset = size_theta(pSolver, pStackup) + 1
-    return offset:(offset+size_order(pSolver, pStackup))
+    return offset:(offset-1+size_order(pSolver, pStackup))
 end
 
 """
@@ -265,7 +265,7 @@ function split_zphi(
     fill_elem::Float64,
 )::Array{Float64}
     zphi_arr =
-        Array{eltype(zphihat)}(undef, pSolver.N_grid, pSolver.N_matsubara, pStackup.N_layer)
+        Array{eltype(zphi)}(undef, pSolver.N_grid, pSolver.N_matsubara, pStackup.N_layer)
     for layer = 1:pStackup.N_layer
         if (pStackup.is_N[layer])
             zphi_arr[:, :, layer] = fill_elem .* ones(pSolver.N_grid, pSolver.N_matsubara)
@@ -301,7 +301,7 @@ function split_uhat(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     reverse_output::Bool,
-)::Tuple{Array{Float64},Array{Float64}}
+)::Tuple{Array{Float64},Array{Float64},Array{Float64}}
     theta = split_thetahat(
         uhat[slice_theta(pSolver, pStackup)],
         pSolver,
@@ -309,7 +309,7 @@ function split_uhat(
         reverse_output,
     )
     z = split_zphi(uhat[slice_z(pSolver, pStackup)], pSolver, pStackup, 1.0)
-    phi = split_phihat(uhat[slice_phi(pSolver, pStackup)], pSolver, pStackup, 0.0)
+    phi = split_zphi(uhat[slice_phi(pSolver, pStackup)], pSolver, pStackup, 0.0)
     return theta, z, phi
 end
 

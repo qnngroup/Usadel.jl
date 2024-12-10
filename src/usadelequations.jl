@@ -35,21 +35,20 @@ discretization.
     nonlinear::Vector{Float64},
     temp::Vector{Float64},
 )::Nothing
-    # energy term
-    E = pi * t * (2 * pSolver.matsubara_indices[ne] - 1)
-    # get theta_n/theta_s
+    omega_ne = pi * t * (2 * pSolver.matsubara_indices[ne] - 1)
     for layer = 1:pStackup.N_layer
-        temp = theta[:, layer]
+        temp = theta_ne[:, layer]
         chebyshev_values!(temp, pSolver.dct_plan)
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
         for nx = 1:pSolver.N_grid
             nonlinear[nx] =
                 2 * (phi_ne[nx, layer] / z_ne[nx, layer]) * cos(temp[nx]) -
-                sin(temp[nx]) * (2 * z_ne[nx, layer] * E + (Dr * q^2) * cos(temp[nx]))
+                sin(temp[nx]) *
+                (2 * z_ne[nx, layer] * omega_ne + (Dr * q^2) * cos(temp[nx]))
         end
         # convert nonlinear term back to ultraspherical basis
-        chebyshev_coeffs!(nonlinear, pSolver.x_dct_plan_theta)
+        chebyshev_coeffs!(nonlinear, pSolver.dct_plan)
         temp = pSolver.S1S0 * nonlinear
         for nx = 1:pSolver.N_grid
             nonlinear[nx] = (((l / 2)^2) / Dr) * temp[nx]
@@ -123,7 +122,7 @@ difference discretization.
     f::Vector{Float64},
 )::Nothing
     # energy term
-    E = pi * t * (2 * pSolver.matsubara_indices[ne] - 1)
+    omega_ne = pi * t * (2 * pSolver.matsubara_indices[ne] - 1)
     # get theta_n/theta_s
     for layer = 1:pStackup.N_layer
         @views theta = u_theta_ne[slice_theta_layer(pSolver, layer)]
@@ -137,7 +136,7 @@ difference discretization.
                 ((pSolver.N_grid - 1.0) / l)^2.0 +
                 (1.0 / Dr) * (
                     2.0 * (phi[nx] / z[nx]) * cos(theta[nx]) -
-                    sin(theta[nx]) * (2 * z[nx] * E + (Dr * q^2) * cos(theta[nx]))
+                    sin(theta[nx]) * (2 * z[nx] * omega_ne + (Dr * q^2) * cos(theta[nx]))
                 )
         end
         if layer == 1
@@ -183,7 +182,7 @@ difference discretization.
 end
 
 """
-    function f_theta_matsubara(
+    function f_theta(
         uhat_theta::Vector{Float64},
         uhat_delta::Vector{Float64},
         q::Float64,
@@ -270,7 +269,7 @@ Returns tuple `f_z`, `f_phi` equal to the error for ``Z`` and ``\\phi``
 respectively.
 """
 function f_zphi(
-    theta::Array{},
+    theta::Array{Float64},
     z::Array{Float64},
     phi::Array{Float64},
     q::Float64,
@@ -289,21 +288,11 @@ function f_zphi(
             ne_slice = slice_z_ne(pSolver, pStackup, ne)
             for nx = 1:pSolver.N_grid
                 sin_sum = 0
+                cos_sum = 0
                 for me = 1:pSolver.N_matsubara
+                    dn = pSolver.matsubara_indices[ne] - pSolver.matsubara_indices[me]
                     # omega0 ~ Tc^2/lambda0
-                    lambda =
-                        Tr2 / (
-                            Tr2 / l0 +
-                            (
-                                pi *
-                                t *
-                                2 *
-                                (
-                                    pSolver.matsubara_indices[ne] -
-                                    pSolver.matsubara_indices[me]
-                                )
-                            )^2
-                        )
+                    lambda = Tr2 / (Tr2 / l0 + (pi * t * 2 * dn)^2)
                     sin_sum +=
                         pSolver.matsubara_weights[me] * lambda * sin(theta[nx, ne, layer])
                     cos_sum +=
@@ -346,33 +335,23 @@ function f_usadel(
 )::Vector{Float64}
     # evaluate both theta and delta to simultaneously solve
     f = similar(uhat)
-    uhat[slice_theta(pSolver, pStackup)]
+    uhat_theta = uhat[slice_theta(pSolver, pStackup)]
+    uhat_z = uhat[slice_z(pSolver, pStackup)]
+    uhat_phi = uhat[slice_phi(pSolver, pStackup)]
     theta, z, phi = split_uhat(uhat, pSolver, pStackup, false)
     f[slice_theta(pSolver, pStackup)] = f_theta(
-        uhat_theta::Vector{Float64},
-        theta::Array{Float64},
-        uhat_z::Vector{Float64},
-        uhat_phi::Vector{Float64},
-        z::Array{Float64},
-        phi::Array{Float64},
-        q::Float64,
-        t::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
         uhat[slice_theta(pSolver, pStackup)],
+        uhat[slice_z(pSolver, pStackup)],
+        uhat[slice_phi(pSolver, pStackup)],
+        theta,
         z,
+        phi,
         q,
         t,
         pSolver,
         pStackup,
     )
-    f[slice_z(pSolver, pStackup)], f[slice_phi(pSolver, pStackup)] = f_zphi(
-        uhat[slice_theta(pSolver, pStackup)],
-        uhat[slice_delta(pSolver, pStackup)],
-        q,
-        t,
-        pSolver,
-        pStackup,
-    )
+    f[slice_z(pSolver, pStackup)], f[slice_phi(pSolver, pStackup)] =
+        f_zphi(theta, z, phi, q, t, pSolver, pStackup)
     return f
 end
