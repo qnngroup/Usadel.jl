@@ -2,6 +2,7 @@ using Revise
 using Usadel
 using Plots
 using LaTeXStrings
+using JLD2
 
 function solve_matsubara(
     tlist::Vector{Float64},
@@ -34,7 +35,7 @@ function solve_equilibrium_theta(
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
-    N_grid = 8
+    N_grid = 4
     pStackup = StackupParameters([layer], [0.0])
     u, pSolver =
         solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
@@ -104,6 +105,38 @@ function solve_heterojunction_theta(
         solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
     return u, pSolver, pStackup
 end
+
+function save_matsubara(
+    u::Array{Float64},
+    t::Float64,
+    qlist::Vector{Float64},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)
+    omega_n = pi * t .* (2 * pSolver.energies .- 1)
+    theta_q = zeros(pSolver.N_energy, size(qlist, 1))
+    for qi = 1:size(qlist, 1)
+        sol_theta, _ = split_uhat(u[:, 1, qi], pSolver, pStackup, true)
+        theta_q[:, qi] = sol_theta[1, :, 1]
+    end
+    jldsave("matsubara.jld2"; qlist, omega_n, theta_q)
+end
+
+function save_realaxis(
+    u::Array{ComplexF64},
+    qlist::Vector{Float64},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)
+    Elist = pSolver.energies
+    theta_q = zeros(ComplexF64, pSolver.N_energy, size(qlist, 1))
+    for qi = 1:size(qlist, 1)
+        theta = split_thetahat(u[:, 1, qi], pSolver, pStackup, true)
+        theta_q[:, qi] = theta[1, :, 1]
+    end
+    jldsave("realaxis.jld2"; qlist, Elist, theta_q)
+end
+
 
 function plot_theta(
     t::Float64,
