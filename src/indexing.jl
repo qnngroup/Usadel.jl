@@ -349,12 +349,6 @@ function generate_uhat!(
                 # same slice for z/phi
                 slice_ne = slice_z_ne(pSolver, pStackup, ne)
                 slice_layer = slice_ne[slice_z_layer(pSolver, pStackup, layer)]
-                if (pSolver.use_spectral)
-                    reverse!(z_layer)
-                    reverse!(phi_layer)
-                    chebyshev_coeffs!(z_layer, pSolver.dct_plan)
-                    chebyshev_coeffs!(phi_layer, pSolver.dct_plan)
-                end
                 uhat[slice_z(pSolver, pStackup)[slice_layer]] = z_layer
                 uhat[slice_phi(pSolver, pStackup)[slice_layer]] = phi_layer
             end

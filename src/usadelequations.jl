@@ -38,7 +38,6 @@ discretization.
     omega_ne = pi * t * (2 * pSolver.matsubara_indices[ne] - 1)
     for layer = 1:pStackup.N_layer
         temp = theta_ne[:, layer]
-        chebyshev_values!(temp, pSolver.dct_plan)
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
         for nx = 1:pSolver.N_grid
@@ -126,7 +125,7 @@ difference discretization.
     # get theta_n/theta_s
     for layer = 1:pStackup.N_layer
         @views theta = u_theta_ne[slice_theta_layer(pSolver, layer)]
-        @views phi = u_phi_ne[slice_phi_layer(pSolver, layer)]
+        @views phi = u_phi_ne[slice_phi_layer(pSolver, pStackup, layer)]
         @views z = u_z_ne[slice_z_layer(pSolver, pStackup, layer)]
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
@@ -151,13 +150,13 @@ difference discretization.
                     pStackup.l[layer-1] / pStackup.l[layer] * pStackup.Dr[layer] /
                     pStackup.Dr[layer-1] * pStackup.Nr[layer] / pStackup.Nr[layer-1]
                 ) * (
-                    -3 * u_theta[slice_theta_layer(pSolver, layer)[1]] +
-                    4 * u_theta[slice_theta_layer(pSolver, layer)[2]] -
-                    u_theta[slice_theta_layer(pSolver, layer)[3]]
+                    -3 * u_theta_ne[slice_theta_layer(pSolver, layer)[1]] +
+                    4 * u_theta_ne[slice_theta_layer(pSolver, layer)[2]] -
+                    u_theta_ne[slice_theta_layer(pSolver, layer)[3]]
                 ) - (
-                    3 * u_theta[slice_theta_layer(pSolver, layer - 1)[end]] -
-                    4 * u_theta[slice_theta_layer(pSolver, layer - 1)[end-1]] +
-                    u_theta[slice_theta_layer(pSolver, layer - 1)[end-2]]
+                    3 * u_theta_ne[slice_theta_layer(pSolver, layer - 1)[end]] -
+                    4 * u_theta_ne[slice_theta_layer(pSolver, layer - 1)[end-1]] +
+                    u_theta_ne[slice_theta_layer(pSolver, layer - 1)[end-2]]
                 )
         end
         if layer == pStackup.N_layer
@@ -169,12 +168,12 @@ difference discretization.
             # Dirichlet continuity BC (1/N^2 accuracy)
             f[slice_theta_layer(pSolver, layer)[end]] =
                 (pStackup.gamma[layer] * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]) * (
-                    -1.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[1]] +
-                    2 * u_theta[slice_theta_layer(pSolver, layer + 1)[2]] -
-                    0.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[3]]
+                    -1.5 * u_theta_ne[slice_theta_layer(pSolver, layer + 1)[1]] +
+                    2 * u_theta_ne[slice_theta_layer(pSolver, layer + 1)[2]] -
+                    0.5 * u_theta_ne[slice_theta_layer(pSolver, layer + 1)[3]]
                 ) + sin(
-                    u_theta[slice_theta_layer(pSolver, layer)[end]] -
-                    u_theta[slice_theta_layer(pSolver, layer + 1)[1]],
+                    u_theta_ne[slice_theta_layer(pSolver, layer)[end]] -
+                    u_theta_ne[slice_theta_layer(pSolver, layer + 1)[1]],
                 )
         end
     end
@@ -294,9 +293,9 @@ function f_zphi(
                     # omega0 ~ Tc^2/lambda0
                     lambda = Tr2 / (Tr2 / l0 + (pi * t * 2 * dn)^2)
                     sin_sum +=
-                        pSolver.matsubara_weights[me] * lambda * sin(theta[nx, ne, layer])
+                        pSolver.matsubara_weights[me] * lambda * sin(theta[nx, me, layer])
                     cos_sum +=
-                        pSolver.matsubara_weights[me] * lambda * cos(theta[nx, ne, layer])
+                        pSolver.matsubara_weights[me] * lambda * cos(theta[nx, me, layer])
                 end
                 @views f_z[ne_slice[layer_slice[nx]]] =
                     pi *
@@ -335,9 +334,6 @@ function f_usadel(
 )::Vector{Float64}
     # evaluate both theta and delta to simultaneously solve
     f = similar(uhat)
-    uhat_theta = uhat[slice_theta(pSolver, pStackup)]
-    uhat_z = uhat[slice_z(pSolver, pStackup)]
-    uhat_phi = uhat[slice_phi(pSolver, pStackup)]
     theta, z, phi = split_uhat(uhat, pSolver, pStackup, false)
     f[slice_theta(pSolver, pStackup)] = f_theta(
         uhat[slice_theta(pSolver, pStackup)],
