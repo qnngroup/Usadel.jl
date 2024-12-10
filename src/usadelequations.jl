@@ -36,7 +36,7 @@ discretization.
     temp::Vector{Float64},
 )::Nothing
     # energy term
-    E = pi * t * (2 * pSolver.energies[ne] - 1)
+    E = pi * t * (2 * pSolver.matsubara_indices[ne] - 1)
     # get theta_n/theta_s
     for layer = 1:pStackup.N_layer
         temp = theta[:, layer]
@@ -123,7 +123,7 @@ difference discretization.
     f::Vector{Float64},
 )::Nothing
     # energy term
-    E = pi * t * (2 * pSolver.energies[ne] - 1)
+    E = pi * t * (2 * pSolver.matsubara_indices[ne] - 1)
     # get theta_n/theta_s
     for layer = 1:pStackup.N_layer
         @views theta = u_theta_ne[slice_theta_layer(pSolver, layer)]
@@ -218,7 +218,7 @@ function f_theta(
         nonlinear = Vector{Float64}(undef, pSolver.N_grid)
         temp = similar(nonlinear)
     end
-    for ne = 1:pSolver.N_energy
+    for ne = 1:pSolver.N_matsubara
         if pSolver.use_spectral
             @views f_theta_ultraspherical!(
                 uhat_theta[slice_theta_ne(pSolver, pStackup, ne)],
@@ -283,11 +283,11 @@ function f_zphi(
     f_phi = Vector{Float64}(undef, size_z)
     for layer = 1:pStackup.N_layer
         layer_slice = slice_z_layer(pSolver, layer)
-        for ne = 1:pSolver.N_energy
+        for ne = 1:pSolver.N_matsubara
             ne_slice = slice_z_ne(pSolver, pStackup, ne)
             for nx = 1:pSolver.N_grid
                 sin_sum = 0
-                for me = 1:pSolver.N_energy
+                for me = 1:pSolver.N_matsubara
                     sin_sum +=
                         pSolver.matsubara_weights[me] *
                         pStackup.lambda[abs(n - m)] *
@@ -298,8 +298,10 @@ function f_zphi(
                         cos(theta[nx, ne, layer])
                 end
                 @views f_z[ne_slice[layer_slice[nx]]] =
-                    pi * t * (2 * pSolver.energies[ne] - 1) * (z[nx, ne, layer] - 1) -
-                    2 * pi * t * sin_sum
+                    pi *
+                    t *
+                    (2 * pSolver.matsubara_indices[ne] - 1) *
+                    (z[nx, ne, layer] - 1) - 2 * pi * t * sin_sum
                 @views f_phi[ne_slice[layer_slice[nx]]] =
                     phi[nx, ne, layer] - 2 * pi * t * cos_sum
             end

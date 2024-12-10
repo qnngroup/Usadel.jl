@@ -91,13 +91,12 @@ Struct for configuring solver options
 """
 struct SolverParameters
     N_grid::Int # number of gridpoints
-    N_energy::Int # total number of energies to solve at
+    N_matsubara::Int # total number of matsubara points to solve at
     use_spectral::Bool # if true, use spectral representation for spatial dimension
 
     pJFNK::JFNKParameters # parameters for matrix free newton solver
 
-    realaxis::Bool # if true, treat theta as complex and use imaginary energy
-    energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
+    matsubara_indices::Vector{Float64} # list of matsubara indices. unitspaced if use_energy_quadrature is false, otherwise quadrature points
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
 
     neumann::Array{Vector{Float64}} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
@@ -111,39 +110,7 @@ struct SolverParameters
     @doc """
         function SolverParameters(
             N_grid::Int,
-            pJFNK::JFNKParameters,
-            energies::Vector{Float64},
-            use_spectral::Bool,
-        )::SolverParameters
-
-    Constructor for quasiparticle energy / real axis solver.
-    Specify desired energies ``E`` to solve over with `energies`.
-
-    Spatial discretization is configured with `N_grid` and `use_spectral`
-    options, which set the coarseness and discretization method.
-    If `use_spectral` is `true`, then uses ultrasperical spectral
-    discretization, otherwise uses a 2nd-order finite-difference scheme.
-    """
-    function SolverParameters(
-        N_grid::Int,
-        pJFNK::JFNKParameters,
-        energies::Vector{Float64},
-        use_spectral::Bool,
-    )
-        return SolverParameters(
-            N_grid,
-            length(energies),
-            pJFNK,
-            energies,
-            [0.0],
-            true,
-            use_spectral,
-        )
-    end
-    @doc """
-        function SolverParameters(
-            N_grid::Int,
-            N_energy::Int,
+            N_matsubara::Int,
             pJFNK::JFNKParameters,
             use_spectral::Bool,
             use_energy_quadrature::Bool,
@@ -152,7 +119,7 @@ struct SolverParameters
     Constructor for Matsubara self-consistent solver. If `use_quadrature_rule`
     is `true`, then Matsubara sum will be approximated with Monien discrete
     Gauss quadrature. If `false`, then a unit-spaced sum will be used with
-    a cutoff of `N_energy`.
+    a cutoff of `N_matsubara`.
 
     Spatial discretization is configured with `N_grid` and `use_spectral`
     options, which set the coarseness and discretization method.
@@ -161,38 +128,36 @@ struct SolverParameters
     """
     function SolverParameters(
         N_grid::Int,
-        N_energy::Int,
+        N_matsubara::Int,
         pJFNK::JFNKParameters,
         use_spectral::Bool,
         use_energy_quadrature::Bool,
     )
         if use_energy_quadrature
-            energies, matsubara_weights = monien_general(N_energy)
+            matsubara_indices, matsubara_weights = monien_general(N_matsubara)
         else
-            matsubara_weights = ones(N_energy)
-            energies = collect(range(1, N_energy, N_energy))
+            matsubara_weights = ones(N_matsubara)
+            matsubara_indices = collect(range(1, N_matsubara, N_matsubara))
         end
         return SolverParameters(
             N_grid,
-            N_energy,
+            N_matsubara,
             pJFNK,
-            energies,
+            matsubara_indices,
             matsubara_weights,
-            false,
             use_spectral,
         )
     end
     # general constructor
     function SolverParameters(
         N_grid::Int,
-        N_energy::Int,
+        N_matsubara::Int,
         pJFNK::JFNKParameters,
-        energies::Vector{Float64},
+        matsubara_indices::Vector{Float64},
         matsubara_weights::Vector{Float64},
-        realaxis::Bool,
         use_spectral::Bool,
     )
-        u = rand(realaxis ? ComplexF64 : Float64, N_grid)
+        u = rand(Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
         pDCTx = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
         # boundary conditions
@@ -200,11 +165,10 @@ struct SolverParameters
         dirichlet = [(-1) .^ (0:N_grid-1), ones(N_grid)]
         return new(
             N_grid,
-            N_energy,
+            N_matsubara,
             use_spectral,
             pJFNK,
-            realaxis,
-            energies,
+            matsubara_indices,
             matsubara_weights,
             neumann,
             dirichlet,

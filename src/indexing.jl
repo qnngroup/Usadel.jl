@@ -33,7 +33,7 @@ Function to determine size of unknown vector Theta. Uses configuration
 `pSolver` and `pStackup`.
 """
 @inline function size_theta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid * pSolver.N_energy * pStackup.N_layer
+    return pSolver.N_grid * pSolver.N_matsubara * pStackup.N_layer
 end
 
 """
@@ -43,7 +43,7 @@ Function to determine size of unknown vector Theta. Uses configuration
 `pSolver` and `pStackup`.
 """
 @inline function size_order(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid * pSolver.N_energy * pStackup.N_S
+    return pSolver.N_grid * pSolver.N_matsubara * pStackup.N_S
 end
 
 """
@@ -210,7 +210,7 @@ end
     )::Array{Float64}
 
 Convert vector ``\\hat{\\Theta}`` into an array of ``\\Theta`` (of size `N_grid`
-``\\times`` `N_energy` ``\\times`` `N_layer`). If `reverse_output` is `true`,
+``\\times`` `N_matsubara` ``\\times`` `N_layer`). If `reverse_output` is `true`,
 then reverse the ``\\Theta`` vectors after applying a Chebyshev transform (useful
 for plotting)
 """
@@ -220,11 +220,15 @@ function split_thetahat(
     pStackup::StackupParameters,
     reverse_output::Bool,
 )::Array{Float64}
-    theta =
-        Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.N_layer)
+    theta = Array{eltype(thetahat)}(
+        undef,
+        pSolver.N_grid,
+        pSolver.N_matsubara,
+        pStackup.N_layer,
+    )
     theta_layer = Vector{eltype(thetahat)}(undef, pSolver.N_grid)
     for layer = 1:pStackup.N_layer
-        for ne = 1:pSolver.N_energy
+        for ne = 1:pSolver.N_matsubara
             theta_layer = thetahat[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
                 pSolver,
                 layer,
@@ -251,7 +255,7 @@ end
     )::Array{Float64}
 
 Convert vector ``Z`` or ``\\phi`` into an array (of size `N_grid` ``\\times``
-`N_energy` ``\\times`` `N_layer`). No Chebyshev transform is performed.  Fill
+`N_matsubara` ``\\times`` `N_layer`). No Chebyshev transform is performed.  Fill
 all `N` layers (``T_c = 0``) with `fill_elem` (1 for ``Z``, 0 for ``\\psi``).
 """
 function split_zphi(
@@ -261,12 +265,12 @@ function split_zphi(
     fill_elem::Float64,
 )::Array{Float64}
     zphi_arr =
-        Array{eltype(zphihat)}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.N_layer)
+        Array{eltype(zphihat)}(undef, pSolver.N_grid, pSolver.N_matsubara, pStackup.N_layer)
     for layer = 1:pStackup.N_layer
         if (pStackup.is_N[layer])
-            zphi_arr[:, :, layer] = fill_elem .* ones(pSolver.N_grid, pSolver.N_energy)
+            zphi_arr[:, :, layer] = fill_elem .* ones(pSolver.N_grid, pSolver.N_matsubara)
         else
-            for ne = 1:pSolver.N_energy
+            for ne = 1:pSolver.N_matsubara
                 # same slice for Z and phi
                 zphi_arr[:, ne, layer] =
                     zphi[slice_z_ne(pSolver, pStackup, ne)[slice_z_layer(pSolver, layer)]]
@@ -330,7 +334,7 @@ function generate_uhat!(
     # keep track of which S layer we're on
     s_layer_index = 0
     for layer = 1:pStackup.N_layer
-        for ne = 1:pSolver.N_energy
+        for ne = 1:pSolver.N_matsubara
             if !pStackup.is_N[layer]
                 # Z, phi
                 s_layer_index += 1

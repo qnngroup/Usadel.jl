@@ -23,47 +23,20 @@ function theta_jacobian(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::SparseMatrixCSC{<:Number,Int}
-    if pSolver.realaxis
-        pOneEnergy = SolverParameters(
-            pSolver.N_grid,
-            pSolver.pJFNK,
-            [maximum(abs.(pSolver.energies))],
-            pSolver.use_spectral,
-        )
-        Jf_theta = Jacobian_FD(
-            (uh_t) -> f_theta_complex(
-                uh_t,
-                split_deltahat(
-                    real.(uhat[slice_delta(pSolver, pStackup)]),
-                    pSolver,
-                    pStackup,
-                    false,
-                ),
-                1,
-                q,
-                t,
-                pOneEnergy,
-                pStackup,
-            ),
-            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(pSolver, pStackup, 1)],
-            pSolver.pJFNK.Jf_fd,
-        )
-    else
-        pOneEnergy =
-            SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral, false)
-        Jf_theta = Jacobian_FD(
-            (uh_t) -> f_theta(
-                uh_t,
-                uhat[slice_delta(pSolver, pStackup)],
-                q,
-                t,
-                pOneEnergy,
-                pStackup,
-            ),
-            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(pSolver, pStackup, 1)],
-            pSolver.pJFNK.Jf_fd,
-        )
-    end
+    pOneEnergy =
+        SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral, false)
+    Jf_theta = Jacobian_FD(
+        (uh_t) -> f_theta(
+            uh_t,
+            uhat[slice_delta(pSolver, pStackup)],
+            q,
+            t,
+            pOneEnergy,
+            pStackup,
+        ),
+        uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(pSolver, pStackup, 1)],
+        pSolver.pJFNK.Jf_fd,
+    )
     Jf_theta_sparse =
         pSolver.pJFNK.Jf_threshold * sparse(
             eltype(uhat),
@@ -97,14 +70,14 @@ function usadel_jacobian(
     N_unknown = size_u(pSolver, pStackup)
     Jf_usadel = sparse(eltype(theta_jacobian), I, N_unknown, N_unknown)
     Jf_usadel[slice_theta(pSolver, pStackup), slice_theta(pSolver, pStackup)] = kron(
-        sparse(eltype(theta_jacobian), I, pSolver.N_energy, pSolver.N_energy),
+        sparse(eltype(theta_jacobian), I, pSolver.N_matsubara, pSolver.N_matsubara),
         theta_jacobian,
     )
     return Jf_usadel
 end
 
 """
-    function generate_matsubara_uinit(
+    function init_matsubara(
         t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
@@ -119,53 +92,17 @@ and assumes ``\\Delta = \\phi/Z`` follows the BCS temperature fit
 If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
 through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 """
-function generate_matsubara_uinit(
+function init_matsubara(
     t::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Vector{Float64}
     N_g = pSolver.N_grid
-    N_e = pSolver.N_energy
-    z = ones(pSolver.N_grid, pSolver.N_energy, pStackup.N_S)
+    N_e = pSolver.N_matsubara
+    z = ones(pSolver.N_grid, pSolver.N_matsubara, pStackup.N_S)
     phi = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* z
     theta = (pi / 4) .* z
     return generate_uhat!(theta, z, phi, pSolver, pStackup)
-end
-
-"""
-    function init_realaxis(
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Vector{ComplexF64}
-
-Generates initial guess ``\\hat{\\Theta}`` to solve Usadel equations over
-quasiparticle energies (on the real frequency / energy axis). Assumes a
-spatially invariant and energy invariant initial distribution of
-``\\Theta = \\frac{\\pi}{4}``.
-
-If `pSolver.use_spectral` is `true`, then ``\\hat{\\Theta}`` and ``\\Theta``
-are related through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
-"""
-function init_realaxis(
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Vector{ComplexF64}
-    size_theta = pStackup.N_layer * pSolver.N_energy * pSolver.N_grid
-    theta_init = zeros(ComplexF64, size_theta)
-    theta_init_slice = zeros(ComplexF64, pSolver.N_grid)
-    for layer = 1:pStackup.N_layer
-        for (ne, E) in enumerate(pSolver.energies)
-            theta_init_slice = (pi / 4) .* ones(pSolver.N_grid) .+ 0.0im
-            if (pSolver.use_spectral)
-                chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
-            end
-            theta_init[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
-                pSolver,
-                layer,
-            )]] = theta_init_slice
-        end
-    end
-    return theta_init
 end
 
 """
@@ -321,107 +258,6 @@ function solve_usadel_matsubara(
 end
 
 """
-    function solve_theta_quasiparticle_energies(
-        deltahat::Array{Float64},
-        tlist::AbstractArray{Float64},
-        qlist::AbstractArray{Float64},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-        progress_bar::Bool,
-    )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
-
-Solve Usadel equations in terms of quasiparticle energies specified by
-`pSolver.energies`, over a list of reduced temperatures `tlist` and
-gauge-invariant momenta `qlist`. Requires a solution ``\\hat{\\Delta}(x)`` that
-gives the spatial dependence of the superconducting gap. This can be determined
-with [`solve_usadel_simultaneous`](@ref).
-
-If `progress_bar` is `true`, then displays a progress bar.
-
-Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
-If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
-through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
-
-The material configuration and geometry is specified with `pStackup`.
-
-Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
-temperature index `ti` and gauge-invariant momentum index `qi`), as well as
-whether or not the solver converged. Also returns, for each `ti`, `qi` pair:
-the number of GCR iterations for each Newton iteration and the relative error
-in `uhat` for each Newton iteration.
-"""
-function solve_theta_quasiparticle_energies(
-    deltahat::Array{Float64},
-    tlist::AbstractArray{Float64},
-    qlist::AbstractArray{Float64},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-    progress_bar::Bool,
-)::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
-    # preallocate solution
-    size_theta = pStackup.N_layer * pSolver.N_energy * pSolver.N_grid
-    u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
-    # progress bar
-    progress = Progress(
-        length(qlist) * length(tlist) * length(pSolver.energies);
-        dt = 0.1,
-        showspeed = true,
-        enabled = progress_bar,
-    )
-    ProgressMeter.ijulia_behavior(:clear)
-    # solver stats
-    gcr_iter =
-        Array{Array{Int}}(undef, length(tlist), length(qlist), length(pSolver.energies))
-    newton_err =
-        Array{Array{Float64}}(undef, length(tlist), length(qlist), length(pSolver.energies))
-    # Threads.@threads for ti = 1:length(tlist)
-    converged = false
-    for ti = 1:length(tlist)
-        t = tlist[ti]
-        local Tinv_theta
-        # create preconditioner
-        if pSolver.pJFNK.matrix_free
-            # Use BCS result to generate a preconditioner
-            theta_init = generate_thetainit(pSolver, pStackup)
-            uinit = [deltahat[:, ti, 1]; theta_init]
-            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
-            Tinv_theta = lu(Jf_theta)
-        else
-            Tinv_theta = lu(sparse(1.0I, 2, 2))
-        end
-        theta_ne = Vector{ComplexF64}(undef, pStackup.N_layer * pSolver.N_grid)
-        for (qi, q) in enumerate(qlist)
-            delta = split_deltahat(deltahat[:, ti, qi], pSolver, pStackup, false)
-            for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
-                converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
-                    (uguess) ->
-                        f_theta_complex(uguess, delta, ne, q, t, pSolver, pStackup),
-                    Tinv_theta,
-                    theta_init[slice_theta_ne(pSolver, pStackup, ne)],
-                    pSolver.pJFNK,
-                )
-                u[slice_theta_ne(pSolver, pStackup, ne), ti, qi] = theta_ne
-                next!(
-                    progress;
-                    showvalues = [
-                        (:t, t),
-                        (:q, q),
-                        (:gcr_iter, gcr_iter[ti, qi, ne]),
-                        (:newton_err, round.(newton_err[ti, qi, ne], sigdigits = 3)),
-                    ],
-                )
-                if (!converged)
-                    println("did not converge for E = $(E), ne = $(ne), q = $(q), t = $(t)")
-                    println("gcr iter = $(gcr_iter[ti, qi, ne])")
-                    println("newton err = $(newton_err[ti, qi, ne])")
-                end
-            end
-        end
-    end
-    return u, converged, gcr_iter, newton_err
-end
-
-"""
     function calculate_current(
         uhat::Array{Float64},
         q::Float64,
@@ -443,11 +279,11 @@ function calculate_current(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
-    sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.N_layer)
+    sin2_theta = zeros(pSolver.N_grid, pSolver.N_matsubara, pStackup.N_layer)
     theta_layer = zeros(pSolver.N_grid)
     total = zeros(pSolver.N_grid, pStackup.N_layer)
     thetahat = uhat[slice_theta(pSolver, pStackup)]
-    for ne = 1:pSolver.N_energy
+    for ne = 1:pSolver.N_matsubara
         for layer = 1:pStackup.N_layer
             theta_layer = thetahat[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
                 pSolver,
@@ -464,7 +300,7 @@ function calculate_current(
     # compute sum
     for nx = 1:pSolver.N_grid
         total[nx, :] .= 0
-        for ne = 1:pSolver.N_energy
+        for ne = 1:pSolver.N_matsubara
             for layer = 1:pStackup.N_layer
                 total[nx, layer] +=
                     pSolver.matsubara_weights[ne] * sin2_theta[nx, ne, layer]
