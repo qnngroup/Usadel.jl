@@ -147,7 +147,7 @@ function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
         # first roots close to 1 ... m
         # for additional roots, we've divided first m roots out
         # of polynomial, so just take previous root as an initial guess
-        z = j <= m ? BigFloat(j) : x_k[j-1]
+        z = (j <= m || j <= 1) ? BigFloat(j) : x_k[j-1]
         local dz
         for k = 1:max_iter
             dz = Q(z) / Qp(z)
