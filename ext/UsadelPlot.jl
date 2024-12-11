@@ -19,19 +19,16 @@ function Usadel.plot_theta!(
         range(-1, 1, pSolver.N_grid)
     xlist = []
     xoffset = 0
-    for layer = 1:pStackup.num_layer
+    for layer = 1:pStackup.N_layer
         xlist = (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset
         xoffset = xlist[end]
-        for ie = 1:pSolver.N_energy
+        for ie = 1:pSolver.N_matsubara
             thetalist = sol_theta[:, ie, layer] .% (2 * pi)
             label = ie < 7 ? L"\Theta(x,\omega_{%$(ie)})" : ""
             plot!(
                 p,
                 xlist,
                 thetalist,
-                #markershape = :circle,
-                #markersize = 1.5,
-                #markerstrokewidth = 0.5,
                 linewidth = 1.5,
                 label = label,
                 legend = :bottomleft,

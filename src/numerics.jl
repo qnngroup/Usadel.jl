@@ -26,7 +26,6 @@ struct JFNKParameters
     pNewton::IterativeParameters
     pGCR::IterativeParameters
     Jf_fd::Float64
-    Jf_threshold::Float64
     matrix_free::Bool
 end
 
