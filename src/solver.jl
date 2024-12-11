@@ -75,6 +75,7 @@ function preconditioner(
     for output_block = 1:3
         for input_block = 1:3
             if (output_block != input_block) && (input_block > 1) && (output_block > 1)
+                # f_z(phi) and f_phi(z) are zero
                 continue
             end
             if (output_block == 2) && (input_block == 2)
@@ -83,10 +84,16 @@ function preconditioner(
             elseif (output_block > 1) && (input_block == 1)
                 # f_z(theta) and f_phi(theta)
                 kern = spdiagm(0 => pSolver.matsubara_weights)
-            elseif (output_block == 1) && (input_block > 1)
-                # f_theta(z) and f_theta(phi)
+            elseif (output_block == 1) && (input_block == 2)
+                # f_theta(z)
+                # this should scale as omega_n, but omega_n^0.75 works better
+                kern = spdiagm(0 => (2 .* pSolver.matsubara_indices .- 1) .^ 0.75)
+            elseif (output_block == 1) && (input_block == 3)
+                # f_theta(phi)
+                # this should be ones, but omega_n works better
                 kern = spdiagm(0 => (2 .* pSolver.matsubara_indices .- 1))
             else
+                # f_theta(theta)
                 kern = sparse(I, pSolver.N_matsubara, pSolver.N_matsubara)
             end
             Jf_sparse[full_slices[output_block], full_slices[input_block]] =

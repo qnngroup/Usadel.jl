@@ -6,7 +6,7 @@ pJFNK = JFNKParameters(pNewton, pGCR, 1e-9, 1e-7, true)
 
 setprecision(1024)
 
-pSolver = SolverParameters(4, 16, pJFNK, true, true)
+pSolver = SolverParameters(16, 16, pJFNK, true, true)
 pStackup = StackupParameters(
     [Material(6e28, 1e-7, 10e-9, 10.0, 2.0), Material(1e29, 1e-8, 10e-9, 1.0, 1.0)],
     #[Material(6e28, 1e-7, 10e-9, 10.0, 2.0), Material(1e29, 1e-8, 10e-9, 0.0, 1.0)],
