@@ -1,80 +1,4 @@
 """
-    function theta_jacobian(
-        uhat::Vector{<:Number},
-        t::Float64,
-        q::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::SparseMatrixCSC{<:Number,Int}
-
-Generates sparsified Jacobian for a single energy, based on largest values of
-finite-difference Jacobian calculated for current state ``\\hat{u}`` and
-reduced temperature ``t`` and gauge-invariant superfluid momentum ``q``.
-`pSolver.pJFNK.Jf_threshold` is used to determine "largness" of Jacobian
-values, and `pSolver.pJFNK.Jf_fd` is used to determine the step size used for
-the finite-difference Jacobian.
-"""
-function theta_jacobian(
-    uhat::Vector{<:Number},
-    t::Float64,
-    q::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::SparseMatrixCSC{<:Number,Int}
-    pOneEnergy =
-        SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral, false)
-    Jf_theta = Jacobian_FD(
-        (uh_t) -> f_theta(
-            uh_t,
-            uhat[slice_delta(pSolver, pStackup)],
-            q,
-            t,
-            pOneEnergy,
-            pStackup,
-        ),
-        uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(pSolver, pStackup, 1)],
-        pSolver.pJFNK.Jf_fd,
-    )
-    Jf_theta_sparse =
-        pSolver.pJFNK.Jf_threshold * sparse(
-            eltype(uhat),
-            I,
-            pStackup.N_layer * pSolver.N_grid,
-            pStackup.N_layer * pSolver.N_grid,
-        )
-    for r = 1:pStackup.N_layer*pSolver.N_grid
-        N = norm(Jf_theta[r, :], Inf)
-        indices = findall(abs.(Jf_theta[r, :]) .> pSolver.pJFNK.Jf_threshold * N)
-        Jf_theta_sparse[r, indices] = Jf_theta[r, indices]
-    end
-    return Jf_theta_sparse
-end
-
-"""
-    usadel_jacobian(
-        theta_jacobian::SparseMatrixCSC{<:Number,Int},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::SparseMatrixCSC{<:Number,Int}
-
-Generates sparsified Jacobian for Usadel equations based on single-energy
-Theta Jacobian (`theta_jacobian`).
-"""
-function usadel_jacobian(
-    theta_jacobian::SparseMatrixCSC{<:Number,Int},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::SparseMatrixCSC{<:Number,Int}
-    N_unknown = size_u(pSolver, pStackup)
-    Jf_usadel = sparse(eltype(theta_jacobian), I, N_unknown, N_unknown)
-    Jf_usadel[slice_theta(pSolver, pStackup), slice_theta(pSolver, pStackup)] = kron(
-        sparse(eltype(theta_jacobian), I, pSolver.N_matsubara, pSolver.N_matsubara),
-        theta_jacobian,
-    )
-    return Jf_usadel
-end
-
-"""
     function init_matsubara(
         t::Float64,
         pSolver::SolverParameters,
@@ -101,6 +25,87 @@ function init_matsubara(
     phi = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* z
     theta = (pi / 4) .* z
     return generate_uhat!(theta, z, phi, pSolver, pStackup)
+end
+
+"""
+    function preconditioner(
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::SparseMatrixCSC{<:Number,Int}
+
+Generates sparsified Jacobian for a single Matsubara frequency, based on largest
+values of finite-difference Jacobian calculated for state ``\\hat{u}`` generated
+by [init_matsubara](@ref) at reduced temperature ``t`` and gauge-invariant
+superfluid momentum ``q``. `pSolver.pJFNK.Jf_threshold` is used to determine
+"largness" of Jacobian values, and `pSolver.pJFNK.Jf_fd` is used to determine
+the step size used for the finite-difference Jacobian.
+"""
+function preconditioner(
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::SparseMatrixCSC{<:Number,Int}
+    #pSolverJf = SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral, false)
+    pSolverJf = SolverParameters(
+        pSolver.N_grid,
+        pSolver.N_matsubara,
+        pSolver.pJFNK,
+        pSolver.use_spectral,
+        false,
+    )
+    u_init = init_matsubara(t, pSolverJf, pStackup)
+    Jf = Jacobian_FD(
+        (uh_t) -> f_usadel(uh_t, q, t, pSolverJf, pStackup),
+        u_init,
+        pSolver.pJFNK.Jf_fd,
+    )
+    Jf_sparse = sparse(Float64, I, size(Jf, 1), size(Jf, 2))
+    for k = -pSolver.N_grid:pSolver.N_grid
+        for j in (1:(size(Jf, 2)-abs(k))) .+ (k < 0 ? 0 : k)
+            Jf_sparse[j-k, j] = Jf[j-k, j]
+        end
+    end
+    return Jf_sparse
+    #Jf_sparse =
+    #    pSolver.pJFNK.Jf_threshold * sparse(
+    #        eltype(uhat),
+    #        I,
+    #        pStackup.N_layer * pSolver.N_grid,
+    #        pStackup.N_layer * pSolver.N_grid,
+    #    )
+    #for r = 1:size(Jf,1)
+    #    N = norm(Jf[r, :], Inf)
+    #    indices = findall(abs.(Jf[r, :]) .> pSolver.pJFNK.Jf_threshold * N)
+    #    Jf_sparse[r, indices] = Jf[r, indices]
+    #end
+    # convert to 
+end
+
+"""
+    usadel_jacobian(
+        theta_jacobian::SparseMatrixCSC{<:Number,Int},
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::SparseMatrixCSC{<:Number,Int}
+
+Generates sparsified Jacobian for Usadel equations based on single-energy
+Theta Jacobian (`theta_jacobian`).
+"""
+function usadel_jacobian(
+    theta_jacobian::SparseMatrixCSC{<:Number,Int},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::SparseMatrixCSC{<:Number,Int}
+    N_unknown = size_u(pSolver, pStackup)
+    Jf_usadel = sparse(eltype(theta_jacobian), I, N_unknown, N_unknown)
+    Jf_usadel[slice_theta(pSolver, pStackup), slice_theta(pSolver, pStackup)] = kron(
+        sparse(eltype(theta_jacobian), I, pSolver.N_matsubara, pSolver.N_matsubara),
+        theta_jacobian,
+    )
+    return Jf_usadel
 end
 
 """
