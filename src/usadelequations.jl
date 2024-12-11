@@ -1,8 +1,6 @@
 """
     @inline function f_theta_ultraspherical!(
         uhat_theta_ne::AbstractVector{Float64},
-        uhat_z_ne::AbstractVector{Float64},
-        uhat_phi_ne::AbstractVector{Float64},
         theta_ne::Array{Float64},
         z_ne::Array{Float64},
         phi_ne::Array{Float64},
@@ -21,8 +19,6 @@ discretization.
 """
 @inline function f_theta_ultraspherical!(
     uhat_theta_ne::AbstractVector{Float64},
-    uhat_z_ne::AbstractVector{Float64},
-    uhat_phi_ne::AbstractVector{Float64},
     theta_ne::AbstractArray{Float64},
     z_ne::AbstractArray{Float64},
     phi_ne::AbstractArray{Float64},
@@ -96,8 +92,9 @@ end
 
 """
     @inline function f_theta_finitediff!(
-        u_theta::AbstractVector{Float64},
-        delta::Array{Float64},
+        u_theta_ne::AbstractVector{Float64},
+        u_z_ne::AbstractVector{Float64},
+        u_phi_ne::AbstractVector{Float64},
         ne::Int,
         q::Float64,
         t::Float64,
@@ -183,7 +180,11 @@ end
 """
     function f_theta(
         uhat_theta::Vector{Float64},
-        uhat_delta::Vector{Float64},
+        uhat_z::Vector{Float64},
+        uhat_phi::Vector{Float64},
+        theta::Array{Float64},
+        z::Array{Float64},
+        phi::Array{Float64},
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
@@ -220,8 +221,6 @@ function f_theta(
         if pSolver.use_spectral
             @views f_theta_ultraspherical!(
                 uhat_theta[slice_theta_ne(pSolver, pStackup, ne)],
-                uhat_z[slice_z_ne(pSolver, pStackup, ne)],
-                uhat_phi[slice_z_ne(pSolver, pStackup, ne)],
                 theta[:, ne, :],
                 z[:, ne, :],
                 phi[:, ne, :],
@@ -280,6 +279,9 @@ function f_zphi(
     f_z = Vector{Float64}(undef, size_z)
     f_phi = Vector{Float64}(undef, size_z)
     for layer = 1:pStackup.N_layer
+        if pStackup.is_N[layer]
+            continue
+        end
         layer_slice = slice_z_layer(pSolver, pStackup, layer)
         Tr2 = pStackup.Tr[layer]^2
         l0 = pStackup.layers[layer].lambda0

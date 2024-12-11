@@ -4,9 +4,12 @@ pNewton = IterativeParameters(1e-9, 0, 15)
 pGCR = IterativeParameters(1e-9, 0, 300)
 pJFNK = JFNKParameters(pNewton, pGCR, 1e-9, 1e-7, true)
 
+setprecision(1024)
+
 pSolver = SolverParameters(4, 16, pJFNK, true, true)
 pStackup = StackupParameters(
     [Material(6e28, 1e-7, 10e-9, 10.0, 2.0), Material(1e29, 1e-8, 10e-9, 1.0, 1.0)],
+    #[Material(6e28, 1e-7, 10e-9, 10.0, 2.0), Material(1e29, 1e-8, 10e-9, 0.0, 1.0)],
     [1.0],
 )
 u = Usadel.init_matsubara(0.1, pSolver, pStackup)
@@ -16,6 +19,7 @@ Jf = Usadel.Jacobian_FD(
     u,
     pSolver.pJFNK.Jf_fd,
 )
+Jf_pre = Usadel.preconditioner(0.1, 0.0, pSolver, pStackup)
 
 Tinv_exact = lu(Jf)
 Tinv = lu(Usadel.preconditioner(0.1, 0.0, pSolver, pStackup))

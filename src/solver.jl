@@ -23,7 +23,7 @@ function init_matsubara(
     N_e = pSolver.N_matsubara
     z = ones(pSolver.N_grid, pSolver.N_matsubara, pStackup.N_S)
     phi = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* z
-    theta = (pi / 4) .* z
+    theta = (pi / 4) .* ones(pSolver.N_grid, pSolver.N_matsubara, pStackup.N_layer)
     return generate_uhat!(theta, z, phi, pSolver, pStackup)
 end
 
@@ -48,40 +48,52 @@ function preconditioner(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::SparseMatrixCSC{<:Number,Int}
-    #pSolverJf = SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral, false)
-    pSolverJf = SolverParameters(
-        pSolver.N_grid,
-        pSolver.N_matsubara,
-        pSolver.pJFNK,
-        pSolver.use_spectral,
-        false,
-    )
-    u_init = init_matsubara(t, pSolverJf, pStackup)
+    pSolverSmall =
+        SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral, false)
+
+    u_init = init_matsubara(t, pSolverSmall, pStackup)
     Jf = Jacobian_FD(
-        (uh_t) -> f_usadel(uh_t, q, t, pSolverJf, pStackup),
+        (uh_t) -> f_usadel(uh_t, q, t, pSolverSmall, pStackup),
         u_init,
         pSolver.pJFNK.Jf_fd,
     )
-    Jf_sparse = sparse(Float64, I, size(Jf, 1), size(Jf, 2))
-    for k = -pSolver.N_grid:pSolver.N_grid
-        for j in (1:(size(Jf, 2)-abs(k))) .+ (k < 0 ? 0 : k)
-            Jf_sparse[j-k, j] = Jf[j-k, j]
+
+    Jf_sparse = spzeros(size_u(pSolver, pStackup), size_u(pSolver, pStackup))
+
+    N_theta_small = size_theta(pSolverSmall, pStackup)
+    N_order_small = size_order(pSolverSmall, pStackup)
+    N_theta = size_theta(pSolver, pStackup)
+    N_order = size_order(pSolver, pStackup)
+
+    small_slices = [
+        1:N_theta_small,
+        N_theta_small+1:N_theta_small+N_order_small,
+        N_theta_small+N_order_small+1:N_theta_small+2*N_order_small,
+    ]
+    full_slices =
+        [1:N_theta, N_theta+1:N_theta+N_order, N_theta+N_order+1:N_theta+2*N_order]
+    for output_block = 1:3
+        for input_block = 1:3
+            if (output_block != input_block) && (input_block > 1) && (output_block > 1)
+                continue
+            end
+            if (output_block == 2) && (input_block == 2)
+                # f_z(z)
+                kern = spdiagm(0 => (2 .* pSolver.matsubara_indices .- 1))
+            elseif (output_block > 1) && (input_block == 1)
+                # f_z(theta) and f_phi(theta)
+                kern = spdiagm(0 => pSolver.matsubara_weights)
+            elseif (output_block == 1) && (input_block > 1)
+                # f_theta(z) and f_theta(phi)
+                kern = spdiagm(0 => (2 .* pSolver.matsubara_indices .- 1))
+            else
+                kern = sparse(I, pSolver.N_matsubara, pSolver.N_matsubara)
+            end
+            Jf_sparse[full_slices[output_block], full_slices[input_block]] =
+                kron(kern, Jf[small_slices[output_block], small_slices[input_block]])
         end
     end
     return Jf_sparse
-    #Jf_sparse =
-    #    pSolver.pJFNK.Jf_threshold * sparse(
-    #        eltype(uhat),
-    #        I,
-    #        pStackup.N_layer * pSolver.N_grid,
-    #        pStackup.N_layer * pSolver.N_grid,
-    #    )
-    #for r = 1:size(Jf,1)
-    #    N = norm(Jf[r, :], Inf)
-    #    indices = findall(abs.(Jf[r, :]) .> pSolver.pJFNK.Jf_threshold * N)
-    #    Jf_sparse[r, indices] = Jf[r, indices]
-    #end
-    # convert to 
 end
 
 """
