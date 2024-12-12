@@ -12,10 +12,10 @@ setprecision(1024)
 t = 0.1
 qlist = collect(range(0, 0.1, 5))
 
-pSolver = SolverParameters(4, 16, pJFNK, true, false)
+pSolver = SolverParameters(4, 64, pJFNK, true, false)
 #pSolver = SolverParameters(4, 40, pJFNK, true, false)
 pStackup = StackupParameters(
-    [Material(6e28, 1e-7, 10e-9, 10.0, 2.0)],
+    [Material(6e28, 1e-7, 10e-9, 10.0, 0.1)],
     #[Material(6e28, 1e-7, 10e-9, 10.0, 2.0), Material(1e29, 1e-8, 10e-9, 1.0, 0.1)],
     #[Material(6e28, 1e-7, 10e-9, 10.0, 2.0), Material(1e29, 1e-8, 10e-9, 0.0, 1.0)],
     [1.0],

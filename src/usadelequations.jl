@@ -1,4 +1,18 @@
 """
+    @inline function omega_n(
+        t::Float64,
+        n::Int64,
+        pSolver::SolverParameters
+    )::Float64
+
+Get Matsubara frequency ``\\omega_{n}`` from ``n`` and ``t``
+"""
+@inline function omega_n(t::Float64, n::Int64, pSolver::SolverParameters)::Float64
+    return pi * t * (2 * pSolver.matsubara_indices[n] - 1)
+end
+
+
+"""
     @inline function f_theta_ultraspherical!(
         uhat_theta_ne::AbstractVector{Float64},
         theta_ne::Array{Float64},
@@ -31,7 +45,7 @@ discretization.
     nonlinear::Vector{Float64},
     temp::Vector{Float64},
 )::Nothing
-    omega_ne = pi * t * (2 * pSolver.matsubara_indices[ne] - 1)
+    omega_ne = omega_n(t, ne, pSolver)
     for layer = 1:pStackup.N_layer
         temp = theta_ne[:, layer]
         l = pStackup.l[layer]
@@ -118,7 +132,7 @@ difference discretization.
     f::Vector{Float64},
 )::Nothing
     # energy term
-    omega_ne = pi * t * (2 * pSolver.matsubara_indices[ne] - 1)
+    omega_ne = omega_n(t, ne, pSolver)
     # get theta_n/theta_s
     for layer = 1:pStackup.N_layer
         @views theta = u_theta_ne[slice_theta_layer(pSolver, layer)]
@@ -278,6 +292,7 @@ function f_zphi(
     size_z = size_order(pSolver, pStackup)
     f_z = Vector{Float64}(undef, size_z)
     f_phi = Vector{Float64}(undef, size_z)
+    omega_d = 30
     for layer = 1:pStackup.N_layer
         if pStackup.is_N[layer]
             continue
@@ -287,41 +302,37 @@ function f_zphi(
         l0 = pStackup.layers[layer].lambda0
         for ne = 1:pSolver.N_matsubara
             ne_slice = slice_z_ne(pSolver, pStackup, ne)
+            omega_ne = omega_n(t, ne, pSolver)
             for nx = 1:pSolver.N_grid
                 sin_sum = 0
                 cos_sum = 0
                 for me = 1:pSolver.N_matsubara
-                    dn = pSolver.matsubara_indices[ne] - pSolver.matsubara_indices[me]
+                    omega_me = omega_n(t, me, pSolver)
+                    domega2 = (omega_ne - omega_me)^2
                     # omega0 ~ Tc^2/lambda0
-                    lambda = Tr2 / (Tr2 / l0 + (pi * t * 2 * dn)^2)
+                    lambda = Tr2 / (Tr2 / l0 + (omega_ne - omega_me)^2)
+                    #if (domega2 == 0)
+                    #    lambda = l0
+                    #else
+                    #    lambda = l0 / omega_d^2 * (omega_d^2 + domega2 * log(domega2 / (omega_d^2 + domega2)))
+                    #end
                     #println(lambda)
                     #sin_sum +=
                     #    pSolver.matsubara_weights[me] * lambda * sin(theta[nx, me, layer])
                     #cos_sum +=
                     #    pSolver.matsubara_weights[me] * lambda * cos(theta[nx, me, layer])
                     sin_sum +=
-                        pSolver.matsubara_weights[me] * lambda * phi[nx, me, layer] / sqrt(
-                            phi[nx, me, layer]^2 +
-                            z[nx, me, layer]^2 *
-                            (pi * t * (2 * pSolver.matsubara_indices[me] - 1))^2,
-                        )
+                        pSolver.matsubara_weights[me] * lambda * phi[nx, me, layer] /
+                        sqrt(phi[nx, me, layer]^2 + z[nx, me, layer]^2 * omega_me^2)
                     cos_sum +=
                         pSolver.matsubara_weights[me] *
                         lambda *
                         z[nx, me, layer] *
-                        pi *
-                        t *
-                        (2 * pSolver.matsubara_indices[me] - 1) / sqrt(
-                            phi[nx, me, layer]^2 +
-                            z[nx, me, layer]^2 *
-                            (pi * t * (2 * pSolver.matsubara_indices[me] - 1))^2,
-                        )
+                        omega_me^2 /
+                        sqrt(phi[nx, me, layer]^2 + z[nx, me, layer]^2 * omega_me^2)
                 end
                 @views f_z[ne_slice[layer_slice[nx]]] =
-                    pi *
-                    t *
-                    (2 * pSolver.matsubara_indices[ne] - 1) *
-                    (z[nx, ne, layer] - 1) - 2 * pi * t * cos_sum
+                    z[nx, ne, layer] - 1 - 2 * pi * t * cos_sum / omega_ne
                 @views f_phi[ne_slice[layer_slice[nx]]] =
                     phi[nx, ne, layer] - 2 * pi * t * sin_sum
             end
