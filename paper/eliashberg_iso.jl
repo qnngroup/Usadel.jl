@@ -41,20 +41,22 @@ function f_eliashberg(
 end
 
 #t = 13.2 / (2 * pi)#* 0.1
-t = 13.3
+#t = 13.3
+#t = 13.2
+t = 13.3 * 0.7
 
 lambda_0 = 1.0
 omega_0 = 116.0 # K
 
 #N_matsubara = 150
 #indices, weights = collect(1:N_matsubara), ones(N_matsubara)
-N_matsubara = 80
+N_matsubara = 100
 setprecision(2048)
 indices, weights = Usadel.monien_general(N_matsubara)
 omega_n = pi * t .* (2 .* indices .- 1)
 weight_n = weights
 
-z_delta_0 = 10 * lambda_0 * ones(2 * N_matsubara)
+z_delta_0 = 20 * lambda_0 * ones(2 * N_matsubara)
 
 converged, gcr_iter, newton_err, solution = Usadel.newton(
     (u) -> f_eliashberg(u, t, omega_n, weight_n, lambda_0, omega_0),
@@ -66,4 +68,4 @@ converged, gcr_iter, newton_err, solution = Usadel.newton(
 println(converged)
 println(newton_err)
 #plot(solution)
-plot!(omega_n, solution[end-N_matsubara+1:end], xaxis = :log)
+plot!(omega_n, solution[end-N_matsubara+1:end] * 0.086, xaxis = :log)
