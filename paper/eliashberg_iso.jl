@@ -22,20 +22,13 @@ function f_eliashberg(
         z_sum = 0
         delta_sum = 0
         for (me, omega_me) in enumerate(omega_n)
-            if me == ne
-                lambda = lambda_0
-            else
-                domega2 = (omega_ne - omega_me)^2
-                lambda =
-                    lambda_0 / omega_D^2 *
-                    (omega_D^2 + domega2 * log(domega2 / (omega_D^2 + domega2)))
-            end
-            #lambda = lambda_0 / (1 + lambda_0 * (omega_ne - omega_me)^2)
+            lambda_n = lambda_0 / (1 + lambda_0 * (omega_ne + omega_me)^2)
+            lambda_p = lambda_0 / (1 + lambda_0 * (omega_ne - omega_me)^2)
             delta = z_delta[me+N_offset]
             z = z_delta[me]
             denominator = sqrt(omega_me^2 + delta^2)
-            z_sum += weight_n[me] * lambda * omega_me / denominator
-            delta_sum += weight_n[me] * (lambda) * delta / denominator
+            z_sum += weight_n[me] * (lambda_p - lambda_n) * omega_me / denominator
+            delta_sum += weight_n[me] * (lambda_p + lambda_n) * delta / denominator
         end
         f[ne] = z_delta[ne] - 1 - (pi * t / omega_ne) * z_sum
         f[ne+N_offset] = z_delta[ne+N_offset] * z_delta[ne] - pi * t * delta_sum
@@ -43,25 +36,20 @@ function f_eliashberg(
     return f
 end
 
-t = 1.2
-#N_matsubara = 100
-#indices, weights = collect(1:N_matsubara), ones(N_matsubara)
+t = 0.01
+
+lambda_0 = 1.0
+omega_D = 10.0
+
 N_matsubara = 50
 setprecision(1024)
 indices, weights = Usadel.monien_general(N_matsubara)
 omega_n = pi * t .* (2 .* indices .- 1)
-omega_n = [-reverse(omega_n); omega_n]
-N_matsubara *= 2
-weight_n = [reverse(weights); weights]
-
-lambda_0 = 2.0
-
-omega_D = 10.0
+weight_n = weights
 
 z_delta_0 = lambda_0 * ones(2 * N_matsubara)
 for ne = 1:N_matsubara
     z_delta_0[ne] = lambda_0 * (omega_D^2 / (omega_D^2 + omega_n[ne]^2) + 1)
-    #z_delta_0[N_matsubara+ne] = ne < Int(floor(N_matsubara/2)) ? 1 : 0
 end
 
 converged, gcr_iter, newton_err, solution = Usadel.newton(
@@ -73,8 +61,4 @@ converged, gcr_iter, newton_err, solution = Usadel.newton(
 
 println(converged)
 println(newton_err)
-plot!(
-    omega_n[end-Int(N_matsubara / 2)+1:end],
-    solution[end-Int(N_matsubara / 2)+1:end],
-    xaxis = :log,
-)
+plot!(omega_n[end-N_matsubara+1:end], solution[end-N_matsubara+1:end], xaxis = :log)
