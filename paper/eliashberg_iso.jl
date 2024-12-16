@@ -9,12 +9,12 @@ exact_newton = true
 pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, ~exact_newton)
 
 function lambda_delta_phonon(omega_nm::Float64, lambda_0::Float64, omega_0::Float64)
-    return (lambda_0) * omega_0^2 / (omega_0^2 + omega_nm^2)
+    return lambda_0 * omega_0^2 / (omega_0^2 + omega_nm^2)
 end
 
 function f_eliashberg(
     z_delta::Vector{Float64},
-    t::Float64,
+    T::Float64,
     omega_n::Vector{Float64},
     weight_n::Vector{Float64},
     lambda_0::Float64,
@@ -34,38 +34,51 @@ function f_eliashberg(
             z_sum += weight_n[me] * (lambda_p - lambda_n) * omega_me / denominator
             delta_sum += weight_n[me] * (lambda_p + lambda_n) * delta / denominator
         end
-        f[ne] = z_delta[ne] - 1 - (pi * t / omega_ne) * z_sum
-        f[ne+N_offset] = z_delta[ne+N_offset] * z_delta[ne] - pi * t * delta_sum
+        f[ne] = z_delta[ne] - 1 - (pi * T / omega_ne) * z_sum
+        f[ne+N_offset] = z_delta[ne+N_offset] * z_delta[ne] - pi * T * delta_sum
     end
     return f
 end
 
-#t = 13.2 / (2 * pi)#* 0.1
-#t = 13.3
-#t = 13.2
-t = 13.3 * 0.7
+p = plot()
+for (ti, t) in enumerate([0.1, 0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99])
+    Tc = 13.3
+    T = t * Tc
 
-lambda_0 = 1.0
-omega_0 = 116.0 # K
+    lambda_0 = 1.0
+    omega_0 = 116.0 # corresponds to 10 meV / k_B
 
-#N_matsubara = 150
-#indices, weights = collect(1:N_matsubara), ones(N_matsubara)
-N_matsubara = 100
-setprecision(2048)
-indices, weights = Usadel.monien_general(N_matsubara)
-omega_n = pi * t .* (2 .* indices .- 1)
-weight_n = weights
+    #N_matsubara = 150
+    #indices, weights = collect(1:N_matsubara), ones(N_matsubara)
+    N_matsubara = 100
+    setprecision(2048)
+    indices, weights = Usadel.monien_general(N_matsubara)
+    omega_n = pi * T .* (2 .* indices .- 1)
+    weight_n = weights
 
-z_delta_0 = 20 * lambda_0 * ones(2 * N_matsubara)
+    z_delta_0 = 20 * lambda_0 * ones(2 * N_matsubara)
 
-converged, gcr_iter, newton_err, solution = Usadel.newton(
-    (u) -> f_eliashberg(u, t, omega_n, weight_n, lambda_0, omega_0),
-    lu(sparse(I, 1, 1)),
-    z_delta_0,
-    pJFNK,
-)
+    converged, gcr_iter, newton_err, solution = Usadel.newton(
+        (u) -> f_eliashberg(u, T, omega_n, weight_n, lambda_0, omega_0),
+        lu(sparse(I, 1, 1)),
+        z_delta_0,
+        pJFNK,
+    )
 
-println(converged)
-println(newton_err)
-#plot(solution)
-plot!(omega_n, solution[end-N_matsubara+1:end] * 0.086, xaxis = :log)
+    println(converged)
+    println(newton_err)
+    #plot(solution)
+    plot!(
+        p,
+        omega_n * 0.086,
+        solution[end-N_matsubara+1:end] * 0.086,
+        markershape = :auto,
+        label = L"T/T_c = %$t",
+    )
+    plot!(
+        p,
+        xlabel = L"\omega_n [meV]",
+        ylabel = L"\Delta(i\omega_n) [meV]",
+        xlim = (0, 100),
+    )
+end
