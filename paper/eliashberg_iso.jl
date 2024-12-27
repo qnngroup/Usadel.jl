@@ -29,12 +29,35 @@ function f_eliashberg(
         z_sum = 0
         delta_sum = 0
         for (me, omega_me) in enumerate(omega_n)
+            if ne == size(omega_n, 1)
+                domega = omega_ne^2 / omega_n[ne-1] - omega_me
+            else
+                domega = sqrt(omega_ne * omega_n[ne+1]) - omega_me
+            end
+            l1 = lambda_delta_phonon(domega, lambda_0, omega_0)
+            if ne == 1
+                domega = omega_ne^2 / omega_n[ne+1] - omega_me
+            else
+                domega = sqrt(omega_ne * omega_n[ne-1]) - omega_me
+            end
+            l2 = lambda_delta_phonon(domega, lambda_0, omega_0)
+            l3 = lambda_delta_phonon(omega_ne - omega_me, lambda_0, omega_0)
+            w_n = 1 / weight_n[ne]^2
+            if l1 * l2 < 0
+                println("l1*l2 < 0: l1 = $l1, l2 = $l2")
+            end
+            if l3 < 0
+                println("l3 < 0: $l3")
+                println(
+                    "omega_ne - omega_me = $omega_ne - $omega_me = $(omega_ne - omega_me)",
+                )
+            end
+            lambda_p = l3^w_n * sqrt(l3 * sqrt(l1 * l2))^(1 - w_n)
             lambda_n = lambda_delta_phonon(omega_ne + omega_me, lambda_0, omega_0)
-            lambda_p = lambda_delta_phonon(omega_ne - omega_me, lambda_0, omega_0)
             delta = z_delta[me+N_offset]
             z = z_delta[me]
             denominator = sqrt(omega_me^2 + delta^2)
-            z_sum += weight_n[me] * (lambda_p - lambda_n) #* omega_me / denominator
+            z_sum += weight_n[me] * (lambda_p - lambda_n) * omega_me / denominator
             delta_sum += weight_n[me] * (lambda_p + lambda_n) * abs(delta) / denominator
         end
         f[ne] = z_delta[ne] - 1 - (pi * T / omega_ne) * z_sum
@@ -50,7 +73,7 @@ function main()
     exact_newton = true
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, ~exact_newton)
 
-    N_matsubara = 40
+    N_matsubara = 80
     setprecision(2048)
     indices, weights = Usadel.monien_general(N_matsubara)
     solution = Array{Float64}(undef, 2 * N_matsubara)
@@ -58,7 +81,7 @@ function main()
     k_B = 8.617e-5 # eV/K
     T_0 = 1 # K
 
-    tlist = 15.0 .* range(0.01, 1.0, 5)
+    tlist = 15.0 .* range(0.001, 1.0, 5)
 
     gap_vs_T = similar(tlist)
 
@@ -105,14 +128,14 @@ function main()
         plot!(
             Z_omega,
             omega_n * (k_B * T_0) * 1000,
-            solution[1:N_matsubara],
+            solution[1:N_matsubara] .- 1,
             markershape = :auto,
             label = L"T = %$(round(T,sigdigits=3))",
         )
         plot!(
             Z_omega,
             xlabel = L"\omega_n [meV]",
-            ylabel = L"Z(i\omega_n) [meV]",
+            ylabel = L"Z(i\omega_n) - 1 [meV]",
             xaxis = :log,
             legend = :bottomleft,
         )
@@ -133,56 +156,22 @@ function quadrature_test()
     p = plot()
     for omega_0 in [11.6 116.0]
         #omega_0 = 11.6
-        T = 0.1
+        T = 0.01
         omega_quad = pi * T .* (2 .* n_quad .- 1)
         omega_cont = pi * T .* (2 .* n_cont .- 1)
         omega_sum = pi * T .* (2 .* indices .- 1)
         Z_quad = similar(omega_quad)
         Z_cont = similar(omega_cont)
-        N_avg = 5
-        max_weight = weights[end]
         for ni = 1:size(omega_quad, 1)
             sumval = 0
             for mi = 1:N_matsubara
-                if ni == size(omega_quad, 1)
-                    l1 = lambda_delta_phonon(
-                        omega_quad[ni]^2 / omega_quad[ni-1] - omega_sum[mi],
-                        1.0,
-                        omega_0,
-                    )
-                else
-                    l1 = lambda_delta_phonon(
-                        sqrt(omega_quad[ni] * omega_quad[ni+1]) - omega_sum[mi],
-                        1.0,
-                        omega_0,
-                    )
+                lambda_m = lambda_delta_phonon(omega_sum[mi], 1.0, omega_0)
+                if omega_sum[mi] > omega_quad[ni]
+                    lambda_m *= -1
+                elseif omega_sum[mi] == omega_quad[ni]
+                    lambda_m *= 0.5
                 end
-                if ni == 1
-                    l2 = lambda_delta_phonon(
-                        omega_quad[ni]^2 / omega_quad[ni+1] - omega_sum[mi],
-                        1.0,
-                        omega_0,
-                    )
-                else
-                    l2 = lambda_delta_phonon(
-                        sqrt(omega_quad[ni] * omega_quad[ni-1]) - omega_sum[mi],
-                        1.0,
-                        omega_0,
-                    )
-                end
-                l3 = lambda_delta_phonon(omega_quad[ni] - omega_sum[mi], 1.0, omega_0)
-                lambda_p =
-                    l3^(1 / weights[ni]) * sqrt(l3 * sqrt(l1 * l2))^(1 - (1 / weights[ni]))
-                #lambda_p = l3
-                #lambda_p = 0
-                #for li=round(indices[mi]/N_avg + 1):round(indices[mi]*N_avg)
-                #    lambda_p += lambda_delta_phonon(omega_quad[ni] - pi * T * (2 * li - 1), 1.0, omega_0)
-                #end
-                #lambda_p /= round(indices[mi]*N_avg) - round(indices[mi]/N_avg + 1) + 1
-                #lambda_p = lambda_p * (1 - 1/weights[mi]^0.5) + lambda_delta_phonon(omega_quad[ni] - omega_sum[mi], 1.0, omega_0) * (1/weights[mi]^0.5)
-                #lambda_p = lambda_delta_phonon((1+(weights[mi]/max_weight)^0.5)*omega_quad[ni] - omega_sum[mi], 1.0, omega_0)
-                lambda_n = lambda_delta_phonon(omega_quad[ni] + omega_sum[mi], 1.0, omega_0)
-                sumval += weights[mi] * (lambda_p - lambda_n)
+                sumval += weights[mi] * (abs(lambda_m) + lambda_m)
             end
             Z_quad[ni] = 1 + pi * T / omega_quad[ni] * sumval
         end
@@ -210,8 +199,8 @@ function quadrature_test()
             atan.(omega_cont ./ omega_0) ./ (omega_cont / omega_0),
             label = "analytical",
         )
-        plot!(yaxis = :log, xaxis = :log)
-        #plot!(xaxis=:log)
+        #plot!(yaxis = :log, xaxis = :log)
+        plot!(xaxis = :log)
         #plot!(xlim=(0.5e3, 2e3), ylim=(1,1.05))
     end
     plot!(p, xlabel = L"\omega_n [meV]", ylabel = L"Z(i\omega_n) - 1")
