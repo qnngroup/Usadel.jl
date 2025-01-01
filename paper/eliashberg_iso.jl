@@ -2,6 +2,7 @@ using Revise
 using Usadel
 using Plots, LaTeXStrings
 using LinearAlgebra, SparseArrays
+using Dierckx
 
 function lambda_delta_phonon(omega_nm::Float64, lambda_0::Float64, omega_0::Float64)
     # Einstein phonon spectrum
@@ -25,41 +26,48 @@ function f_eliashberg(
 )::Vector{Float64}
     N_offset = size(omega_n, 1)
     f = similar(z_delta)
+    delta_spline = Spline1D(
+        [-reverse(omega_n); omega_n],
+        [reverse(z_delta[N_offset+1:end]); z_delta[N_offset+1:end]],
+        k = 2,
+        bc = "nearest",
+        s = 0.0,
+    )
     for (ne, omega_ne) in enumerate(omega_n)
         z_sum = 0
         delta_sum = 0
-        for (me, omega_me) in enumerate(omega_n)
-            if ne == size(omega_n, 1)
-                domega = omega_ne^2 / omega_n[ne-1] - omega_me
-            else
-                domega = sqrt(omega_ne * omega_n[ne+1]) - omega_me
+        for (ke, omega_ke) in enumerate(omega_n)
+            lambda = lambda_delta_phonon(omega_ke, lambda_0, omega_0)
+            for i = 1:2
+                omega_nk = omega_ne + (-1)^i * omega_ke
+                # interpolate delta
+                delta = delta_spline(omega_nk)
+                denominator = sqrt(omega_nk^2 + delta^2)
+                z_sum += weight_n[ke] * lambda * omega_nk / denominator
             end
-            l1 = lambda_delta_phonon(domega, lambda_0, omega_0)
-            if ne == 1
-                domega = omega_ne^2 / omega_n[ne+1] - omega_me
-            else
-                domega = sqrt(omega_ne * omega_n[ne-1]) - omega_me
-            end
-            l2 = lambda_delta_phonon(domega, lambda_0, omega_0)
-            l3 = lambda_delta_phonon(omega_ne - omega_me, lambda_0, omega_0)
-            w_n = 1 / weight_n[ne]^2
-            if l1 * l2 < 0
-                println("l1*l2 < 0: l1 = $l1, l2 = $l2")
-            end
-            if l3 < 0
-                println("l3 < 0: $l3")
-                println(
-                    "omega_ne - omega_me = $omega_ne - $omega_me = $(omega_ne - omega_me)",
-                )
-            end
-            lambda_p = l3^w_n * sqrt(l3 * sqrt(l1 * l2))^(1 - w_n)
-            lambda_n = lambda_delta_phonon(omega_ne + omega_me, lambda_0, omega_0)
-            delta = z_delta[me+N_offset]
-            z = z_delta[me]
-            denominator = sqrt(omega_me^2 + delta^2)
-            z_sum += weight_n[me] * (lambda_p - lambda_n) * omega_me / denominator
-            delta_sum += weight_n[me] * (lambda_p + lambda_n) * abs(delta) / denominator
         end
+        #for (me, omega_me) in enumerate(omega_n)
+        #    delta = z_delta[me+N_offset]
+        #    denominator = sqrt(omega_me^2 + delta^2)
+        #    for i = 1:2
+        #        lambda = lambda_delta_phonon(omega_me + (-1)^i * omega_ne, lambda_0, omega_0)
+        #        z_sum += weight_n[me] * lambda * (-1)^(i+1) * omega_me / denominator
+        #    end
+        #end
+        for (me, omega_me) in enumerate(omega_n)
+            delta = z_delta[me+N_offset]
+            denominator = sqrt(omega_me^2 + delta^2)
+            spectral_fn = abs(delta) / denominator
+            for i = 1:2
+                lambda =
+                    lambda_delta_phonon(omega_me + (-1)^i * omega_ne, lambda_0, omega_0)
+                delta_sum += weight_n[me] * lambda * spectral_fn
+            end
+        end
+        #delta_ne = z_delta[ne+N_offset]
+        #denominator = sqrt(omega_ne^2 + delta_ne^2)
+        #z_sum -= lambda_0 * omega_ne * weight_n[ne] / denominator
+        #delta_sum -= lambda_0 * delta_ne * weight_n[ne] / denominator
         f[ne] = z_delta[ne] - 1 - (pi * T / omega_ne) * z_sum
         f[ne+N_offset] = z_delta[ne+N_offset] * z_delta[ne] - pi * T * delta_sum
     end
@@ -71,9 +79,9 @@ function main()
     pNewton = IterativeParameters(1e-9, 0, 30)
     pGCR = IterativeParameters(1e-9, 0, 1000)
     exact_newton = true
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, ~exact_newton)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-3, ~exact_newton)
 
-    N_matsubara = 80
+    N_matsubara = 20
     setprecision(2048)
     indices, weights = Usadel.monien_general(N_matsubara)
     solution = Array{Float64}(undef, 2 * N_matsubara)
@@ -81,7 +89,7 @@ function main()
     k_B = 8.617e-5 # eV/K
     T_0 = 1 # K
 
-    tlist = 15.0 .* range(0.001, 1.0, 5)
+    tlist = 18.0 .* range(0.1, 1.0, 8)
 
     gap_vs_T = similar(tlist)
 
@@ -122,7 +130,8 @@ function main()
             delta_omega,
             xlabel = L"\omega_n [meV]",
             ylabel = L"\Delta(i\omega_n) [meV]",
-            xlim = (0, 100),
+            xaxis = :log,
+            #xlim = (0, 100),
             #ylim = (-0.1, 3),
         )
         plot!(
@@ -147,16 +156,17 @@ function main()
 end
 
 function quadrature_test()
-    N_matsubara = 80
+    N_matsubara = 40
     setprecision(4096)
     indices, weights = Usadel.monien_general(N_matsubara)
-    n_quad, _ = Usadel.monien_general(80)
+    n_quad, _ = Usadel.monien_general(40)
     n_cont = 10 .^ range(0, 4, 10000)
+
 
     p = plot()
     for omega_0 in [11.6 116.0]
-        #omega_0 = 11.6
-        T = 0.01
+        T = 0.1
+        lambda_0 = 1.0
         omega_quad = pi * T .* (2 .* n_quad .- 1)
         omega_cont = pi * T .* (2 .* n_cont .- 1)
         omega_sum = pi * T .* (2 .* indices .- 1)
@@ -164,14 +174,12 @@ function quadrature_test()
         Z_cont = similar(omega_cont)
         for ni = 1:size(omega_quad, 1)
             sumval = 0
-            for mi = 1:N_matsubara
-                lambda_m = lambda_delta_phonon(omega_sum[mi], 1.0, omega_0)
-                if omega_sum[mi] > omega_quad[ni]
-                    lambda_m *= -1
-                elseif omega_sum[mi] == omega_quad[ni]
-                    lambda_m *= 0.5
-                end
-                sumval += weights[mi] * (abs(lambda_m) + lambda_m)
+            for ki = 1:size(omega_sum, 1)
+                lambda = lambda_delta_phonon(omega_sum[ki], lambda_0, omega_0)
+                omega_nk = omega_quad[ni] + omega_sum[ki]
+                sumval += weights[ki] * lambda * sign(omega_nk)
+                omega_nk = omega_quad[ni] - omega_sum[ki]
+                sumval += weights[ki] * lambda * sign(omega_nk)
             end
             Z_quad[ni] = 1 + pi * T / omega_quad[ni] * sumval
         end
@@ -207,5 +215,29 @@ function quadrature_test()
     return p
 end
 
-quadrature_test()
-#main()
+function interpolation_test()
+
+    ne = 10
+    i = 1
+
+    N_matsubara = 40
+    setprecision(1024)
+    indices, weights = Usadel.monien_general(N_matsubara)
+    delta = 100^2 ./ (100^2 .+ indices .^ 2)
+    omega_n = pi .* (2 .* indices .- 1)
+    delta_spline = Spline1D(omega_n, delta, k = 2, bc = "nearest", s = 0.0)
+    omega_ne = omega_n[ne]
+    omega_nk = omega_ne .+ (-1)^i .* omega_n
+    delta_interp = delta_spline(abs.(omega_nk))
+    p = plot()
+    plot!(p, omega_n, delta)
+    plot!(p, abs.(omega_nk), delta_interp, markershape = :circ)
+    plot!(xaxis = :log, yaxis = :log)
+    plot!(xlim = (1e0, 1e7))
+    plot!(ylim = (1e-5, 1e1))
+    return p
+end
+
+#quadrature_test()
+main()
+#interpolation_test()
