@@ -154,10 +154,10 @@ function Usadel.plot_dos!(
     for layer = 2:pStackup.num_layer
         dos = vcat(dos, real.(cos.(theta[:, :, layer])))
     end
-    heatmap!(p, xlist, pSolver.energies, dos')
+    heatmap!(p, xlist, pSolver.energies, dos', colorbar = true)
     xlabel!(p, L"x/\xi_c")
     ylabel!(p, L"E/k_BT_{c0}")
-    title!(L"N_{\rm qp}(E)/N_{\rm qp}(0)")
+    title!(L"N_{\rm qp}(E)/N_{\rm qp, 0}")
     nothing
 end
 
