@@ -2,18 +2,11 @@ using Revise
 using Usadel
 using Plots, LaTeXStrings
 using LinearAlgebra, SparseArrays
-using Dierckx
+using FFTW
 
 function lambda_delta_phonon(omega_nm::Float64, lambda_0::Float64, omega_0::Float64)
     # Einstein phonon spectrum
     return lambda_0 * omega_0^2 / (omega_0^2 + omega_nm^2)
-    # Debye phonon spectrum (omega_D = omega_0)
-    #if omega_nm == 0
-    #    return lambda_0
-    #else
-    #    return lambda_0 *
-    #           (1 + (omega_nm / omega_0)^2 * log(omega_nm^2 / (omega_0^2 + omega_nm^2)))
-    #end
 end
 
 function f_eliashberg(
@@ -26,34 +19,18 @@ function f_eliashberg(
 )::Vector{Float64}
     N_offset = size(omega_n, 1)
     f = similar(z_delta)
-    delta_spline = Spline1D(
-        [-reverse(omega_n); omega_n],
-        [reverse(z_delta[N_offset+1:end]); z_delta[N_offset+1:end]],
-        k = 2,
-        bc = "nearest",
-        s = 0.0,
-    )
     for (ne, omega_ne) in enumerate(omega_n)
         z_sum = 0
         delta_sum = 0
-        for (ke, omega_ke) in enumerate(omega_n)
-            lambda = lambda_delta_phonon(omega_ke, lambda_0, omega_0)
+        for (me, omega_me) in enumerate(omega_n)
+            delta = z_delta[me+N_offset]
+            denominator = sqrt(omega_me^2 + delta^2)
             for i = 1:2
-                omega_nk = omega_ne + (-1)^i * omega_ke
-                # interpolate delta
-                delta = delta_spline(omega_nk)
-                denominator = sqrt(omega_nk^2 + delta^2)
-                z_sum += weight_n[ke] * lambda * omega_nk / denominator
+                lambda =
+                    lambda_delta_phonon(omega_me + (-1)^i * omega_ne, lambda_0, omega_0)
+                z_sum += weight_n[me] * lambda * (-1)^(i + 1) * omega_me / denominator
             end
         end
-        #for (me, omega_me) in enumerate(omega_n)
-        #    delta = z_delta[me+N_offset]
-        #    denominator = sqrt(omega_me^2 + delta^2)
-        #    for i = 1:2
-        #        lambda = lambda_delta_phonon(omega_me + (-1)^i * omega_ne, lambda_0, omega_0)
-        #        z_sum += weight_n[me] * lambda * (-1)^(i+1) * omega_me / denominator
-        #    end
-        #end
         for (me, omega_me) in enumerate(omega_n)
             delta = z_delta[me+N_offset]
             denominator = sqrt(omega_me^2 + delta^2)
@@ -64,10 +41,6 @@ function f_eliashberg(
                 delta_sum += weight_n[me] * lambda * spectral_fn
             end
         end
-        #delta_ne = z_delta[ne+N_offset]
-        #denominator = sqrt(omega_ne^2 + delta_ne^2)
-        #z_sum -= lambda_0 * omega_ne * weight_n[ne] / denominator
-        #delta_sum -= lambda_0 * delta_ne * weight_n[ne] / denominator
         f[ne] = z_delta[ne] - 1 - (pi * T / omega_ne) * z_sum
         f[ne+N_offset] = z_delta[ne+N_offset] * z_delta[ne] - pi * T * delta_sum
     end
@@ -131,8 +104,9 @@ function main()
             xlabel = L"\omega_n [meV]",
             ylabel = L"\Delta(i\omega_n) [meV]",
             xaxis = :log,
+            yaxis = :log,
             #xlim = (0, 100),
-            #ylim = (-0.1, 3),
+            ylim = (1e-5, 1e1),
         )
         plot!(
             Z_omega,
@@ -217,7 +191,7 @@ end
 
 function interpolation_test()
 
-    ne = 10
+    ne = 39
     i = 1
 
     N_matsubara = 40
@@ -238,6 +212,47 @@ function interpolation_test()
     return p
 end
 
+function chebyshev_rational_test()
+    N_matsubara = 20
+    setprecision(4096)
+    indices, weights = Usadel.monien_general(N_matsubara)
+
+    x_n = cos.((pi / N_matsubara) .* ((0:N_matsubara-1) .+ 0.5))
+    L = 100
+    # semi-infinite mapping performs much worse than infinite mapping
+    #y_n = L .* (1 .+ x_n) ./ (1 .- x_n)
+    y_n = L .* x_n ./ sqrt.(1 .- x_n .^ 2)
+    delta_n = 100^2 ./ (100^2 .+ y_n .^ 2)
+
+    delta_hat = delta_n[:]
+    u = rand(N_matsubara)
+    pC2G = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
+    pG2C = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+
+    pG2C * delta_hat
+    delta_hat ./= N_matsubara
+    delta_hat[1] /= 2.0
+
+    # Evaluate at Monien quadrature points from Chebyshev coefficients
+    delta_matsubara = zeros(N_matsubara)
+    for (n, x) in enumerate(indices)
+        for k = 1:N_matsubara
+            delta_matsubara[n] += delta_hat[k] * cos((k - 1) * acot(x / L))
+        end
+    end
+
+    y_cont = 10 .^ range(log10(minimum(abs.(y_n))), log10(maximum(abs.(y_n))), 100)
+    delta_continuous = 100^2 ./ (100^2 .+ y_cont .^ 2)
+
+    p = plot()
+    plot!(y_cont, delta_continuous)
+    plot!(indices, delta_matsubara, markershape = :circ)
+    plot!(xaxis = :log, yaxis = :log)
+    plot!(ylim = (1e-5, 1e1))
+    return p
+end
+
 #quadrature_test()
-main()
+#main()
 #interpolation_test()
+chebyshev_rational_test()
