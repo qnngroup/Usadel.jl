@@ -12,7 +12,7 @@ end
 function eval_series_at_gridpoint(L::Float64, coeffs::Vector{Float64}, x::Float64)
     grid = 0
     for k = 1:size(coeffs, 1)
-        grid += coeffs[k] * cos((k - 1) * acot(x / L))
+        grid += coeffs[k] * cos(2 * (k - 1) * acot(x / L))
     end
     return grid
 end
@@ -54,12 +54,12 @@ end
 
 
 function main()
-    pNewton = IterativeParameters(1e-9, 0, 1)
-    pGCR = IterativeParameters(1e-9, 0, 1000)
-    exact_newton = true
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-3, ~exact_newton)
+    pNewton = IterativeParameters(1e-9, 0, 20)
+    pGCR = IterativeParameters(1e-5, 0, 100)
+    exact_newton = false
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-12, ~exact_newton)
 
-    N_matsubara = 50
+    N_matsubara = 20
     setprecision(2048)
     indices, weights = Usadel.monien_general(N_matsubara)
     solution = Array{Float64}(undef, 2 * N_matsubara)
@@ -88,26 +88,45 @@ function main()
         if ti == 1
             solution = zeros(2 * N_matsubara)
             #solution[[1,N_matsubara+1, N_matsubara+3]] .= 0.5
-            solution[1:N_matsubara] .= 1
-            solution[N_matsubara+1] = 0.5
-            solution[N_matsubara+3] = -0.5
+            solution[1:N_matsubara] .=
+                1 .+ lambda_0 .* omega_0^2 ./ (omega_0^2 .+ omega_n .^ 2)
+            solution[N_matsubara+1] = 10
+            solution[N_matsubara+2] = -10
         end
 
         converged, gcr_iter, newton_err, solution = Usadel.newton(
             (u) -> f_eliashberg(u, T, n, weight_n, lambda_0, omega_0),
-            lu(sparse(I, 1, 1)),
+            lu(sparse(I, N_matsubara * 2, N_matsubara * 2)),
             solution,
             pJFNK,
         )
 
-        gap_vs_T[ti] = solution[N_matsubara+1]
+        # get Jacobian
+        Jf = Usadel.Jacobian_FD(
+            (u) -> f_eliashberg(u, T, n, weight_n, lambda_0, omega_0),
+            solution,
+            pJFNK.Jf_fd,
+        )
+
+        println(cond(Jf))
+
 
         println(converged)
         println(newton_err)
+        delta = zeros(N_matsubara)
+        for k = 1:N_matsubara
+            delta[k] =
+                eval_series_at_gridpoint(omega_0, solution[N_matsubara+1:end], omega_n[k])
+            #for j = 1:N_matsubara
+            #    println("Theta_$j contribution = $(solution[N_matsubara+j] * cos(2 * (j - 1) * acot(omega_n[k] / omega_0)))")
+            #end
+        end
+        gap_vs_T[ti] = eval_series_at_gridpoint(omega_0, solution[N_matsubara+1:end], 0.0)
+
         plot!(
             delta_omega,
             omega_n * (k_B * T_0) * 1000,
-            solution[N_matsubara+1:end] * (k_B * T_0) * 1000,
+            delta * (k_B * T_0) * 1000,
             markershape = :auto,
             label = L"T = %$(round(T,sigdigits=3))",
         )
@@ -116,15 +135,23 @@ function main()
             xlabel = L"\omega_n [meV]",
             ylabel = L"\Delta(i\omega_n) [meV]",
             xaxis = :log,
+            yaxis = :log,
             #ylim = (-0.1, 5),
         )
         plot!(
             delta_hat,
+            1:2:2*N_matsubara,
             abs.(solution[N_matsubara+1:end]) * (k_B * T_0) * 1000,
             markershape = :auto,
             label = L"T = %$(round(T,sigdigits=3))",
         )
-        plot!(delta_hat, xlabel = L"n", ylabel = L"\hat{\Delta}_k [meV]", yaxis = :log)
+        plot!(
+            delta_hat,
+            xlabel = L"k",
+            ylabel = L"\hat{\Delta}_k [meV]",
+            yaxis = :log,
+            legend = :bottomright,
+        )
         plot!(
             Z_omega,
             omega_n * (k_B * T_0) * 1000,
@@ -142,6 +169,7 @@ function main()
     end
     delta_T = plot()
     plot!(delta_T, tlist, gap_vs_T .* (k_B * T_0) * 1000, markershape = :circ)
+    plot!(delta_T, xlabel = L"T [K]", ylabel = L"\Delta(0)")
     hline!(delta_T, [1.76 * (k_B * 13.5) * 1000])
     return plot(Z_omega, delta_omega, delta_hat, delta_T)
 end
@@ -169,19 +197,27 @@ function chebyshev_rational_test()
 
     delta_monien = similar(indices)
     for (n, index) in enumerate(indices)
-        delta_monien[n] = eval_series_at_gridpoint(L, delta_hat, index)
+        delta_monien[n] = eval_series_at_gridpoint(L, delta_hat[1:2:end], index)
     end
 
     y_cont = 10 .^ range(log10(minimum(abs.(y_n))), log10(maximum(abs.(y_n))), 100)
     delta_continuous = 100^2 ./ (100^2 .+ y_cont .^ 2)
 
     p = plot()
-    plot!(y_cont, delta_continuous)
-    plot!(indices, delta_monien, markershape = :circ)
-    plot!(xaxis = :log, yaxis = :log)
-    plot!(ylim = (1e-5, 1e1))
-    return p
+    plot!(p, y_cont, delta_continuous)
+    plot!(p, indices, delta_monien, markershape = :circ)
+    plot!(p, xaxis = :log, yaxis = :log)
+    plot!(p, ylim = (1e-5, 1e1))
+    err = plot()
+    plot!(
+        err,
+        abs.(delta_monien .- 100^2 ./ (100^2 .+ indices .^ 2)) .+ 1e-19,
+        markershape = :circ,
+    )
+    plot!(err, yaxis = :log)
+    plot!(err, ylim = (1e-20, 1e-10))
+    return plot(p, err)
 end
 
-#main()
-chebyshev_rational_test()
+main()
+#chebyshev_rational_test()
