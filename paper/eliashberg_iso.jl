@@ -31,8 +31,9 @@ function f_eliashberg(
     for (ni, ne) in enumerate(n)
         z_sum = 0
         delta_sum = 0
-        #omega_ratio = pi * T * (2 * ne + 1) < 0.1 * omega_c ? 0 : (pi * T * (2 * ne + 1))/omega_c
-        omega_ratio = (pi * T * (2 * ne + 1)) / omega_c
+        #omega_ratio = pi * T * (2 * ne + 1) < omega_c ? 0 : (pi * T * (2 * ne + 1))/omega_c
+        omega_ratio = 0
+        #omega_ratio = (pi * T * (2 * ne + 1)) / omega_c
         weight_low_z = 1 / (1 + omega_ratio^2)
         weight_high_z = 1 - weight_low_z
         for (mi, me) in enumerate(n)
@@ -81,7 +82,9 @@ function main()
     T_0 = 1 # K
 
     #tlist = 100000.0 .* 10 .^ range(-6.0,0,20)
-    tlist = 50.0 .* 10 .^ range(-2, 0, 8)
+    #tlist = 0.02 * 15.0 .* 10 .^ range(-2, 0, 40)
+    #tlist = 15.0 .* 10 .^ range(-2, 0, 8)
+    tlist = 15 * range(0.01, 1, 20)
     #tlist = [1.8]
 
     gap_vs_T = similar(tlist)
@@ -105,7 +108,7 @@ function main()
             #solution[[1,N_matsubara+1, N_matsubara+3]] .= 0.5
             solution[1:N_matsubara] .=
                 1 .+ lambda_0 .* omega_0^2 ./ (omega_0^2 .+ omega_n .^ 2)
-            #solution[N_matsubara+1:end] .= 25 * omega_0^2 ./ (omega_0^2 .+ omega_n .^ 2)
+            solution[N_matsubara+1:end] .= 25 * omega_0^2 ./ (omega_0^2 .+ omega_n .^ 2)
             #solution[N_matsubara+1] = 10
             #solution[N_matsubara+2] = -10
         end
@@ -121,6 +124,7 @@ function main()
         println(newton_err)
 
         Delta = solution[N_matsubara+1:end]
+        gap_vs_T[ti] = Delta[1]
 
         # compare with closed form for linearized equation
         Z = solution[1:N_matsubara]
@@ -157,7 +161,7 @@ function main()
             xlabel = L"\omega_n [meV]",
             ylabel = L"Z(i\omega_n) - 1",
             xaxis = :log,
-            yaxis = :log,
+            #yaxis = :log,
             #xlim = (5e-1, 2e4),
             legend = :bottomleft,
         )
@@ -189,39 +193,16 @@ function main()
         plot!(
             Delta_omega,
             xlabel = L"\omega_n [meV]",
-            ylabel = L"\Delta(i\omega_n)",
+            ylabel = L"\Delta(i\omega_n) [meV]",
             xaxis = :log,
+            #xlim = (-0.1, 100),
             legend = :topright,
         )
-        #break
-        n_diverge = 1
-        if ti == size(tlist, 1)
-            println(abs.(Z - Z_ref))
-        end
-        for ni = 1:N_matsubara
-            if abs(Z[ni] - Z_ref[ni]) > 1e-5
-                println("found Z[$ni] = $(Z[ni]) different from Z_ref[$ni] = $(Z_ref[ni])")
-                println("n_diverge = $n_diverge")
-                break
-            end
-            n_diverge += 1
-        end
-        #omega_diverge[ti] = omega_n[n_diverge]
-        omega_diverge[ti] = n_diverge#indices[n_diverge]
-        #break
     end
-    #p_omega_diverge = plot(tlist, omega_diverge * (k_B * T_0) * 1000, xaxis=:log, yaxis=:log, markershape=:circ)
-    p_omega_diverge = plot(tlist, omega_diverge, xaxis = :log, markershape = :circ)
-    #tcont = 10 .^ range(-1, 4, 100)
-    #plot!(p_omega_diverge, tcont, 1e2 .* tcont * (k_B * T_0) * 1000)
-    #plot!(p_omega_diverge, tcont, 2e2 .* tcont.^(3/4) * (k_B * T_0) * 1000)
-    plot!(
-        p_omega_diverge,
-        xlabel = L"T [K]",
-        ylabel = L"\omega_{\rm diverge} [meV]",
-        legend = false,
-    )
-    return plot(Z_omega, Z_omega_error, Delta_omega, p_omega_diverge, size = (800, 600))
+    Delta_T = plot(tlist, gap_vs_T, markershape = :circ)
+    #plot!(Delta_T, xlabel = L"T [K]", ylabel = L"\Delta(i\omega_n) [meV]", xaxis=:log)
+    plot!(Delta_T, xlabel = L"T [K]", ylabel = L"\Delta(i\omega_n) [meV]")
+    return plot(Z_omega, Z_omega_error, Delta_omega, Delta_T, size = (800, 600))
 end
 
 main()
