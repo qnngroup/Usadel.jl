@@ -64,7 +64,7 @@ function fig1_setup()
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
     tlist = [0.09]
     qlist = [0.0]
-    u, _, _, _, _ = solve_usadel_simultaneous(tlist, qlist, 20, pSolver, sns_stackup, false)
+    u, _, _, _, _ = solve_usadel_matsubara(tlist, qlist, 20, pSolver, sns_stackup, false)
     return u, pSolver, tlist, qlist
 end
 
@@ -215,7 +215,7 @@ function compare_fd_us(N_energy)
             pSolverRef = pSolverRefFD
         end
         u_ref, converged, _, _, _ =
-            solve_usadel_simultaneous(tlist, qlist, 20, pSolverRef, sns_stackup, false)
+            solve_usadel_matsubara(tlist, qlist, 20, pSolverRef, sns_stackup, false)
         if !converged
             println("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
             return nothing
@@ -235,10 +235,10 @@ function compare_fd_us(N_energy)
             pSolver = SolverParameters(2^log2_N, N_energy, pJFNK, spectral, use_quadrature)
             println("    solving once to get solution")
             u, converged, _, _, _ =
-                solve_usadel_simultaneous(tlist, qlist, 20, pSolver, sns_stackup, false)
+                solve_usadel_matsubara(tlist, qlist, 20, pSolver, sns_stackup, false)
             if converged
                 println("    benchmarking")
-                performance[disc_i, n] = @benchmark solve_usadel_simultaneous(
+                performance[disc_i, n] = @benchmark solve_usadel_matsubara(
                     $tlist,
                     $qlist,
                     20,
@@ -323,7 +323,7 @@ function compare_unit_quad(N_grid, stackup_list)
     # do comparison
     for (stackup_i, stackup) in enumerate(stackup_list)
         u_ref, converged, _, _, _ =
-            solve_usadel_simultaneous(tlist, qlist, 20, pSolverRef, stackup, false)
+            solve_usadel_matsubara(tlist, qlist, 20, pSolverRef, stackup, false)
         if !converged
             println("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
             return nothing
@@ -344,10 +344,10 @@ function compare_unit_quad(N_grid, stackup_list)
                     SolverParameters(N_grid, N_energy, pJFNK, use_spectral, quadrature)
                 println("    solving once to get solution")
                 u, converged, _, _, _ =
-                    solve_usadel_simultaneous(tlist, qlist, 20, pSolver, stackup, false)
+                    solve_usadel_matsubara(tlist, qlist, 20, pSolver, stackup, false)
                 if converged
                     println("    benchmarking")
-                    performance[sum_i, stackup_i, n] = @benchmark solve_usadel_simultaneous(
+                    performance[sum_i, stackup_i, n] = @benchmark solve_usadel_matsubara(
                         $tlist,
                         $qlist,
                         20,

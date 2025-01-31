@@ -16,6 +16,7 @@ const e = 1.602e-19 # C
 const me = 9.1093e-31 # kg
 
 include("numerics.jl")
+include("monien.jl")
 include("configuration.jl")
 include("usadelequations.jl")
 include("solver.jl")
@@ -31,7 +32,7 @@ export split_thetahat
 export split_deltahat
 export split_uhat
 export generate_uhat!
-export solve_usadel_simultaneous
+export solve_usadel_matsubara
 export solve_theta_quasiparticle_energies
 export calculate_current
 
