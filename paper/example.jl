@@ -22,7 +22,7 @@ function solve_matsubara(
     N_energy = 40
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
     u, _, gcr_iter, newton_err =
-        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pStackup, true)
+        solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
     return u, pSolver
 end
 

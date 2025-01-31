@@ -100,7 +100,7 @@ function check_matsubara(
 )
     # calculate solutions with Matsubara formalism
     u, converged, _, _, newton_err =
-        solve_usadel_simultaneous(tlist, qlist, 20, pSolver, pStackup, false)
+        solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
     check_newton_convergence(converged, newton_err)
     if pStackup.num_layer == 3
         check_gap_fit(
@@ -246,14 +246,8 @@ end
                         ultraspherical,
                         quadrature,
                     )
-                    u, _, _, _ = solve_usadel_simultaneous(
-                        tlist,
-                        qlist,
-                        20,
-                        pSolver,
-                        pStackup,
-                        false,
-                    )
+                    u, _, _, _ =
+                        solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
                     current = calculate_current(u, tlist, qlist, pSolver, pStackup)
                     # check that depairing current fits theory
                     idep = maximum(current, dims = 1)

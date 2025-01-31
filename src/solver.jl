@@ -171,7 +171,7 @@ function generate_thetainit(
 end
 
 """
-    function solve_usadel_simultaneous(
+    function solve_usadel_matsubara(
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
         max_q_steps::Int,
@@ -200,7 +200,7 @@ or not the solver converged. Also returns, for each `ti`, `qi` pair: the number
 of adaptive `q` steps taken, the number of GCR iterations for each Newton
 iteration, and the relative error in `uhat` for each Newton iteration.
 """
-function solve_usadel_simultaneous(
+function solve_usadel_matsubara(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     max_q_steps::Int,
@@ -336,7 +336,7 @@ Solve Usadel equations in terms of quasiparticle energies specified by
 `pSolver.energies`, over a list of reduced temperatures `tlist` and
 gauge-invariant momenta `qlist`. Requires a solution ``\\hat{\\Delta}(x)`` that
 gives the spatial dependence of the superconducting gap. This can be determined
-with [`solve_usadel_simultaneous`](@ref).
+with [`solve_usadel_matsubara`](@ref).
 
 If `progress_bar` is `true`, then displays a progress bar.
 
