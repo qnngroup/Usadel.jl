@@ -158,7 +158,7 @@ function fig1()
         left_margin = 2mm,
     )
     pb = fig1b(u, pSolver, tlist, qlist)
-    plot!(pb, title = "", colorbar = false, left_margin = 2mm, bottom_margin = 2mm)
+    plot!(pb, title = "", colorbar = true, left_margin = 2mm, bottom_margin = 2mm)
     plot!(yticks = ([0:1:2;], [0, 1, 2]))
     pc = fig1c(u, pSolver, tlist, qlist)
     plot!(pc, ylim = (0, 4.7), bottom_margin = 2mm, right_margin = 2mm)
@@ -448,41 +448,36 @@ function fig2b(fname)
         N_energy_list = file["N_energy_list"]
         N_energy_quad_max = file["N_energy_quad_max"]
         qlist = file["qlist"]
-        stackup_list = file["stackup_list"]
+        #stackup_list = file["stackup_list"]
         quad_end = sum(N_energy_list .<= N_energy_quad_max)
-        quad_times = getfield.(minimum.(performance[1, :, 1:quad_end]), :time) / 1e9 / N_q
-        unit_times = zeros(size(performance, 2), size(performance, 3))
+        quad_times = getfield.(minimum.(performance[1, 1:quad_end]), :time) / 1e9 / N_q
+        unit_times = zeros(size(performance, 2))
         for i = 1:size(performance, 2)
-            for j = 1:size(performance, 3)
-                if !(
-                    isnothing(performance[2, i, j]) ||
-                    typeof(performance[2, i, j]) == Float64
-                )
-                    unit_times[i, j] =
-                        getfield(minimum(performance[2, i, j]), :time) / 1e9 / N_q
-                end
+            if !(isnothing(performance[2, i]) || typeof(performance[2, i]) == Float64)
+                unit_times[i] = getfield(minimum(performance[2, i]), :time) / 1e9 / N_q
             end
+
         end
         plot!(
             p,
-            quad_times',
-            error[1, :, 1:quad_end, 1]',
+            quad_times,
+            error[1, 1:quad_end, 1],
             markershape = :utriangle,
             markersize = 2,
             label = "quadrature",
         )
         plot!(
             p,
-            unit_times',
-            error[2, :, :, 1]',
+            unit_times,
+            error[2, :, 1],
             markershape = :circle,
             markersize = 2,
             label = "unit-spaced",
         )
         plot!(p, yaxis = :log, xaxis = :log)
         plot!(p, ylim = (1e-16, 1e2), ytick = 10.0 .^ collect(-16:4:2))
-        #plot!(p, legend=:bottomleft, framestyle=:box)
-        plot!(p, legend = false, framestyle = :box)
+        plot!(p, legend = :bottomleft, framestyle = :box)
+        #plot!(p, legend = false, framestyle = :box)
         mintime =
             min(minimum(quad_times[quad_times.>0]), minimum(unit_times[unit_times.>0]))
         maxtime = max(maximum(quad_times), maximum(unit_times))
@@ -491,5 +486,21 @@ function fig2b(fname)
     xlabel!(p, "runtime [s]")
     ylabel!(p, "relative error")
     plot!(p, size = (300, 200))
+    return p
+end
+
+function fig2()
+    # N_energy = 8: "data/error_results_us_vs_fd2024-11-10T13:53:36.932.jld2"
+    # N_grid = 4: error_results_unit_vs_quad_2024-11-11T14:38:58.886.jld2
+    pb = fig2b("data/error_results_unit_vs_quad_2024-11-11T14:38:58.886.jld2")
+    pa = fig2a("data/error_results_us_vs_fd2024-11-10T13:53:36.932.jld2")
+    plot!(pa, bottom_margin = 3mm, left_margin = 2mm)
+    plot!(pb, bottom_margin = 3mm)
+    plot!(pa, fontfamily = "Computer Modern")
+    plot!(pb, fontfamily = "Computer Modern")
+    p = plot(pa, pb, layout = @layout [a{0.5w} b{0.5w}])
+    resize_fig!(p, (14, 7))
+    plot!(p, dpi = 600)
+    savefig("images/fig2.svg")
     return p
 end
