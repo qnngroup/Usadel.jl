@@ -26,6 +26,7 @@ struct JFNKParameters
     pNewton::IterativeParameters
     pGCR::IterativeParameters
     Jf_fd::Float64
+    Jf_threshold::Float64
     matrix_free::Bool
 end
 
@@ -228,7 +229,7 @@ function newton(
             gcr_iter[k] = length(rGCR)
         else
             Jf = Jacobian_FD(feval, unext, pSolver.Jf_fd)
-            droptol!(sparse(Jf), 100 * pSolver.Jf_fd)
+            droptol!(sparse(Jf), pSolver.Jf_threshold)
             dk = Jf \ (-feval(unext))
         end
         unext = unext + dk
