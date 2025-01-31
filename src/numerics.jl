@@ -429,8 +429,8 @@ end
 """
     function monien_general(N::Int64)::Tuple{Vector{Float64}, Vector{Float64}}
 
-Returns ``x_k``, ``w_k``, the abscissae and weights that approximate the
-infinite series:
+Returns vectors ``x_k``, ``w_k`` (of length `N`), the abscissae and weights
+that approximate the infinite series:
 
 ``\\sum_{n=1}^{\\infty}f(n) = \\sum_{k=1}^{N}w_kf(x_k) + \\epsilon_N``
 
@@ -446,6 +446,10 @@ to be quasi-linear time, using Newton method for all roots instead of just the
 first m = deg(Q)/2 - 1 roots.
 """
 function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
+    # just a rough heuristic for the Newton termination condition on dz/z
+    err_tol = max(N, 20)
+    prec = Int(round(log(2 * N) * err_tol * log(10) / log(2)))
+    setprecision(prec)
     # what is the right size for the moments M ???
     P, Q = pade(veczeta(1, 2, 3 + 2 * N))
     Qp = derivative(Q)
@@ -461,18 +465,17 @@ function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
         # first roots close to 1 ... m
         # for additional roots, we've divided first m roots out
         # of polynomial, so just take previous root as an initial guess
-        z = j <= m ? BigFloat(j) : x_k[j-1]
+        z = ((j <= m) || (m < 1)) ? BigFloat(j) : x_k[j-1]
         local dz
         for k = 1:max_iter
             dz = Q(z) / Qp(z)
             z -= dz
-            if abs(dz / z) < big"1e-80"
+            if abs(dz / z) < (big"10.0"^(-err_tol))
                 break
             end
         end
-        if abs(dz / z) > big"1e-80"
+        if abs(dz / z) > (big"10.0"^(-err_tol))
             println("ERROR: Monien convergence failure. increase precision")
-            break
         end
         x_k[j] = z
         Qr *= Polynomial([-z, 1])
@@ -486,11 +489,10 @@ function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
             Qp = derivative(Q)
         end
     end
-    # verify that the abscissae are positive
+    # verify that the abscissae are valid
     for j = 2:size(x_k, 1)
         if (x_k[j-1] > x_k[j]) || (x_k[j] < 1)
             println("ERROR: invalid weight. try increase precision")
-            break
         end
     end
     w_k = -P.(x_k) ./ Qp0.(x_k)
