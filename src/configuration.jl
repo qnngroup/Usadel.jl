@@ -38,18 +38,15 @@ end
 """
 Struct for storing properties of a stackup
 """
-struct StackupParameters
+struct StackupParameters{T}
     # all units normalized to xi, Tc of layer with highest Tc
     l::Vector{Float64} # dimensionless thickness of layers (in xi)
     l_tot::Float64 # total thickness of all layers (in xi)
     Dr::Vector{Float64} # dimensionless ratio of diffusivity for each layer
     Nr::Vector{Float64} # dimensionless ratio of single-spin electron DOS at fermi level in normal state for each layer
-    Tr::Vector{Float64} # dimensionless ratio of critical temperatures for each layer
+    Tr::T # dimensionless ratio of critical temperatures for each layer at each chebyshev gridpoint
     layers::Vector{Material}
     gamma::Vector{Float64}
-    is_N::Vector{Bool}
-    num_N::Int
-    num_S::Int
     num_layer::Int
     @doc """
         function StackupParameters(
@@ -78,11 +75,8 @@ struct StackupParameters
             Dr[li] = layer.D / ref_layer.D
             Nr[li] = layer.N0 / ref_layer.N0
             Tr[li] = layer.Tc / ref_layer.Tc
-            is_N[li] = layer.Tc == 0
-            num_N += layer.Tc == 0
-            num_S += layer.Tc != 0
         end
-        return new(l, l_tot, Dr, Nr, Tr, layers, gamma, is_N, num_N, num_S, size(layers, 1))
+        return new(l, l_tot, Dr, Nr, Tr, layers, gamma, size(layers, 1))
     end
 end
 
