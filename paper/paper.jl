@@ -17,7 +17,7 @@ using Plots.PlotMeasures
 
 # solver options
 pNewton = IterativeParameters(1e-9, 0, 15)
-pGCR = IterativeParameters(1e-9, 0, 300)
+pGCR = IterativeParameters(1e-9, 0, 1000)
 pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
 
 s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
@@ -303,11 +303,11 @@ end
 
 function compare_unit_quad(N_grid, stackup_list)
     #setprecision(1024)
-    setprecision(2048) # required for N_energy_ref > 80
+    setprecision(8192) # required for N_energy_ref > 80
     # energy discretization sweep
     N_energy_list = unique(Int.(round.(2 .^ range(0, 7, 12))))
-    N_energy_quad_max = 85
-    N_energy_ref = 90
+    N_energy_quad_max = 60
+    N_energy_ref = 70
     # temperature sweep
     tlist = [0.1]
     use_spectral = true
@@ -450,38 +450,50 @@ function fig2b(fname)
         qlist = file["qlist"]
         #stackup_list = file["stackup_list"]
         quad_end = sum(N_energy_list .<= N_energy_quad_max)
-        quad_times = getfield.(minimum.(performance[1, 1:quad_end]), :time) / 1e9 / N_q
-        unit_times = zeros(size(performance, 2))
-        for i = 1:size(performance, 2)
-            if !(isnothing(performance[2, i]) || typeof(performance[2, i]) == Float64)
-                unit_times[i] = getfield(minimum(performance[2, i]), :time) / 1e9 / N_q
+        for si = 1:size(performance, 2)
+            unit_times = zeros(size(performance, 3))
+            quad_times = zeros(size(performance, 3))
+            for i = 1:size(performance, 3)
+                if !(
+                    isnothing(performance[2, si, i]) ||
+                    typeof(performance[2, si, i]) == Float64
+                )
+                    unit_times[i] =
+                        getfield(minimum(performance[2, si, i]), :time) / 1e9 / N_q
+                end
+                if !(
+                    isnothing(performance[1, si, i]) ||
+                    typeof(performance[1, si, i]) == Float64
+                )
+                    quad_times[i] =
+                        getfield(minimum(performance[1, si, i]), :time) / 1e9 / N_q
+                end
             end
-
+            plot!(
+                p,
+                quad_times[1:quad_end],
+                error[1, si, 1:quad_end, 1],
+                markershape = :utriangle,
+                markersize = 2,
+                label = "quadrature",
+            )
+            plot!(
+                p,
+                unit_times,
+                error[2, si, :, 1],
+                markershape = :circle,
+                markersize = 2,
+                label = "unit-spaced",
+            )
+            plot!(p, yaxis = :log, xaxis = :log)
+            plot!(p, ylim = (1e-16, 1e2), ytick = 10.0 .^ collect(-16:4:2))
+            plot!(p, legend = :bottomleft, framestyle = :box)
+            #plot!(p, legend = false, framestyle = :box)
+            mintime =
+                min(minimum(quad_times[quad_times.>0]), minimum(unit_times[unit_times.>0]))
+            maxtime = max(maximum(quad_times), maximum(unit_times))
+            plot!(p, xlim = (mintime / 2, maxtime * 2))
         end
-        plot!(
-            p,
-            quad_times,
-            error[1, 1:quad_end, 1],
-            markershape = :utriangle,
-            markersize = 2,
-            label = "quadrature",
-        )
-        plot!(
-            p,
-            unit_times,
-            error[2, :, 1],
-            markershape = :circle,
-            markersize = 2,
-            label = "unit-spaced",
-        )
-        plot!(p, yaxis = :log, xaxis = :log)
-        plot!(p, ylim = (1e-16, 1e2), ytick = 10.0 .^ collect(-16:4:2))
-        plot!(p, legend = :bottomleft, framestyle = :box)
-        #plot!(p, legend = false, framestyle = :box)
-        mintime =
-            min(minimum(quad_times[quad_times.>0]), minimum(unit_times[unit_times.>0]))
-        maxtime = max(maximum(quad_times), maximum(unit_times))
-        plot!(p, xlim = (mintime / 2, maxtime * 2))
     end
     xlabel!(p, "runtime [s]")
     ylabel!(p, "relative error")

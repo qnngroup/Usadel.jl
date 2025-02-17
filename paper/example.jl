@@ -57,7 +57,7 @@ function solve_sn_theta(
     n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.1)
     #gamma = 0.1
     gamma = 0.0
-    N_grid = 128
+    N_grid = 32
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver =
         solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)

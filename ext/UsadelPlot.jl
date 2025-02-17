@@ -82,23 +82,41 @@ function Usadel.plot_d2_theta!(
             end
             d2_theta[:, ie, layer] = temp
         end
-        for ie = 1:pSolver.N_energy
-            label = L"\partial_x^2\Theta(x,%$(pSolver.energies[ie]))"
+        #for ie = 1:pSolver.N_energy
+        #    label = L"\partial_x^2\Theta(x,%$(pSolver.energies[ie]))"
+        #    plot!(
+        #        p,
+        #        xlist,
+        #        d2_theta[:, ie, layer],
+        #        linewidth = 1.5,
+        #        label = label,
+        #        legend = :bottomleft,
+        #        #ylim = (1e-10, 1e1),
+        #        color = ie,
+        #        palette = colors,
+        #        framestyle = :box,
+        #    )
+        #end
+        for ix = 1:length(xlist)
+            label = L"\partial_x^2\Theta(%$(xlist[ix]),n)"
             plot!(
                 p,
-                xlist,
-                d2_theta[:, ie, layer],
+                pSolver.energies,
+                abs.(d2_theta[ix, :, layer]),
                 linewidth = 1.5,
                 label = label,
                 legend = :bottomleft,
-                #ylim = (1e-10, 1e1),
-                color = ie,
+                yaxis = :log,
+                xaxis = :log,
+                ylim = (1e-10, 1e1),
+                color = ix,
                 palette = colors,
                 framestyle = :box,
             )
         end
     end
-    xlabel!(p, L"x")
+    #xlabel!(p, L"x")
+    xlabel!(p, L"n")
     ylabel!(p, L"\partial_x^2\Theta")
     nothing
 end

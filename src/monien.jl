@@ -132,8 +132,8 @@ first m = deg(Q)/2 - 1 roots.
 """
 function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
     # just a rough heuristic for the Newton termination condition on dz/z
-    err_tol = max(N, 20)
-    prec = Int(round(log(2 * N) * err_tol * log(10) / log(2)))
+    err_tol = max(N, 16)
+    prec = max(53, Int(round(log(2 * N) * err_tol * log(10) / log(2))))
     setprecision(prec)
     # what is the right size for the moments M ???
     P, Q = pade(veczeta(1, 2, 3 + 2 * N))
