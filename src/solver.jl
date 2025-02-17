@@ -128,7 +128,7 @@ function generate_uinit(
     delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g)
     theta = (pi / 4) .* ones(N_g * N_e)
     return generate_uhat!(
-        repeat(delta, 1, pStackup.num_S),
+        repeat(delta, 1, pStackup.num_layer),
         repeat(theta, 1, pStackup.num_layer),
         pSolver,
         pStackup,

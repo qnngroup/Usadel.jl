@@ -14,7 +14,7 @@ function solve_matsubara(
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 15)
-    pGCR = IterativeParameters(1e-9, 0, 300)
+    pGCR = IterativeParameters(1e-9, 0, 1000)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # simulation parameters
     setprecision(4096)
@@ -54,10 +54,10 @@ function solve_sn_theta(
     #n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
     s_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
     #n_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0*(1-10.0^(-0.00001)))
-    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.0)
+    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.1)
     #gamma = 0.1
     gamma = 0.0
-    N_grid = 32
+    N_grid = 128
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver =
         solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
@@ -265,5 +265,19 @@ function plot_iq(
     u, pSolver, pStackup = solver(tlist, qlist, use_spectral, use_quadrature)
     p = plot()
     plot_iq!(p, u, tlist, qlist, pSolver, pStackup)
+    return p
+end
+
+function test_Tr()
+    p = plot()
+    # material setup
+    s_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
+    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.0)
+    gamma = 0.1
+    pStackup = StackupParameters([s_layer, n_layer], [gamma])
+    x_n = Usadel.chebyshev_extrema(32)
+    xlist =
+        [pStackup.l[1] / 2 .* (x_n .+ 1); pStackup.l[2] / 2 .* (x_n .+ 1) .+ pStackup.l[1]]
+    plot!(p, xlist, pStackup.Tr.(xlist), markershape = :circ)
     return p
 end

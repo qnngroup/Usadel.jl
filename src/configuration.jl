@@ -38,13 +38,14 @@ end
 """
 Struct for storing properties of a stackup
 """
-struct StackupParameters{T}
+struct StackupParameters
     # all units normalized to xi, Tc of layer with highest Tc
     l::Vector{Float64} # dimensionless thickness of layers (in xi)
     l_tot::Float64 # total thickness of all layers (in xi)
+    l_cumsum::Vector{Float64} # combined thickness of previous layers (in xi)
     Dr::Vector{Float64} # dimensionless ratio of diffusivity for each layer
     Nr::Vector{Float64} # dimensionless ratio of single-spin electron DOS at fermi level in normal state for each layer
-    Tr::T # dimensionless ratio of critical temperatures for each layer at each chebyshev gridpoint
+    Tr::Any # dimensionless ratio of critical temperatures for each layer at each chebyshev gridpoint
     layers::Vector{Material}
     gamma::Vector{Float64}
     num_layer::Int
@@ -62,21 +63,29 @@ struct StackupParameters{T}
     function StackupParameters(layers::Vector{Material}, gamma::Vector{Float64})
         ref_layer = layers[argmax(layer.Tc for layer in layers)]
         l = Vector{Float64}(undef, size(layers, 1))
+        l_cumsum = similar(l)
         l_tot = 0.0
         Dr = similar(l)
         Nr = similar(l)
-        Tr = similar(l)
-        is_N = Vector{Bool}(undef, size(layers, 1))
-        num_N = 0
-        num_S = 0
         for (li, layer) in enumerate(layers)
+            l_cumsum[li] = l_tot
             l[li] = layer.d / ref_layer.xi
             l_tot += l[li]
+            delta_Tr = layer.Tc / ref_layer.Tc
             Dr[li] = layer.D / ref_layer.D
             Nr[li] = layer.N0 / ref_layer.N0
-            Tr[li] = layer.Tc / ref_layer.Tc
         end
-        return new(l, l_tot, Dr, Nr, Tr, layers, gamma, size(layers, 1))
+        delta_Tr = Vector{Float64}(undef, size(layers, 1) - 1)
+        for li = 1:size(delta_Tr, 1)
+            delta_Tr[li] = (layers[li+1].Tc - layers[li].Tc) ./ ref_layer.Tc
+        end
+        Tr =
+            x ->
+                layers[1].Tc / ref_layer.Tc + sum(
+                    0.5 * delta_Tr[li] * (1 + tanh(10 * (x - l[li]))) for
+                    li = 1:size(delta_Tr, 1)
+                )
+        return new(l, l_tot, l_cumsum, Dr, Nr, Tr, layers, gamma, size(layers, 1))
     end
 end
 

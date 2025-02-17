@@ -82,24 +82,23 @@ function Usadel.plot_d2_theta!(
             end
             d2_theta[:, ie, layer] = temp
         end
-        for ix = 1:pSolver.N_grid
-            label = L"\partial_x^2\Theta(%$(xlist[ix]),n)"
+        for ie = 1:pSolver.N_energy
+            label = L"\partial_x^2\Theta(x,%$(pSolver.energies[ie]))"
             plot!(
                 p,
-                pSolver.energies,
-                abs.(d2_theta[ix, :, layer]),
+                xlist,
+                d2_theta[:, ie, layer],
                 linewidth = 1.5,
                 label = label,
                 legend = :bottomleft,
-                ylim = (1e-10, 1e1),
-                color = ix,
+                #ylim = (1e-10, 1e1),
+                color = ie,
                 palette = colors,
                 framestyle = :box,
-                yaxis = :log,
             )
         end
     end
-    xlabel!(p, L"n")
+    xlabel!(p, L"x")
     ylabel!(p, L"\partial_x^2\Theta")
     nothing
 end

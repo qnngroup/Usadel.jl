@@ -5,7 +5,7 @@ Function to determine size of unknown vector with configuration `pSolver` and
 `pStackup`.
 """
 @inline function size_u(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid * (pStackup.num_S + pStackup.num_layer * pSolver.N_energy)
+    return pSolver.N_grid * pStackup.num_layer * (1 + pSolver.N_energy)
 end
 
 """
@@ -21,7 +21,7 @@ Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::UnitRange{Int64}
-    return 1:(pStackup.num_S*pSolver.N_grid)
+    return 1:(pStackup.num_layer*pSolver.N_grid)
 end
 
 """
@@ -37,7 +37,7 @@ Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::UnitRange{Int64}
-    return (pStackup.num_S*pSolver.N_grid+1):size_u(pSolver, pStackup)
+    return (pStackup.num_layer*pSolver.N_grid+1):size_u(pSolver, pStackup)
 end
 
 """
@@ -54,7 +54,7 @@ Get indices for selecting a specific layer of a ``\\Delta`` vector
     pStackup::StackupParameters,
     layer::Int64,
 )::UnitRange{Int64}
-    offset = (sum(1 .- pStackup.is_N[1:layer]) - 1) * pSolver.N_grid + 1
+    offset = (layer - 1) * pSolver.N_grid + 1
     return offset:(offset-1+pSolver.N_grid)
 end
 
@@ -150,15 +150,11 @@ function split_deltahat(
     delta = Array{Float64}(undef, pSolver.N_grid, pStackup.num_layer)
     delta_layer = Vector{Float64}(undef, pSolver.N_grid)
     for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            delta_layer = zeros(pSolver.N_grid)
-        else
-            delta_layer = deltahat[slice_delta_layer(pSolver, pStackup, layer)]
-            if (pSolver.use_spectral)
-                chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-                if (reverse_delta)
-                    reverse!(delta_layer)
-                end
+        delta_layer = deltahat[slice_delta_layer(pSolver, pStackup, layer)]
+        if (pSolver.use_spectral)
+            chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
+            if (reverse_delta)
+                reverse!(delta_layer)
             end
         end
         delta[:, layer] = delta_layer
@@ -210,13 +206,8 @@ function generate_uhat!(
     pStackup::StackupParameters,
 )::Vector{<:Number}
     uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pStackup))
-    layer_index = 0
     for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            continue
-        end
-        layer_index += 1
-        delta_slice = delta[:, layer_index]
+        delta_slice = delta[:, layer]
         if (pSolver.use_spectral)
             reverse!(delta_slice)
             chebyshev_coeffs!(delta_slice, pSolver.x_dct_plan_delta)
@@ -458,26 +449,23 @@ function f_theta(
     end
     delta = Array{Float64}(undef, pSolver.N_grid, pStackup.num_layer)
     for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            delta[:, layer] = zeros(pSolver.N_grid)
+        if pSolver.use_spectral
+            delta_layer = uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
+                pSolver,
+                pStackup,
+                layer,
+            )]]
+            chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
+            delta[:, layer] = delta_layer
         else
-            if pSolver.use_spectral
-                delta_layer = uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
+            @views delta[:, layer] =
+                uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
                     pSolver,
                     pStackup,
                     layer,
                 )]]
-                chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-                delta[:, layer] = delta_layer
-            else
-                @views delta[:, layer] =
-                    uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
-                        pSolver,
-                        pStackup,
-                        layer,
-                    )]]
-            end
         end
+
     end
     for ne = 1:pSolver.N_energy
         if pSolver.use_spectral
@@ -589,17 +577,11 @@ function f_delta(
 )::Vector{Float64}
     # evaluate self-consistency equation for updating delta, assuming a fixed theta
     f = similar(uhat_delta)
-    summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.num_S)
-    total = Array{Float64}(undef, pSolver.N_grid, pStackup.num_S)
+    total = zeros(Float64, pSolver.N_grid, pStackup.num_layer)
     theta_layer = Vector{Float64}(undef, pSolver.N_grid)
     delta_layer = similar(theta_layer)
     for ne = 1:pSolver.N_energy
-        layer_index = 0
         for layer = 1:pStackup.num_layer
-            if pStackup.is_N[layer]
-                continue
-            end
-            layer_index += 1
             theta_layer =
                 uhat_theta[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
                     pSolver,
@@ -612,33 +594,27 @@ function f_delta(
             end
             omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
             for nx = 1:pSolver.N_grid
-                summand[nx, ne, layer_index] =
-                    sin(theta_layer[nx]) - delta_layer[nx] / omega_n
+                total[nx, layer] +=
+                    pSolver.matsubara_weights[ne] *
+                    (sin(theta_layer[nx]) - delta_layer[nx] / omega_n)
             end
         end
     end
-    # compute sum
-    for nx = 1:pSolver.N_grid
-        total[nx, :] .= 0
-        for ne = 1:pSolver.N_energy
-            for layer = 1:pStackup.num_S
-                total[nx, layer] += pSolver.matsubara_weights[ne] * summand[nx, ne, layer]
-            end
-        end
-    end
-    layer_index = 0
+    x_n = (1 .- chebyshev_extrema(pSolver.N_grid)) ./ 2
     for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            continue
-        end
-        layer_index += 1
         delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
         if (pSolver.use_spectral)
             chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
         end
-        f[slice_delta_layer(pSolver, pStackup, layer)] =
-            log(t / pStackup.Tr[layer]) .* delta_layer -
-            (2.0 * pi * t) .* total[:, layer_index]
+        for nx = 1:pSolver.N_grid
+            Tr = pStackup.Tr(pStackup.l_cumsum[layer] + pStackup.l[layer] * x_n[nx])
+            if Tr == 0
+                f[slice_delta_layer(pSolver, pStackup, layer)[nx]] = delta_layer[nx]
+            else
+                f[slice_delta_layer(pSolver, pStackup, layer)[nx]] =
+                    delta_layer[nx] * log(t / Tr) - (2 * pi * t) * total[nx, layer]
+            end
+        end
     end
     return f
 end
