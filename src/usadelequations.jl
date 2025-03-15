@@ -151,12 +151,6 @@ function split_deltahat(
     delta_layer = Vector{Float64}(undef, pSolver.N_grid)
     for layer = 1:pStackup.num_layer
         delta_layer = deltahat[slice_delta_layer(pSolver, pStackup, layer)]
-        if (pSolver.use_spectral)
-            chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-            if (reverse_delta)
-                reverse!(delta_layer)
-            end
-        end
         delta[:, layer] = delta_layer
     end
     return delta
@@ -208,10 +202,6 @@ function generate_uhat!(
     uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pStackup))
     for layer = 1:pStackup.num_layer
         delta_slice = delta[:, layer]
-        if (pSolver.use_spectral)
-            reverse!(delta_slice)
-            chebyshev_coeffs!(delta_slice, pSolver.x_dct_plan_delta)
-        end
         uhat[slice_delta(pSolver, pStackup)[slice_delta_layer(pSolver, pStackup, layer)]] =
             delta_slice
     end
@@ -455,7 +445,6 @@ function f_theta(
                 pStackup,
                 layer,
             )]]
-            chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
             delta[:, layer] = delta_layer
         else
             @views delta[:, layer] =
@@ -590,7 +579,6 @@ function f_delta(
             delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
             if (pSolver.use_spectral)
                 chebyshev_values!(theta_layer, pSolver.x_dct_plan_theta)
-                chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
             end
             omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
             for nx = 1:pSolver.N_grid
@@ -603,9 +591,6 @@ function f_delta(
     x_n = (1 .- chebyshev_extrema(pSolver.N_grid)) ./ 2
     for layer = 1:pStackup.num_layer
         delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
-        if (pSolver.use_spectral)
-            chebyshev_values!(delta_layer, pSolver.x_dct_plan_delta)
-        end
         for nx = 1:pSolver.N_grid
             Tr = pStackup.Tr(pStackup.l_cumsum[layer] + pStackup.l[layer] * x_n[nx])
             if Tr == 0

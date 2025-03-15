@@ -82,7 +82,7 @@ struct StackupParameters
         Tr =
             x ->
                 layers[1].Tc / ref_layer.Tc + sum(
-                    0.5 * delta_Tr[li] * (1 + tanh(10 * (x - l[li]))) for
+                    0.5 * delta_Tr[li] * (1 + tanh(2 * (x - l_cumsum[li] - l[li]))) for
                     li = 1:size(delta_Tr, 1)
                 )
         return new(l, l_tot, l_cumsum, Dr, Nr, Tr, layers, gamma, size(layers, 1))
