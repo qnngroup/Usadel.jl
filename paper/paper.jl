@@ -29,8 +29,10 @@ s_stackup = StackupParameters([s1], [0.0])
 
 #ss_Tc_sweep = [StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc*(1-Tr))], [0.0]) for Tr in [0; 10 .^ range(-12, -2, 11)]]
 ss_Tc_sweep = [
-    StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * (1 - Tr))], [0.0]) for
-    Tr in [0; 10 .^ range(-1, -0.00001, 4)]
+    StackupParameters(
+        [s0, Material(2 * s0.n, 0.2 * s0.rho, s0.d, s0.Tc * (1 - Tr))],
+        [0.0],
+    ) for Tr in [0; 10 .^ range(-1.5, 0, 3)]
 ]
 ss_gamma_sweep = [
     StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * 0.999)], [gamma]) for
@@ -514,5 +516,16 @@ function fig2()
     resize_fig!(p, (14, 7))
     plot!(p, dpi = 600)
     savefig("images/fig2.svg")
+    return p
+end
+
+function plot_Tr(stackup::StackupParameters, N_grid::Int)
+    p = plot()
+    x_n = Usadel.chebyshev_extrema(N_grid)
+    for layer = 1:stackup.num_layer
+        xlist = (stackup.l[layer] / 2) .* (x_n .+ 1) .+ stackup.l_cumsum[layer]
+        Tr_list = stackup.Tr.(xlist)
+        plot!(p, xlist, Tr_list, markershape = :circ)
+    end
     return p
 end
