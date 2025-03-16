@@ -15,7 +15,7 @@ function Usadel.plot_theta!(
 )::Nothing
     sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup, true)
     x_n =
-        pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
+        pSolver.use_spectral ? chebyshev_roots(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
     xlist = []
     xoffset = 0
@@ -61,7 +61,7 @@ function Usadel.plot_d2_theta!(
     d2_theta = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     temp = zeros(pSolver.N_grid)
     x_n =
-        pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
+        pSolver.use_spectral ? chebyshev_roots(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
     xlist = []
     xoffset = 0
@@ -142,7 +142,7 @@ function Usadel.plot_dos!(
 )::Nothing
     theta = split_thetahat(u[:, t_plot, 1], pSolver, pStackup, true)
     x_n =
-        pSolver.use_spectral ? chebyshev_extrema(pSolver.N_grid) :
+        pSolver.use_spectral ? chebyshev_roots(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
     xlist = []
     xoffset = 0

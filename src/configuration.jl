@@ -108,8 +108,8 @@ struct SolverParameters
     D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian (D1*D1)
     S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (U0) -> Ultraspherical 2 (U2) conversion matrix
     # separate DCT plans for theta and delta since delta is always real, but theta can be complex
-    x_dct_plan_delta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
-    x_dct_plan_theta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
+    dct_g2c::FFTW.Plan # FFT plan for DCT-II on spatial coordinates (length N_grid)
+    dct_c2g::FFTW.Plan # FFT plan for DCT-III on spatial coordinates (length N_grid)
     @doc """
         function SolverParameters(
             N_grid::Int,
@@ -194,12 +194,10 @@ struct SolverParameters
         complex_theta::Bool,
         use_spectral::Bool,
     )
-        u = rand(Float64, N_grid)
-        # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTxDelta = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
         u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTxTheta = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
         # boundary conditions
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2, (0:N_grid-1) .^ 2]
         dirichlet = [(-1) .^ (0:N_grid-1), ones(N_grid)]
@@ -217,8 +215,8 @@ struct SolverParameters
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
-            pDCTxDelta,
-            pDCTxTheta,
+            pDCTg2c,
+            pDCTc2g,
         )
     end
 end

@@ -118,7 +118,7 @@ function split_thetahat(
         for layer = 1:pStackup.num_layer
             theta_layer = thetahat[ne_slice[slice_theta_layer(pSolver, layer)]]
             if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.x_dct_plan_theta)
+                chebyshev_values!(theta_layer, pSolver.dct_c2g)
                 if (reverse_theta)
                     reverse!(theta_layer)
                 end
@@ -219,7 +219,7 @@ function generate_uhat!(
             theta_slice = theta[(ne-1)*pSolver.N_grid+1:ne*pSolver.N_grid, layer]
             if (pSolver.use_spectral)
                 reverse!(theta_slice)
-                chebyshev_coeffs!(theta_slice, pSolver.x_dct_plan_theta)
+                chebyshev_coeffs!(theta_slice, pSolver.dct_g2c)
             end
             uhat[slice_theta(pSolver, pStackup)[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
                 pSolver,
@@ -270,7 +270,7 @@ discretization.
     # get theta_n/theta_s
     for layer = 1:pStackup.num_layer
         theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        chebyshev_values!(theta, pSolver.x_dct_plan_theta)
+        chebyshev_values!(theta, pSolver.dct_c2g)
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
         for nx = 1:pSolver.N_grid
@@ -279,7 +279,7 @@ discretization.
                 sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
         end
         # convert nonlinear term back to ultraspherical basis
-        chebyshev_coeffs!(nonlinear, pSolver.x_dct_plan_theta)
+        chebyshev_coeffs!(nonlinear, pSolver.dct_g2c)
         temp = pSolver.S1S0 * nonlinear
         for nx = 1:pSolver.N_grid
             nonlinear[nx] = (((l / 2)^2) / Dr) * temp[nx]
@@ -588,7 +588,7 @@ function f_delta(
                 )]]
             delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
             if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.x_dct_plan_theta)
+                chebyshev_values!(theta_layer, pSolver.dct_c2g)
             end
             omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
             for nx = 1:pSolver.N_grid

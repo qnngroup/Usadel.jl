@@ -58,13 +58,13 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
 end
 
 """
-    function chebyshev_extrema(N_grid::Int64)::Vector{Float64}
+    function chebyshev_roots(N_grid::Int64)::Vector{Float64}
 
-Get the points on the interval ``[-1, 1]`` for the Chebyshev extrema grid.
+Get the points on the interval ``(-1, 1)`` for the Chebyshev roots grid.
 Points are ordered increasing from ``-1`` to ``1``.
 """
-function chebyshev_extrema(N_grid::Int64)::Vector{Float64}
-    x_n = cos.(pi / (N_grid - 1) .* (0:N_grid-1))
+function chebyshev_roots(N_grid::Int64)::Vector{Float64}
+    x_n = cos.((pi / N_grid) .* ((0:N_grid-1) .+ 0.5))
     reverse!(x_n)
     return x_n
 end
@@ -73,15 +73,14 @@ end
     function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
 
 Compute the Chebyshev T coefficients for the values `u_n` of a function
-``u`` evaluated on the Chebyshev extrema grid, using an FFTW DCT-I plan `pDCT1`.
+``u`` evaluated on the Chebyshev roots grid, using an FFTW DCT-II plan `pDCT2`.
 """
-function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
-    # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
-    pDCT1 * u_n # in place
-    u_n ./= length(u_n) - 1.0
-    # c_0, c_(N-1) = 2, c_k = 1 otherwise
+function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT2::FFTW.Plan)
+    # pDCT2 = FFTW.r2r(u_n, FFTW.REDFT10, 1)
+    pDCT2 * u_n # in place
+    u_n ./= length(u_n)
+    # c_0 = 1/2, c_k = 1 otherwise
     u_n[1] /= 2.0
-    u_n[end] /= 2.0
     nothing
 end
 
@@ -89,14 +88,12 @@ end
     function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
 
 Compute the values `u_n` of a function ``u`` approximated by the Chebyshev T
-coefficients `uhat_k`, using an FFTW DCT-I plan `pDCT1`.
+coefficients `uhat_k`, using an FFTW DCT-III plan `pDCT3`.
 """
-function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
-    # DCT is its own inverse, so undo division by c_k
+function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
     uhat_k[1] *= 2.0
-    uhat_k[end] *= 2.0
-    # pDCT1 = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
-    pDCT1 * uhat_k
+    # pDCT3 = FFTW.r2r(uhat_k, FFTW.REDFT01, 1)
+    pDCT3 * uhat_k
     uhat_k ./= 2.0
     nothing
 end
