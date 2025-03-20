@@ -34,8 +34,8 @@ function solve_equilibrium_theta(
     use_quadrature::Bool,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
-    N_grid = 4
+    layer = Material(6.5e28, 4.0e-6, 7e-9, 9.0)
+    N_grid = 64
     pStackup = StackupParameters([layer], [0.0])
     u, pSolver =
         solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
@@ -52,12 +52,12 @@ function solve_sn_theta(
     # material setup
     #s_layer = Material(6.5e28, 4.0e-6, 40e-9, 9.0)
     #n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-    s_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
+    s_layer = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
     #n_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0*(1-10.0^(-0.00001)))
-    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.0)
+    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.1)
     #gamma = 0.1
-    gamma = 0.0
-    N_grid = 32
+    gamma = 0.1
+    N_grid = 4
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver =
         solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
