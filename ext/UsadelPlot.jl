@@ -77,7 +77,8 @@ function Usadel.plot_f_theta!(
     pStackup::StackupParameters,
     vs_energy::Bool,
     logscale::Bool,
-    f::Function;
+    f::Function,
+    title::String;
     colors = :default,
 )::Nothing
     sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup, true)
@@ -137,6 +138,7 @@ function Usadel.plot_f_theta!(
         end
     end
     xlabel!(p, vs_energy ? L"n" : L"x")
+    ylabel!(p, title)
     nothing
 end
 
