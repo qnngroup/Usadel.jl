@@ -125,7 +125,7 @@ function generate_uinit(
 )::Vector{Float64}
     N_g = pSolver.N_grid
     N_e = pSolver.N_energy
-    delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g)
+    delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g - 2)
     theta = (pi / 4) .* ones(N_g * N_e)
     return generate_uhat!(
         repeat(delta, 1, pStackup.num_S),

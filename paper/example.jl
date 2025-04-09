@@ -33,7 +33,7 @@ function solve_matsubara(
     # simulation parameters
     setprecision(4096)
     #N_energy = use_quadrature ? 16 : 64
-    N_energy = 20
+    N_energy = 50
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
     u, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
@@ -71,7 +71,7 @@ function solve_sn_theta(
     n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.0)
     #gamma = 0.1
     gamma = 0.1
-    N_grid = 128
+    N_grid = 32
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver =
         solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
