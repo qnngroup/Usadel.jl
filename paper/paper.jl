@@ -187,7 +187,7 @@ end
 function compare_fd_us(N_energy)
     # grid discretization sweep
     log2_N_grid_list = 2:1:8
-    log2_N_grid_US_max = min(5, log2_N_grid_list[end])
+    log2_N_grid_US_max = min(7, log2_N_grid_list[end])
     log2_N_grid_FD_min = 3
     # temperature sweep
     tlist = [0.1]
@@ -239,22 +239,21 @@ function compare_fd_us(N_energy)
             println("    solving once to get solution")
             u, converged, _, _, _ =
                 solve_usadel_matsubara(tlist, qlist, 20, pSolver, sns_stackup, false)
-            #if converged
-            #    println("    benchmarking")
-            #    performance[disc_i, n] = @benchmark solve_usadel_matsubara(
-            #        $tlist,
-            #        $qlist,
-            #        20,
-            #        $pSolver,
-            #        $sns_stackup,
-            #        false,
-            #    )
-            #    display(performance[disc_i, n])
-            #else
-            #    println("    did not converge, skipping benchmark")
-            #    performance[disc_i, n] = nothing
-            #end
-            performance[disc_i, n] = nothing
+            if converged
+                println("    benchmarking")
+                performance[disc_i, n] = @benchmark solve_usadel_matsubara(
+                    $tlist,
+                    $qlist,
+                    20,
+                    $pSolver,
+                    $sns_stackup,
+                    false,
+                )
+                display(performance[disc_i, n])
+            else
+                println("    did not converge, skipping benchmark")
+                performance[disc_i, n] = nothing
+            end
             # compute error using Theta for the first Matsubara frequency
             for (qi, q) in enumerate(qlist)
                 error[disc_i, n, qi] = 0
