@@ -3,7 +3,6 @@ using Usadel
 using Plots
 using LaTeXStrings
 using JLD2
-using LinearAlgebra
 
 
 function color_energies(gradient::Symbol, pSolver::SolverParameters)
@@ -75,7 +74,6 @@ function solve_sn_theta(
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver =
         solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
-    println(cond(Array(pSolver.S1S0), 2))
     return u, pSolver, pStackup
 end
 

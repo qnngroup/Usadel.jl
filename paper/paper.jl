@@ -169,22 +169,25 @@ function fig1()
     return p
 end
 
-function delta_to_coeffs!(
-    delta::AbstractArray{Float64},
+function theta_to_coeffs!(
+    theta::AbstractArray{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )
-    for layer = 1:pStackup.num_layer
-        delta_layer = delta[:, layer]
-        Usadel.chebyshev_coeffs!(delta_layer, pSolver.x_dct_plan_delta)
-        delta[:, layer] = delta_layer
+    for ne = 1:pSolver.N_energy
+        for layer = 1:pStackup.num_layer
+            theta_layer = theta[:, ne, layer]
+            reverse!(theta_layer)
+            Usadel.chebyshev_coeffs!(theta_layer, pSolver.dct_g2c)
+            theta[:, ne, layer] = theta_layer
+        end
     end
 end
 
 function compare_fd_us(N_energy)
     # grid discretization sweep
-    log2_N_grid_list = 2:1:10
-    log2_N_grid_US_max = min(7, log2_N_grid_list[end])
+    log2_N_grid_list = 2:1:8
+    log2_N_grid_US_max = min(5, log2_N_grid_list[end])
     log2_N_grid_FD_min = 3
     # temperature sweep
     tlist = [0.1]
@@ -236,42 +239,52 @@ function compare_fd_us(N_energy)
             println("    solving once to get solution")
             u, converged, _, _, _ =
                 solve_usadel_matsubara(tlist, qlist, 20, pSolver, sns_stackup, false)
-            if converged
-                println("    benchmarking")
-                performance[disc_i, n] = @benchmark solve_usadel_matsubara(
-                    $tlist,
-                    $qlist,
-                    20,
-                    $pSolver,
-                    $sns_stackup,
-                    false,
-                )
-            else
-                println("    did not converge, skipping benchmark")
-                performance[sum_i, stackup_i, n] = nothing
-            end
+            #if converged
+            #    println("    benchmarking")
+            #    performance[disc_i, n] = @benchmark solve_usadel_matsubara(
+            #        $tlist,
+            #        $qlist,
+            #        20,
+            #        $pSolver,
+            #        $sns_stackup,
+            #        false,
+            #    )
+            #    display(performance[disc_i, n])
+            #else
+            #    println("    did not converge, skipping benchmark")
+            #    performance[disc_i, n] = nothing
+            #end
+            performance[disc_i, n] = nothing
+            # compute error using Theta for the first Matsubara frequency
             for (qi, q) in enumerate(qlist)
                 error[disc_i, n, qi] = 0
                 norm_ref = 0
-                _, delta = split_uhat(u[:, 1, qi], pSolver, sns_stackup, false)
-                _, delta_ref = split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup, false)
+                theta, _ = split_uhat(u[:, 1, qi], pSolver, sns_stackup, false)
+                theta_ref, _ = split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup, false)
                 if spectral
-                    delta_to_coeffs!(delta, pSolver, sns_stackup)
-                    delta_to_coeffs!(delta_ref, pSolverRef, sns_stackup)
-                    for layer = 1:sns_stackup.num_layer
-                        error[disc_i, n, qi] +=
-                            norm(delta_ref[1:2^log2_N, layer] - delta[:, layer], 2)
-                        norm_ref += norm(delta_ref[1:2^log2_N, layer], 2)
+                    theta_to_coeffs!(theta, pSolver, sns_stackup)
+                    theta_to_coeffs!(theta_ref, pSolverRef, sns_stackup)
+                    for ne = 1:pSolverRef.N_energy
+                        for layer = 1:sns_stackup.num_layer
+                            error[disc_i, n, qi] += norm(
+                                theta_ref[1:2^log2_N, ne, layer] - theta[:, ne, layer],
+                                2,
+                            )
+                            norm_ref += norm(theta_ref[1:2^log2_N, ne, layer], 2)
+                        end
                     end
                 else
                     x_fd = 1:(pSolverRef.N_grid-1)/(pSolver.N_grid-1):pSolverRef.N_grid
-                    for layer = 1:sns_stackup.num_layer
-                        interp_ref = interpolate(
-                            delta_ref[:, layer],
-                            BSpline(Quadratic(Line(OnCell()))),
-                        )
-                        error[disc_i, n, qi] += norm(interp_ref.(x_fd) - delta[:, layer], 2)
-                        norm_ref += norm(interp_ref.(x_fd), 2)
+                    for ne = 1:pSolverRef.N_energy
+                        for layer = 1:sns_stackup.num_layer
+                            interp_ref = interpolate(
+                                theta_ref[:, ne, layer],
+                                BSpline(Quadratic(Line(OnCell()))),
+                            )
+                            error[disc_i, n, qi] +=
+                                norm(interp_ref.(x_fd) - theta[:, ne, layer], 2)
+                            norm_ref += norm(interp_ref.(x_fd), 2)
+                        end
                     end
                 end
                 if norm_ref < 1e-20
@@ -280,6 +293,8 @@ function compare_fd_us(N_energy)
                     error[disc_i, n, qi] /= norm_ref
                 end
             end
+            println("      min_err_q = ", minimum(error[disc_i, n, :]))
+            println("      max_err_q = ", maximum(error[disc_i, n, :]))
         end
     end
     fname = "data/error_results_us_vs_fd$(Dates.now()).jld2"

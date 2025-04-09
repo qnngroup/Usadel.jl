@@ -294,7 +294,7 @@ discretization.
         end
         @views theta = uhat_theta[slice_theta_layer(pSolver, layer)]
         # 2nd spatial derivative with ultraspherical differentiation matrix D2
-        temp = pSolver.S1S0 \ (pSolver.D2 * theta)
+        temp = pSolver.luS1S0 \ (pSolver.D2 * theta)
         chebyshev_values!(temp, pSolver.dct_c2g)
         reverse!(temp)
         for nx = 2:pSolver.N_grid-1
