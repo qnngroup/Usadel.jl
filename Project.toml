@@ -9,7 +9,6 @@ LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Polynomials = "f27b6e38-b328-58d1-80ce-0feddd5e7a45"
 ProgressMeter = "92933f4c-e287-5a05-a399-4b506db050ca"
 SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
-SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
 Trapz = "592b5752-818d-11e9-1e9a-2b8ca4a44cd1"
 
 [weakdeps]
@@ -21,7 +20,6 @@ UsadelPlot = ["Plots", "LaTeXStrings"]
 
 [compat]
 Polynomials = "4.0.11"
-SpecialFunctions = "2.4.0"
 julia = "1.6.7"
 
 [extras]

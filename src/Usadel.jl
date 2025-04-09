@@ -27,7 +27,7 @@ export JFNKParameters
 export StackupParameters
 export SolverParameters
 
-export chebyshev_roots
+export chebyshev_nodes
 export split_thetahat
 export split_deltahat
 export split_uhat

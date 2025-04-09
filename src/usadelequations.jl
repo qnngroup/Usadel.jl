@@ -273,29 +273,26 @@ discretization.
         chebyshev_values!(theta, pSolver.dct_c2g)
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
-        for nx = 1:pSolver.N_grid
+        for nx = 2:pSolver.N_grid-1
             nonlinear[nx] =
-                2 * delta[nx, layer] * cos(theta[nx]) -
-                sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
-        end
-        # convert nonlinear term back to ultraspherical basis
-        chebyshev_coeffs!(nonlinear, pSolver.dct_g2c)
-        temp = pSolver.S1S0 * nonlinear
-        for nx = 1:pSolver.N_grid
-            nonlinear[nx] = (((l / 2)^2) / Dr) * temp[nx]
+                (((l / 2)^2) / Dr) * (
+                    2 * delta[nx, layer] * cos(theta[nx]) -
+                    sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
+                )
         end
         @views theta = uhat_theta[slice_theta_layer(pSolver, layer)]
         # 2nd spatial derivative with ultraspherical differentiation matrix D2
-        temp = pSolver.D2 * theta
+        temp = pSolver.S1S0 \ (pSolver.D2 * theta)
+        chebyshev_values!(temp, pSolver.dct_c2g)
         for nx = 1:pSolver.N_grid
-            temp[nx] += nonlinear[nx]
+            temp[nx] = temp[nx] + nonlinear[nx]
         end
         if layer == 1
             # Neumann BC with vacuum
-            @views temp[pSolver.N_grid-1] = pSolver.neumann[1]' * theta
+            temp[1] = pSolver.neumann[1]' * theta
         else
             # Neumann continuity BC
-            @views temp[pSolver.N_grid-1] =
+            temp[1] =
                 (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
                 pSolver.neumann[1]' *
                 uhat_theta[slice_theta_layer(pSolver, layer)] -
@@ -305,10 +302,10 @@ discretization.
         end
         if layer == pStackup.num_layer
             # Neumann BC with vacuum
-            @views temp[pSolver.N_grid] = pSolver.neumann[2]' * theta
+            temp[pSolver.N_grid] = pSolver.neumann[2]' * theta
         else
             # Dirichlet continuity BC
-            @views temp[pSolver.N_grid] =
+            temp[pSolver.N_grid] =
                 (
                     pStackup.gamma[layer] * 2 / pStackup.l[layer+1] * (
                         pSolver.neumann[1]' *

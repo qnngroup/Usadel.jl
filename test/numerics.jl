@@ -5,29 +5,29 @@ using Test
 @testset verbose = true "numerics" begin
     # TODO add tests
     # check Chebyshev roots grid<->coeff transforms
-    @testset "chebyshev-roots" begin
+    @testset "chebyshev-extrema" begin
         N = 16
-        x_n = Usadel.chebyshev_roots(N)
+        x_n = Usadel.chebyshev_nodes(N)
         reverse!(x_n)
         d = zeros(N)
-        p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
-        p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT01, 1, flags = FFTW.ESTIMATE)
+        p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT00, 1, flags = FFTW.ESTIMATE)
+        p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT00, 1, flags = FFTW.ESTIMATE)
         for m = 0:N-1
             d = zeros(N)
             d[m+1] = 1
-            Usadel.chebyshev_roots_values!(d, p_c2g)
+            Usadel.chebyshev_values!(d, p_c2g)
             # make sure the reverse transform gives the polynomials when
             # passed a delta function
             @test isapprox(d, cos.(m * acos.(x_n)))
             # make sure the forward transform returns the original coefficients
-            Usadel.chebyshev_roots_coeffs!(d, p_g2c)
+            Usadel.chebyshev_coeffs!(d, p_g2c)
             @test isapprox(d, [zeros(m); 1; zeros(N - 1 - m)])
         end
     end
     # check ultraspherical differentiation/conversion matrices
     @testset "ultraspherical" begin
         N = 16
-        x_n = Usadel.chebyshev_extrema(N)
+        x_n = Usadel.chebyshev_nodes(N)
         reverse!(x_n)
         # check derivative of e^x is e^x
         y_n = exp.(x_n)
