@@ -5,7 +5,7 @@ Function to determine size of `Delta` unknown vector with configuration `pSolver
 `pStackup`.
 """
 @inline function size_delta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return (pSolver.N_grid - 2) * pStackup.num_S
+    return (pSolver.N_grid - 2)
 end
 
 """
@@ -16,7 +16,7 @@ Function to determine size of unknown vector with configuration `pSolver` and
 """
 @inline function size_u(pSolver::SolverParameters, pStackup::StackupParameters)::Int
     return pSolver.N_grid * (pStackup.num_layer * pSolver.N_energy) +
-           size_delta(pSolver, pStackup)
+           size_delta(pSolver, pStackup) * pStackup.num_S
 end
 
 """
@@ -32,7 +32,7 @@ Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::UnitRange{Int64}
-    return 1:size_delta(pSolver, pStackup)
+    return 1:size_delta(pSolver, pStackup)*pStackup.num_S
 end
 
 """
@@ -48,7 +48,7 @@ Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::UnitRange{Int64}
-    return size_delta(pSolver, pStackup)+1:size_u(pSolver, pStackup)
+    return (size_delta(pSolver, pStackup)*pStackup.num_S)+1:size_u(pSolver, pStackup)
 end
 
 """

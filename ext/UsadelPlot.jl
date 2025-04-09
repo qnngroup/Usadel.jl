@@ -13,7 +13,7 @@ function Usadel.plot_def_f_theta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    return theta[2:end-1]
+    return theta
 end
 
 function Usadel.plot_def_f_sin_theta(
@@ -25,7 +25,7 @@ function Usadel.plot_def_f_sin_theta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    return sin.(theta[2:end-1])
+    return sin.(theta)
 end
 
 function Usadel.plot_def_f_d2_theta(
@@ -48,7 +48,7 @@ function Usadel.plot_def_f_d2_theta(
             (-2 .* theta .+ [theta[2:end]; 0] .+ [0; theta[1:end-1]]) .*
             ((pSolver.N_grid - 1) / pStackup.l[layer])^2.0
     end
-    return temp[2:end-1]
+    return temp
 end
 
 function Usadel.plot_def_f_sc_summand(
@@ -60,21 +60,11 @@ function Usadel.plot_def_f_sc_summand(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    temp = delta / (pi * 0.1 * (2 * pSolver.energies[ie] - 1)) - sin.(theta[2:end-1])
-    temp[delta.==0] .= NaN
-    return temp
-end
-
-function Usadel.plot_def_f_nondiffusive_sc_summand(
-    delta::Array{Float64},
-    theta::Array{Float64},
-    t::Float64,
-    ie::Int,
-    layer::Int,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Array{Float64}
-    temp = delta / (pi * 0.1 * (2 * pSolver.energies[ie] - 1)) - sin.(theta[2:end-1])
+    omega_n = pi * 0.1 * (2 * pSolver.energies[ie] - 1)
+    temp = Vector{Float64}(undef, Usadel.size_delta(pSolver, pStackup))
+    for nx = 1:Usadel.size_delta(pSolver, pStackup)
+        temp[nx] = delta[nx] / omega_n - sin.(theta[nx+1])
+    end
     temp[delta.==0] .= NaN
     return temp
 end
@@ -94,11 +84,14 @@ function Usadel.plot_f_theta!(
     colors = :default,
 )::Nothing
     sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup, true)
-    plot_qty = zeros(pSolver.N_grid - 2, pSolver.N_energy, pStackup.num_layer)
+    plot_qty =
+        zeros(Usadel.size_delta(pSolver, pStackup), pSolver.N_energy, pStackup.num_layer)
     x_n =
         pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
-    x_n = x_n[2:end-1]
+    if (Usadel.size_delta(pSolver, pStackup) != size(x_n, 1))
+        x_n = x_n[2:end-1]
+    end
     xlist = []
     xoffset = 0
     for layer = 1:pStackup.num_layer
