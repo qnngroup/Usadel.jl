@@ -285,94 +285,52 @@ discretization.
         reverse!(theta)
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
-        x_n = chebyshev_nodes(pSolver.N_grid)
         for nx = 2:pSolver.N_grid-1
-            temp[nx] =
-                (-2.0 * theta[nx] + theta[nx-1] + theta[nx+1]) * (1 / l)^2.0 /
-                (x_n[nx] - x_n[nx-1]) / (x_n[nx+1] - x_n[nx]) +
-                (1.0 / Dr) * (
-                    2.0 * delta[nx-1, layer] * cos(theta[nx]) -
+            nonlinear[nx] =
+                (((l / 2)^2) / Dr) * (
+                    2 * delta[nx-1, layer] * cos(theta[nx]) -
                     sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
                 )
         end
-        #for nx = 2:pSolver.N_grid-1
-        #    nonlinear[nx] =
-        #        (((l / 2)^2) / Dr) * (
-        #            2 * delta[nx-1, layer] * cos(theta[nx]) -
-        #            sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
-        #        )
-        #end
-        #@views theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        ## 2nd spatial derivative with ultraspherical differentiation matrix D2
-        #temp = pSolver.S1S0 \ (pSolver.D2 * theta)
-        #chebyshev_values!(temp, pSolver.dct_c2g)
-        #for nx = 1:pSolver.N_grid
-        #    temp[nx] = temp[nx] + nonlinear[nx]
-        #end
-        #if layer == 1
-        #    # Neumann BC with vacuum
-        #    temp[1] = pSolver.neumann[1]' * theta
-        #else
-        #    # current conservation BC
-        #    temp[1] =
-        #        (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
-        #        pSolver.neumann[1]' *
-        #        uhat_theta[slice_theta_layer(pSolver, layer)] -
-        #        (pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]) *
-        #        pSolver.neumann[2]' *
-        #        uhat_theta[slice_theta_layer(pSolver, layer - 1)]
-        #end
-        #if layer == pStackup.num_layer
-        #    # Neumann BC with vacuum
-        #    temp[pSolver.N_grid] = pSolver.neumann[2]' * theta
-        #else
-        #    # current conservation BC
-        #    temp[pSolver.N_grid] =
-        #        (
-        #            pStackup.gamma[layer] * 2 / pStackup.l[layer+1] * (
-        #                pSolver.neumann[1]' *
-        #                uhat_theta[slice_theta_layer(pSolver, layer + 1)]
-        #            )
-        #        ) + sin(
-        #            pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)] -
-        #            pSolver.dirichlet[1]' *
-        #            uhat_theta[slice_theta_layer(pSolver, layer + 1)],
-        #        )
-        #end
-        f[slice_theta_layer(pSolver, layer)] = temp
-
-        theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        chebyshev_values!(theta, pSolver.dct_c2g)
-        reverse!(theta)
+        @views theta = uhat_theta[slice_theta_layer(pSolver, layer)]
+        # 2nd spatial derivative with ultraspherical differentiation matrix D2
+        temp = pSolver.S1S0 \ (pSolver.D2 * theta)
+        chebyshev_values!(temp, pSolver.dct_c2g)
+        reverse!(temp)
+        for nx = 2:pSolver.N_grid-1
+            temp[nx] = temp[nx] + nonlinear[nx]
+        end
         if layer == 1
-            # Neumann BC with vacuum (forward/backward difference, 1/N^2 accuracy)
-            # https://en.wikipedia.org/wiki/Finite_difference_coefficient
-            f[slice_theta_layer(pSolver, layer)[1]] = -theta[1] + theta[2]
+            # Neumann BC with vacuum
+            temp[1] = pSolver.neumann[1]' * theta
         else
-            theta_prev = uhat_theta[slice_theta_layer(pSolver, layer - 1)]
-            chebyshev_values!(theta_prev, pSolver.dct_c2g)
-            reverse!(theta_prev)
-            # Neumann continuity BC (1/N^2 accuracy)
-            f[slice_theta_layer(pSolver, layer)[1]] =
-                (
-                    pStackup.l[layer-1] / pStackup.l[layer] * pStackup.Dr[layer] /
-                    pStackup.Dr[layer-1] * pStackup.Nr[layer] / pStackup.Nr[layer-1]
-                ) * (-theta[1] + theta[2]) - (theta_prev[end] - theta_prev[end-1])
+            # current conservation BC
+            temp[1] =
+                (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
+                pSolver.neumann[1]' *
+                uhat_theta[slice_theta_layer(pSolver, layer)] -
+                (pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]) *
+                pSolver.neumann[2]' *
+                uhat_theta[slice_theta_layer(pSolver, layer - 1)]
         end
         if layer == pStackup.num_layer
-            # Neumann BC with vacuum (forward/backward difference, 1/N^2 accuracy)
-            # https://en.wikipedia.org/wiki/Finite_difference_coefficient
-            f[slice_theta_layer(pSolver, layer)[end]] = theta[end] - theta[end-1]
+            # Neumann BC with vacuum
+            temp[pSolver.N_grid] = pSolver.neumann[2]' * theta
         else
-            theta_next = uhat_theta[slice_theta_layer(pSolver, layer + 1)]
-            chebyshev_values!(theta_next, pSolver.dct_c2g)
-            reverse!(theta_next)
-            # Dirichlet continuity BC (1/N^2 accuracy)
-            dx = x_n[2] - x_n[1]
-            f[slice_theta_layer(pSolver, layer)[end]] =
-                (pStackup.gamma[layer] * dx / pStackup.l[layer+1]) *
-                (-theta_next[1] + theta_next[2]) + sin(theta[end] - theta_next[1])
+            # current conservation BC
+            temp[pSolver.N_grid] =
+                (
+                    pStackup.gamma[layer] * 2 / pStackup.l[layer+1] * (
+                        pSolver.neumann[1]' *
+                        uhat_theta[slice_theta_layer(pSolver, layer + 1)]
+                    )
+                ) + sin(
+                    pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)] -
+                    pSolver.dirichlet[1]' *
+                    uhat_theta[slice_theta_layer(pSolver, layer + 1)],
+                )
         end
+        f[slice_theta_layer(pSolver, layer)] = temp
     end
     nothing
 end
