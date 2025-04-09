@@ -4,6 +4,19 @@ using Plots
 using LaTeXStrings
 using JLD2
 
+
+function color_energies(gradient::Symbol, pSolver::SolverParameters)
+    return palette(cgrad(gradient), Int(ceil(pSolver.N_energy * 1.3)), rev = true)[Int(
+        ceil(pSolver.N_energy * 1.3),
+    )-pSolver.N_energy:end]
+end
+
+function color_coordinates(gradient::Symbol, pSolver::SolverParameters)
+    return palette(cgrad(gradient), Int(ceil(pSolver.N_grid * 1.3)), rev = true)[Int(
+        ceil(pSolver.N_grid * 1.3),
+    )-pSolver.N_grid:end]
+end
+
 function solve_matsubara(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
@@ -54,7 +67,7 @@ function solve_sn_theta(
     #n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
     s_layer = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
     #n_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0*(1-10.0^(-0.00001)))
-    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.9)
+    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.0)
     #gamma = 0.1
     gamma = 0.1
     N_grid = 32

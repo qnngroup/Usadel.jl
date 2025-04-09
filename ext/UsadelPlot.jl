@@ -16,6 +16,18 @@ function Usadel.plot_def_f_theta(
     return theta
 end
 
+function Usadel.plot_def_f_sin_theta(
+    delta::Array{Float64},
+    theta::Array{Float64},
+    t::Float64,
+    ie::Int,
+    layer::Int,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Array{Float64}
+    return sin.(theta)
+end
+
 function Usadel.plot_def_f_d2_theta(
     delta::Array{Float64},
     theta::Array{Float64},
@@ -33,7 +45,7 @@ function Usadel.plot_def_f_d2_theta(
         Usadel.chebyshev_values!(temp, pSolver.dct_c2g)
     else
         temp =
-            (-2 .* theta .+ theta[2:end] .+ theta[1:end-1]) .*
+            (-2 .* theta .+ [theta[2:end]; 0] .+ [0; theta[1:end-1]]) .*
             ((pSolver.N_grid - 1) / pStackup.l[layer])^2.0
     end
     return temp
@@ -49,7 +61,7 @@ function Usadel.plot_def_f_sc_summand(
     pStackup::StackupParameters,
 )::Array{Float64}
     temp = delta / (pi * 0.1 * (2 * pSolver.energies[ie] - 1)) - sin.(theta)
-    temp[delta.==0] .= 1e-15
+    temp[delta.==0] .= NaN
     return temp
 end
 
@@ -63,7 +75,7 @@ function Usadel.plot_def_f_nondiffusive_sc_summand(
     pStackup::StackupParameters,
 )::Array{Float64}
     temp = delta / (pi * 0.1 * (2 * pSolver.energies[ie] - 1)) - sin.(theta)
-    temp[delta.==0] .= 1e-15
+    temp[delta.==0] .= NaN
     return temp
 end
 
@@ -78,7 +90,7 @@ function Usadel.plot_f_theta!(
     vs_energy::Bool,
     logscale::Bool,
     f::Function,
-    title::String;
+    title::Union{String,LaTeXString};
     colors = :default,
 )::Nothing
     sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup, true)
@@ -102,9 +114,12 @@ function Usadel.plot_f_theta!(
                 pStackup,
             )
         end
+        if any(isnan, plot_qty[:, :, layer])
+            continue
+        end
         if vs_energy
             for ix = 1:length(xlist)
-                label = L"\partial_x^2\Theta(%$(xlist[ix]),n)"
+                label = L"\partial_x^2\Theta(%$(round(xlist[ix],sigdigits=2)),n)"
                 plot!(
                     p,
                     pSolver.energies,
@@ -115,13 +130,14 @@ function Usadel.plot_f_theta!(
                     yaxis = logscale ? :log : :identity,
                     xaxis = :log,
                     color = ix,
-                    palette = colors,
+                    palette = layer % 2 == 0 ? colors : reverse(colors),
                     framestyle = :box,
                 )
             end
         else
             for ie = 1:pSolver.N_energy
-                label = L"\partial_x^2\Theta(x,%$(pSolver.energies[ie]))"
+                label =
+                    L"\partial_x^2\Theta(x,%$(round(pSolver.energies[ie], sigdigits=3)))"
                 plot!(
                     p,
                     xlist,
@@ -131,7 +147,7 @@ function Usadel.plot_f_theta!(
                     legend = :bottomleft,
                     yaxis = logscale ? :log : :identity,
                     color = ie,
-                    palette = colors,
+                    palette = layer % 2 == 0 ? colors : reverse(colors),
                     framestyle = :box,
                 )
             end
