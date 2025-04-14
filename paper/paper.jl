@@ -30,7 +30,7 @@ s_stackup = StackupParameters([s1], [0.0])
 #ss_Tc_sweep = [StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc*(1-Tr))], [0.0]) for Tr in [0; 10 .^ range(-12, -2, 11)]]
 ss_Tc_sweep = [
     StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * (1 - Tr))], [0.0]) for
-    Tr in [0; 10 .^ range(-1, -0.00001, 4)]
+    Tr in [0.9999]#; 10 .^ range(-1, -0.00001, 3)]
 ]
 ss_gamma_sweep = [
     StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * 0.999)], [gamma]) for
@@ -70,7 +70,7 @@ end
 
 function fig1a(u, pSolver)
     p = plot()
-    for interface in cumsum(sns_stackup.l[1:end-1])
+    for interface in cumsum(sns_stackup.l[1:(end-1)])
         plot!(
             p,
             [interface; interface],
@@ -81,7 +81,7 @@ function fig1a(u, pSolver)
         )
     end
     n_color = Int(ceil(pSolver.N_energy * 1.3))
-    colors = palette(cgrad(:default), n_color, rev = true)[n_color-pSolver.N_energy:end]
+    colors = palette(cgrad(:default), n_color, rev = true)[(n_color-pSolver.N_energy):end]
     plot_theta!(p, u, 1, 1, pSolver, sns_stackup, colors = colors)
     plot!(legend = false)
     return p
@@ -126,19 +126,18 @@ function fig1c(u, pSolver, tlist, qlist)
     xlist = [1, Int(round(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
     n_color = 5
     colors =
-        palette(cgrad(:grays), n_color)[Int(round(n_color / 2))-1:Int(round(n_color / 2))+1]
+        palette(cgrad(:grays), n_color)[(Int(round(n_color/2))-1):(Int(round(n_color/2))+1)]
     for x_plot in xlist
         that = split_thetahat(theta[:, 1, 1], pSolverQE, sns_stackup, true)
-        dos =
-            real.(
-                cos.(
-                    that[
-                        ((x_plot-1)%pSolverQE.N_grid)+1,
-                        :,
-                        1+Int(floor((x_plot - 1) / pSolverQE.N_grid)),
-                    ]
-                )
-            )
+        dos = real.(
+            cos.(
+                that[
+                    ((x_plot-1)%pSolverQE.N_grid)+1,
+                    :,
+                    1+Int(floor((x_plot-1)/pSolverQE.N_grid)),
+                ],
+            ),
+        )
         plot!(p, dos, pSolverQE.energies, linewidth = 1.5, label = "", palette = colors)
     end
     plot!(p, framestyle = :box, ymirror = true)
@@ -266,14 +265,14 @@ function compare_fd_us(N_energy)
                     for ne = 1:pSolverRef.N_energy
                         for layer = 1:sns_stackup.num_layer
                             error[disc_i, n, qi] += norm(
-                                theta_ref[1:2^log2_N, ne, layer] - theta[:, ne, layer],
+                                theta_ref[1:(2^log2_N), ne, layer] - theta[:, ne, layer],
                                 2,
                             )
-                            norm_ref += norm(theta_ref[1:2^log2_N, ne, layer], 2)
+                            norm_ref += norm(theta_ref[1:(2^log2_N), ne, layer], 2)
                         end
                     end
                 else
-                    x_fd = 1:(pSolverRef.N_grid-1)/(pSolver.N_grid-1):pSolverRef.N_grid
+                    x_fd = 1:((pSolverRef.N_grid-1)/(pSolver.N_grid-1)):pSolverRef.N_grid
                     for ne = 1:pSolverRef.N_energy
                         for layer = 1:sns_stackup.num_layer
                             interp_ref = interpolate(
@@ -320,8 +319,8 @@ function compare_unit_quad(N_grid, stackup_list)
     setprecision(2048) # required for N_energy_ref > 80
     # energy discretization sweep
     N_energy_list = unique(Int.(round.(2 .^ range(0, 7, 12))))
-    N_energy_quad_max = 85
-    N_energy_ref = 90
+    N_energy_quad_max = 45
+    N_energy_ref = 50#90
     # temperature sweep
     tlist = [0.1]
     use_spectral = true
@@ -369,6 +368,7 @@ function compare_unit_quad(N_grid, stackup_list)
                         $stackup,
                         false,
                     )
+                    display(performance[sum_i, stackup_i, n])
                 else
                     println("    did not converge, skipping benchmark")
                     performance[sum_i, stackup_i, n] = nothing
@@ -381,10 +381,16 @@ function compare_unit_quad(N_grid, stackup_list)
                     for layer = 1:stackup.num_layer
                         error[sum_i, stackup_i, n, qi] +=
                             norm(delta[:, layer] - delta_ref[:, layer], 2)
-                        norm_ref = norm(delta_ref[:, layer], 2)
+                        norm_ref += norm(delta_ref[:, layer], 2)
                     end
-                    error[sum_i, stackup_i, n, qi] /= norm_ref
+                    if norm_ref < 1e-20
+                        error[sum_i, stackup_i, n, qi] = NaN
+                    else
+                        error[sum_i, stackup_i, n, qi] /= norm_ref
+                    end
                 end
+                println("      err_q = ", error[sum_i, stackup_i, n, :])
+                println("      err_q = ", error[sum_i, stackup_i, n, :])
             end
         end
     end
@@ -503,8 +509,10 @@ function fig2b(fname)
             plot!(p, ylim = (1e-16, 1e2), ytick = 10.0 .^ collect(-16:4:2))
             plot!(p, legend = :bottomleft, framestyle = :box)
             #plot!(p, legend = false, framestyle = :box)
-            mintime =
-                min(minimum(quad_times[quad_times.>0]), minimum(unit_times[unit_times.>0]))
+            mintime = min(
+                minimum(quad_times[quad_times .> 0]),
+                minimum(unit_times[unit_times .> 0]),
+            )
             maxtime = max(maximum(quad_times), maximum(unit_times))
             plot!(p, xlim = (mintime / 2, maxtime * 2))
         end

@@ -36,7 +36,7 @@ end
 Ultraspherical differentiation matrix ``D_{\\lambda}`` of size ``N \\times N`` and order `lambda`.
 """
 function diff(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
-    return (2^(lambda - 1) * factorial(lambda - 1)) .* spdiagm(lambda => lambda:N-1)
+    return (2^(lambda - 1) * factorial(lambda - 1)) .* spdiagm(lambda => lambda:(N-1))
 end
 
 """
@@ -48,8 +48,8 @@ Ultraspherical conversion matrix ``S_{\\lambda}`` of size ``N \\times N``.
 function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     if lambda >= 1
         return spdiagm(
-            0 => lambda ./ (lambda .+ collect(0:N-1)),
-            2 => -lambda ./ (lambda .+ collect(2:N-1)),
+            0 => lambda ./ (lambda .+ collect(0:(N-1))),
+            2 => -lambda ./ (lambda .+ collect(2:(N-1))),
         )
     end
     S0 = spdiagm(0 => ones(N), 2 => -ones(N - 2))
@@ -64,7 +64,7 @@ Get the points on the interval ``[-1, 1]`` for the Chebyshev extrema grid.
 Points are ordered increasing from ``-1`` to ``1``.
 """
 function chebyshev_nodes(N_grid::Int64)::Vector{Float64}
-    x_n = cos.(pi / (N_grid - 1) .* (0:N_grid-1))
+    x_n = cos.(pi / (N_grid - 1) .* (0:(N_grid-1)))
     reverse!(x_n)
     return x_n
 end
@@ -77,6 +77,7 @@ Compute the Chebyshev T coefficients for the values `u_n` of a function
 """
 function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
     # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
+    # reverse isn't strictly necessary, but it's nicer for plotting
     reverse!(u_n)
     pDCT1 * u_n # in place
     u_n ./= length(u_n) - 1.0
@@ -98,6 +99,7 @@ function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
     # pDCT1 = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
     pDCT1 * uhat_k
     uhat_k ./= 2.0
+    # reverse isn't strictly necessary, but it's nicer for plotting
     reverse!(uhat_k)
     nothing
 end
@@ -157,7 +159,7 @@ function mfgcr(
         Ap[:, j] = temp1 #(Tinv \ (feval(u0 + (eps .* r)) + r0))
         @views Ap[:, j] .*= (1.0 / eps)
         if (j > 1)
-            for i = 1:j-1
+            for i = 1:(j-1)
                 @views beta = Ap[:, j]' * Ap[:, i]
                 for k = 1:length(u0)
                     dp = beta * p[k, i]
@@ -223,7 +225,7 @@ function newton(
     dk = similar(unext)
     while (k <= pSolver.pNewton.max_iter)
         if (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-            return true, gcr_iter[1:k-1], error[1:k], unext
+            return true, gcr_iter[1:(k-1)], error[1:k], unext
         end
         if (pSolver.matrix_free)
             rGCR, dk = mfgcr(feval, Tinv, unext, pSolver.pGCR)
@@ -238,7 +240,7 @@ function newton(
         k = k + 1
     end
     converged = (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-    return converged, gcr_iter[1:k-1], error[1:k], unext
+    return converged, gcr_iter[1:(k-1)], error[1:k], unext
 end
 
 """
@@ -267,7 +269,7 @@ Coefficients of integrals of first `N` Chebyshev polynomials
 over the interval ``[-1,1]``.
 """
 function int_ChebyTn(N::Int)::Array{Float64}
-    int_Tn = (1 .+ (-1) .^ (0:N-1)) ./ (1 .- (0:N-1) .^ 2)
+    int_Tn = (1 .+ (-1) .^ (0:(N-1))) ./ (1 .- (0:(N-1)) .^ 2)
     if N >= 2
         int_Tn[2] = 0
     end
