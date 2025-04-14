@@ -61,11 +61,11 @@ function Usadel.plot_def_f_sc_summand(
     pStackup::StackupParameters,
 )::Array{Float64}
     omega_n = pi * 0.1 * (2 * pSolver.energies[ie] - 1)
-    temp = Vector{Float64}(undef, Usadel.size_delta(pSolver, pStackup))
+    temp = Vector{Float64}(undef, pSolver.N_grid)
+    temp .= NaN
     for nx = 1:Usadel.size_delta(pSolver, pStackup)
         temp[nx] = delta[nx] / omega_n - sin.(theta[nx+1])
     end
-    temp[delta.==0] .= NaN
     return temp
 end
 
@@ -83,15 +83,11 @@ function Usadel.plot_f_theta!(
     title::Union{String,LaTeXString};
     colors = :default,
 )::Nothing
-    sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup, true)
-    plot_qty =
-        zeros(Usadel.size_delta(pSolver, pStackup), pSolver.N_energy, pStackup.num_layer)
+    sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup)
+    plot_qty = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     x_n =
         pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)
-    if (Usadel.size_delta(pSolver, pStackup) != size(x_n, 1))
-        x_n = x_n[2:end-1]
-    end
     xlist = []
     xoffset = 0
     for layer = 1:pStackup.num_layer
@@ -107,9 +103,6 @@ function Usadel.plot_f_theta!(
                 pSolver,
                 pStackup,
             )
-        end
-        if any(isnan, plot_qty[:, :, layer])
-            continue
         end
         if vs_energy
             for ix = 1:length(xlist)

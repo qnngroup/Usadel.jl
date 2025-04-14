@@ -129,7 +129,7 @@ function save_matsubara(
     omega_n = pi * t .* (2 * pSolver.energies .- 1)
     theta_q = zeros(pSolver.N_energy, size(qlist, 1))
     for qi = 1:size(qlist, 1)
-        sol_theta, _ = split_uhat(u[:, 1, qi], pSolver, pStackup, true)
+        sol_theta, _ = split_uhat(u[:, 1, qi], pSolver, pStackup)
         theta_q[:, qi] = sol_theta[1, :, 1]
     end
     jldsave("matsubara.jld2"; qlist, omega_n, theta_q)

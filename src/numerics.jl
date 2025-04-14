@@ -77,6 +77,7 @@ Compute the Chebyshev T coefficients for the values `u_n` of a function
 """
 function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
     # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
+    reverse!(u_n)
     pDCT1 * u_n # in place
     u_n ./= length(u_n) - 1.0
     # c_0, c_(N-1) = 1/2, c_k = 1 otherwise
@@ -97,6 +98,7 @@ function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
     # pDCT1 = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
     pDCT1 * uhat_k
     uhat_k ./= 2.0
+    reverse!(uhat_k)
     nothing
 end
 

@@ -258,8 +258,8 @@ function compare_fd_us(N_energy)
             for (qi, q) in enumerate(qlist)
                 error[disc_i, n, qi] = 0
                 norm_ref = 0
-                theta, _ = split_uhat(u[:, 1, qi], pSolver, sns_stackup, false)
-                theta_ref, _ = split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup, false)
+                theta, _ = split_uhat(u[:, 1, qi], pSolver, sns_stackup)
+                theta_ref, _ = split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup)
                 if spectral
                     theta_to_coeffs!(theta, pSolver, sns_stackup)
                     theta_to_coeffs!(theta_ref, pSolverRef, sns_stackup)
@@ -376,8 +376,8 @@ function compare_unit_quad(N_grid, stackup_list)
                 for (qi, q) in enumerate(qlist)
                     error[sum_i, stackup_i, n, qi] = 0
                     norm_ref = 0
-                    _, delta = split_uhat(u[:, 1, qi], pSolver, stackup, false)
-                    _, delta_ref = split_uhat(u_ref[:, 1, qi], pSolverRef, stackup, false)
+                    _, delta = split_uhat(u[:, 1, qi], pSolver, stackup)
+                    _, delta_ref = split_uhat(u_ref[:, 1, qi], pSolverRef, stackup)
                     for layer = 1:stackup.num_layer
                         error[sum_i, stackup_i, n, qi] +=
                             norm(delta[:, layer] - delta_ref[:, layer], 2)
