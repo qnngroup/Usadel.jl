@@ -27,14 +27,9 @@ n = Material(5.4e29, 4.0e-7, 2 * s0.xi, 0.0)
 sns_stackup = StackupParameters([s1, n, s2], [0.2, 0.5])
 s_stackup = StackupParameters([s1], [0.0])
 
-#ss_Tc_sweep = [StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc*(1-Tr))], [0.0]) for Tr in [0; 10 .^ range(-12, -2, 11)]]
 ss_Tc_sweep = [
-    StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * (1 - Tr))], [0.0]) for
-    Tr in [0.9999]#; 10 .^ range(-1, -0.00001, 3)]
-]
-ss_gamma_sweep = [
-    StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * 0.999)], [gamma]) for
-    gamma in [0; 10 .^ range(0, 4, 5)]
+    StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * Tr)], [0.0]) for
+    Tr in [0, 1]
 ]
 
 dpi = 100 # fixed internal DPI
@@ -59,9 +54,7 @@ end
 function fig1_setup()
     N_grid = 32
     N_energy = 8
-    use_spectral = true
-    use_quadrature = true
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
+    pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monien)
     tlist = [0.09]
     qlist = [0.0]
     u, _, _, _, _ = solve_usadel_matsubara(tlist, qlist, 20, pSolver, sns_stackup, false)
@@ -89,7 +82,12 @@ end
 
 function fig1b(u, pSolver, tlist, qlist)
     Elist = collect(range(0.01, 2.5, 40))
-    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
+    pSolverQE = SolverParameters(
+        pSolver.N_grid,
+        pSolver.pJFNK,
+        Elist,
+        pSolver.use_spectral ? :ultraspherical : :finitedifference,
+    )
     theta, _, _ = solve_theta_quasiparticle_energies(
         u[Usadel.slice_delta(pSolver, sns_stackup), :, :],
         tlist,
@@ -113,7 +111,12 @@ function fig1c(u, pSolver, tlist, qlist)
         range(1.7, 1.9, 20)
         range(1.9, 5, 50)
     ]
-    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
+    pSolverQE = SolverParameters(
+        pSolver.N_grid,
+        pSolver.pJFNK,
+        Elist,
+        pSolver.use_spectral ? :ultraspherical : :finitedifference,
+    )
     theta, _, _ = solve_theta_quasiparticle_energies(
         u[Usadel.slice_delta(pSolver, sns_stackup), :, :],
         tlist,
@@ -125,19 +128,21 @@ function fig1c(u, pSolver, tlist, qlist)
     p = plot()
     xlist = [1, Int(round(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
     n_color = 5
-    colors =
-        palette(cgrad(:grays), n_color)[(Int(round(n_color/2))-1):(Int(round(n_color/2))+1)]
+    colors = palette(cgrad(:grays), n_color)[(Int(round(n_color / 2))-1):(Int(
+        round(n_color / 2),
+    )+1)]
     for x_plot in xlist
         that = split_thetahat(theta[:, 1, 1], pSolverQE, sns_stackup, true)
-        dos = real.(
-            cos.(
-                that[
-                    ((x_plot-1)%pSolverQE.N_grid)+1,
-                    :,
-                    1+Int(floor((x_plot-1)/pSolverQE.N_grid)),
-                ],
-            ),
-        )
+        dos =
+            real.(
+                cos.(
+                    that[
+                        ((x_plot-1)%pSolverQE.N_grid)+1,
+                        :,
+                        1+Int(floor((x_plot - 1) / pSolverQE.N_grid)),
+                    ],
+                ),
+            )
         plot!(p, dos, pSolverQE.energies, linewidth = 1.5, label = "", palette = colors)
     end
     plot!(p, framestyle = :box, ymirror = true)
@@ -190,26 +195,31 @@ function compare_fd_us(N_energy)
     log2_N_grid_FD_min = 3
     # temperature sweep
     tlist = [0.1]
-    use_quadrature = true
+    quadrature = :monien
     # use 100 values of q to get an accurate timing measurement
     N_q = 10
     qlist = collect(range(0, 0.6, N_q))
     # configurations for reference solutions
-    pSolverRefUS =
-        SolverParameters(2^(log2_N_grid_US_max + 1), N_energy, pJFNK, true, use_quadrature)
+    pSolverRefUS = SolverParameters(
+        2^(log2_N_grid_US_max + 1),
+        N_energy,
+        pJFNK,
+        :ultraspherical,
+        quadrature,
+    )
     pSolverRefFD = SolverParameters(
         2^(log2_N_grid_list[end] + 1),
         N_energy,
         pJFNK,
-        false,
-        use_quadrature,
+        :finitedifference,
+        quadrature,
     )
     # allocate arrays for results
     performance = Array{Any}(nothing, 2, length(log2_N_grid_list))
     error = zeros(2, length(log2_N_grid_list), N_q)
     # do comparison
-    for (disc_i, spectral) in enumerate((true, false))
-        if spectral
+    for (disc_i, discretization) in enumerate((true, false))
+        if discretization == :ultraspherical
             println("benchmarking ultraspherical method")
             pSolverRef = pSolverRefUS
         else
@@ -224,17 +234,18 @@ function compare_fd_us(N_energy)
         end
         for (n, log2_N) in enumerate(log2_N_grid_list)
             println("    testing N_grid = $(2^log2_N)")
-            if !spectral & (log2_N < log2_N_grid_FD_min)
+            if (discretization == :finitedifference) & (log2_N < log2_N_grid_FD_min)
                 println("[finite difference]: log2_N too small, skipping")
                 error[disc_i, n, :] .= NaN
                 continue
             end
-            if spectral & (log2_N > log2_N_grid_US_max)
+            if (discretization == :ultraspherical) & (log2_N > log2_N_grid_US_max)
                 println("[ultraspherical]: log2_N too big, skipping")
                 error[disc_i, n, :] .= NaN
                 continue
             end
-            pSolver = SolverParameters(2^log2_N, N_energy, pJFNK, spectral, use_quadrature)
+            pSolver =
+                SolverParameters(2^log2_N, N_energy, pJFNK, discretization, quadrature)
             println("    solving once to get solution")
             u, converged, _, _, _ =
                 solve_usadel_matsubara(tlist, qlist, 20, pSolver, sns_stackup, false)
@@ -259,7 +270,7 @@ function compare_fd_us(N_energy)
                 norm_ref = 0
                 theta, _ = split_uhat(u[:, 1, qi], pSolver, sns_stackup)
                 theta_ref, _ = split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup)
-                if spectral
+                if (discretization == :ultraspherical)
                     theta_to_coeffs!(theta, pSolver, sns_stackup)
                     theta_to_coeffs!(theta_ref, pSolverRef, sns_stackup)
                     for ne = 1:pSolverRef.N_energy
@@ -303,7 +314,7 @@ function compare_fd_us(N_energy)
         log2_N_grid_FD_min,
         tlist,
         N_energy,
-        use_quadrature,
+        quadrature,
         N_q,
         qlist,
         pSolverRefUS,
@@ -323,38 +334,41 @@ function compare_unit_quad(N_grid, stackup_list)
     N_energy_ref = 50#90
     # temperature sweep
     tlist = [0.1]
-    use_spectral = true
+    discretization = :ultraspherical
     # use 100 values of q to get an accurate timing measurement
     N_q = 10
     qlist = collect(range(0, 0.1, N_q))
     # configuration for reference solutions
     println("computing reference configuration, this may take some time")
-    pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, use_spectral, true)
+    pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, discretization, :monien)
     # allocate arrays for results
-    performance = Array{Any}(nothing, 2, length(stackup_list), length(N_energy_list))
-    error = zeros(2, length(stackup_list), length(N_energy_list), N_q)
+    performance = Array{Any}(nothing, 3, length(stackup_list), length(N_energy_list))
+    error = zeros(3, length(stackup_list), length(N_energy_list), N_q)
     # do comparison
     for (stackup_i, stackup) in enumerate(stackup_list)
+        println("computing for stackup $stackup")
         u_ref, converged, _, _, _ =
             solve_usadel_matsubara(tlist, qlist, 20, pSolverRef, stackup, false)
         if !converged
             println("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
             return nothing
         end
-        for (sum_i, quadrature) in enumerate((true, false))
-            if quadrature
-                println("benchmarking quadrature method")
+        for (sum_i, quadrature) in enumerate((:monien, :monieneven, :unitspace))
+            if quadrature == :monien
+                println("benchmarking general quadrature method")
+            elseif quadrature == :monieneven
+                println("benchmarking even quadrature method")
             else
                 println("benchmarking unit-spaced method")
             end
             for (n, N_energy) in enumerate(N_energy_list)
-                if quadrature & (N_energy > N_energy_quad_max)
+                if (quadrature != :unitspace) & (N_energy > N_energy_quad_max)
                     error[sum_i, stackup_i, n, :] .= NaN
                     continue
                 end
                 println("    testing N_energy = $(N_energy)")
                 pSolver =
-                    SolverParameters(N_grid, N_energy, pJFNK, use_spectral, quadrature)
+                    SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
                 println("    solving once to get solution")
                 u, converged, _, _, _ =
                     solve_usadel_matsubara(tlist, qlist, 20, pSolver, stackup, false)
@@ -401,7 +415,7 @@ function compare_unit_quad(N_grid, stackup_list)
         N_energy_quad_max,
         tlist,
         N_grid,
-        use_spectral,
+        discretization,
         N_q,
         qlist,
         pSolverRef,
@@ -471,55 +485,76 @@ function fig2b(fname)
         #stackup_list = file["stackup_list"]
         quad_end = sum(N_energy_list .<= N_energy_quad_max)
         for si = 1:size(performance, 2)
+            stackup_name = si == 1 ? " (SN)" : " (SS)"
             unit_times = zeros(size(performance, 3))
-            quad_times = zeros(size(performance, 3))
+            quad1_times = zeros(size(performance, 3))
+            quad2_times = zeros(size(performance, 3))
             for i = 1:size(performance, 3)
                 if !(
-                    isnothing(performance[2, si, i]) ||
-                    typeof(performance[2, si, i]) == Float64
+                    isnothing(performance[3, si, i]) ||
+                    typeof(performance[3, si, i]) == Float64
                 )
                     unit_times[i] =
-                        getfield(minimum(performance[2, si, i]), :time) / 1e9 / N_q
+                        getfield(minimum(performance[3, si, i]), :time) / 1e9 / N_q
                 end
                 if !(
                     isnothing(performance[1, si, i]) ||
                     typeof(performance[1, si, i]) == Float64
                 )
-                    quad_times[i] =
+                    quad1_times[i] =
                         getfield(minimum(performance[1, si, i]), :time) / 1e9 / N_q
+                end
+                if !(
+                    isnothing(performance[2, si, i]) ||
+                    typeof(performance[2, si, i]) == Float64
+                )
+                    quad2_times[i] =
+                        getfield(minimum(performance[2, si, i]), :time) / 1e9 / N_q
                 end
             end
             plot!(
                 p,
-                quad_times[1:quad_end],
+                quad1_times[1:quad_end],
                 error[1, si, 1:quad_end, 1],
                 markershape = :utriangle,
                 markersize = 2,
-                label = "quadrature",
+                label = "general quadrature" * stackup_name,
+                color = si,
+            )
+            plot!(
+                p,
+                quad2_times[1:quad_end],
+                error[2, si, 1:quad_end, 1],
+                markershape = :rect,
+                markersize = 2,
+                label = "even quadrature" * stackup_name,
+                color = si,
             )
             plot!(
                 p,
                 unit_times,
-                error[2, si, :, 1],
+                error[3, si, :, 1],
                 markershape = :circle,
                 markersize = 2,
-                label = "unit-spaced",
+                label = "even spaced" * stackup_name,
+                color = si,
             )
             plot!(p, yaxis = :log, xaxis = :log)
             plot!(p, ylim = (1e-16, 1e2), ytick = 10.0 .^ collect(-16:4:2))
             plot!(p, legend = :bottomleft, framestyle = :box)
             #plot!(p, legend = false, framestyle = :box)
             mintime = min(
-                minimum(quad_times[quad_times .> 0]),
-                minimum(unit_times[unit_times .> 0]),
+                minimum(quad1_times[quad1_times.>0]),
+                minimum(quad2_times[quad2_times.>0]),
+                minimum(unit_times[unit_times.>0]),
             )
-            maxtime = max(maximum(quad_times), maximum(unit_times))
+            maxtime = max(maximum(quad1_times), maximum(quad2_times), maximum(unit_times))
             plot!(p, xlim = (mintime / 2, maxtime * 2))
         end
     end
     xlabel!(p, "runtime [s]")
     ylabel!(p, "relative error")
-    plot!(p, size = (300, 200))
+    #plot!(p, size = (300, 200))
     return p
 end
 
