@@ -114,12 +114,13 @@ end
 """
     function monien_general(N::Int64)::Tuple{Vector{Float64}, Vector{Float64}}
 
-Returns vectors ``x_k``, ``w_k`` (of length `N`), the abscissae and weights
-that approximate the infinite series:
+Using Monien's method (2016: https://ems.press/doi/10.4171/owr/2015/32),
+returns vectors ``x_k``, ``w_k`` (of length `N`),
+the abscissae and weights that approximate the infinite series:
 
 ``\\sum_{n=1}^{\\infty}f(n) = \\sum_{k=1}^{N}w_kf(x_k) + \\epsilon_N``
 
-for ``f(z) = \\frac{a_2}{z^2} + \\frac{a_3}{z^3} + \\frac{a_3}{z^3} + \\ldots``.
+for ``f(z) = \\frac{a_2}{z^2} + \\frac{a_3}{z^3} + \\frac{a_4}{z^4} + \\ldots``.
 
 Computes abscissae by finding zeros of denominator Q(z) of Pade approximant of
 continued fraction expansion of moment generating function for the scalar product
@@ -181,5 +182,48 @@ function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
         end
     end
     w_k = -P.(x_k) ./ Qp0.(x_k)
+    return x_k, w_k
+end
+
+
+"""
+    function monien_even(N::Int64)::Tuple{Vector{Float64}, Vector{Float64}}
+
+Returns vectors ``x_k``, ``w_k`` (of length `N`), the abscissae and weights
+that approximate the infinite series:
+
+``\\sum_{n=1}^{\\infty}f(n) = \\sum_{k=1}^{N}w_kf(x_k) + \\epsilon_N``
+
+for ``f(z) = \\frac{a_2}{z^2} + \\frac{a_4}{z^4} + \\frac{a_6}{z^6} + \\ldots``.
+
+Computes abscissae and weights using Gauss method with Jacobi matrix from Monien
+(2009: https://arxiv.org/abs/math/0611057).
+"""
+function monien_even(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
+
+    mu_0 = (pi^2) / 6
+
+    # construct Jacobi matrix
+    a_n = (2 * pi^2) ./ ((1:4:(4*N-3)) .* (5:4:(4*N+1)))
+    a_n[1] = pi^2 / 15
+    b_n = (pi^4) ./ ((3:4:(4*N-5)) .* ((5:4:(4*N-3)) .^ 2) .* (7:4:(4*N-1)))
+    J = spdiagm(-1 => sqrt.(b_n), 0 => a_n, 1 => sqrt.(b_n))
+
+    # not necessarily the fastest way, but it gets the job done
+    lambda, v = eigen(Array(J))
+
+    # normal Golub-Welsh:
+    # x_k = lambda
+    # w_k = mu_0 .* (v[1, :]) .^ 2
+    #
+    # however, because p_n(z) are orthogonal polynomials in z = 1/k^2,
+    # x_k = 1/sqrt(lambda)
+    # w_k are scaled as well by 1/lambda (1/sqrt(lambda)^2)
+
+    x_k = 1 ./ sqrt.(lambda)
+    w_k = (mu_0 ./ lambda) .* (v[1, :]) .^ 2
+    # abscissae in increasing order
+    reverse!(x_k)
+    reverse!(w_k)
     return x_k, w_k
 end
