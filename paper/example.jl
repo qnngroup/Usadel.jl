@@ -22,8 +22,8 @@ function solve_matsubara(
     qlist::Vector{Float64},
     pStackup::StackupParameters,
     N_grid::Int,
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 15)
@@ -33,7 +33,7 @@ function solve_matsubara(
     setprecision(4096)
     #N_energy = use_quadrature ? 16 : 64
     N_energy = 50
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
+    pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
     u, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
     return u, pSolver
@@ -43,15 +43,14 @@ end
 function solve_equilibrium_theta(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     layer = Material(6.5e28, 4.0e-6, 7e-9, 9.0)
     N_grid = 64
     pStackup = StackupParameters([layer], [0.0])
-    u, pSolver =
-        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
 
@@ -59,8 +58,8 @@ end
 function solve_sn_theta(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     #s_layer = Material(6.5e28, 4.0e-6, 40e-9, 9.0)
@@ -72,8 +71,7 @@ function solve_sn_theta(
     gamma = 0.1
     N_grid = 16
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
-    u, pSolver =
-        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
 
@@ -81,8 +79,8 @@ end
 function solve_sns_theta(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     s1_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
@@ -92,8 +90,7 @@ function solve_sns_theta(
     gamma = [10.0, 1.0]
     pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
     N_grid = 32
-    u, pSolver =
-        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
 
@@ -101,8 +98,8 @@ end
 function solve_heterojunction_theta(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     s1 = Material(6.5e28, 4.0e-6, 20e-9, 5.0)
@@ -114,8 +111,7 @@ function solve_heterojunction_theta(
     layers = [s1, n1, s1, s2, n2, n1, s3, s1, n2, s3, n1, s2, s1, s1, s3]
     pStackup = StackupParameters(layers, gamma)
     N_grid = 32
-    u, pSolver =
-        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
 
@@ -155,13 +151,13 @@ function plot_theta(
     t::Float64,
     q::Float64,
     solver::Function,
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
     plot_fn::Function,
 )::Plots.Plot
     N_q = 5
     qlist = collect(range(0, q, Int(round(N_q * q + 1))))
-    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
+    u, pSolver, pStackup = solver([t], qlist, discretization, quadrature)
     p = plot()
     plot_fn(p, u, 1, size(qlist, 1), pSolver, pStackup)
     return p

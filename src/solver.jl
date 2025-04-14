@@ -28,7 +28,7 @@ function theta_jacobian(
             pSolver.N_grid,
             pSolver.pJFNK,
             [maximum(abs.(pSolver.energies))],
-            pSolver.use_spectral,
+            pSolver.use_spectral ? :ultraspherical : :finitedifference,
         )
         Jf_theta = Jacobian_FD(
             (uh_t) -> f_theta_complex(
@@ -49,8 +49,13 @@ function theta_jacobian(
             pSolver.pJFNK.Jf_fd,
         )
     else
-        pOneEnergy =
-            SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral, false)
+        pOneEnergy = SolverParameters(
+            pSolver.N_grid,
+            1,
+            pSolver.pJFNK,
+            pSolver.use_spectral ? :ultraspherical : :finitedifference,
+            :unitspace,
+        )
         Jf_theta = Jacobian_FD(
             (uh_t) -> f_theta(
                 uh_t,

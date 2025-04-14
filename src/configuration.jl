@@ -117,22 +117,23 @@ struct SolverParameters
             N_grid::Int,
             pJFNK::JFNKParameters,
             energies::Vector{Float64},
-            use_spectral::Bool,
+            discretization::Symbol,
         )::SolverParameters
 
     Constructor for quasiparticle energy solver.
     Specify desired energies ``E`` to solve over with `energies`.
 
-    Spatial discretization is configured with `N_grid` and `use_spectral`
+    Spatial discretization is configured with `N_grid` and `discretization`
     options, which set the coarseness and discretization method.
-    If `use_spectral` is `true`, then uses ultrasperical spectral
-    discretization, otherwise uses a 2nd-order finite-difference scheme.
+    If `discretization` is `:ultraspherical`, then uses ultrasperical spectral
+    discretization. If `discretization` is `:finitedifference`, then uses finite
+    difference scheme instead.
     """
     function SolverParameters(
         N_grid::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
-        use_spectral::Bool,
+        discretization::Symbol,
     )
         return SolverParameters(
             N_grid,
@@ -141,7 +142,7 @@ struct SolverParameters
             energies,
             [0.0],
             true,
-            use_spectral,
+            discretization,
         )
     end
     @doc """
@@ -149,32 +150,40 @@ struct SolverParameters
             N_grid::Int,
             N_energy::Int,
             pJFNK::JFNKParameters,
-            use_spectral::Bool,
-            use_energy_quadrature::Bool,
+            discretization::Symbol,
+            quadrature::Symbol,
         )
 
-    Constructor for Matsubara self-consistent solver. If `use_quadrature_rule`
-    is `true`, then Matsubara sum will be approximated with Monien discrete
-    Gauss quadrature. If `false`, then a unit-spaced sum will be used with
-    a cutoff of `N_energy`.
+    Constructor for Matsubara self-consistent solver. If `quadrature` is either
+    `:monien` or `:monieneven`, then Matsubara sum will be approximated with Monien
+    discrete Gauss quadrature using the 2009 technique that works only for summands
+    with asymptotic expansions in even powers of ``n^{-1}`` for `:monieneven`, or
+    the more general 2016 technique for summands that can be expanded in integer
+    powers of ``n^{-1}``. If `quadrature` is `:unitspace`, then use a evenly-spaced
+    sum with a cutoff of `N_energy`.
 
-    Spatial discretization is configured with `N_grid` and `use_spectral`
+    Spatial discretization is configured with `N_grid` and `discretization`
     options, which set the coarseness and discretization method.
-    If `use_spectral` is `true`, then uses ultrasperical spectral
-    discretization, otherwise uses a 2nd-order finite-difference scheme.
+    If `discretization` is `:ultraspherical`, then uses ultrasperical spectral
+    discretization. If `discretization` is `:finitedifference`, then uses finite
+    difference scheme instead.
     """
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
         pJFNK::JFNKParameters,
-        use_spectral::Bool,
-        use_energy_quadrature::Bool,
+        discretization::Symbol,
+        quadrature::Symbol,
     )
-        if use_energy_quadrature
+        if quadrature == :monien
             energies, matsubara_weights = monien_general(N_energy)
-        else
+        elseif quadrature == :monieneven
+            energies, matsubara_weights = monien_even(N_energy)
+        elseif quadrature == :unitspace
             matsubara_weights = ones(N_energy)
             energies = collect(range(1, N_energy, N_energy))
+        else
+            throw(ArgumentError("invalid quadrature: $quadrature"))
         end
         return SolverParameters(
             N_grid,
@@ -183,7 +192,7 @@ struct SolverParameters
             energies,
             matsubara_weights,
             false,
-            use_spectral,
+            discretization,
         )
     end
     # general constructor
@@ -194,8 +203,13 @@ struct SolverParameters
         energies::Vector{Float64},
         matsubara_weights::Vector{Float64},
         complex_theta::Bool,
-        use_spectral::Bool,
+        discretization::Symbol,
     )
+        if (discretization == :ultraspherical) | (discretization == :finitedifference)
+            use_spectral = discretization == :spectral ? true : false
+        else
+            throw(ArgumentError("invalid quadrature: $quadrature"))
+        end
         u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
         pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
