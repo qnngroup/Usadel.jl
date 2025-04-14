@@ -45,7 +45,7 @@ function Usadel.plot_def_f_d2_theta(
         Usadel.chebyshev_values!(temp, pSolver.dct_c2g)
     else
         temp =
-            (-2 .* theta .+ [theta[2:end]; 0] .+ [0; theta[1:end-1]]) .*
+            (-2 .* theta .+ [theta[2:end]; 0] .+ [0; theta[1:(end-1)]]) .*
             ((pSolver.N_grid - 1) / pStackup.l[layer])^2.0
     end
     return temp
@@ -134,7 +134,7 @@ function Usadel.plot_f_theta!(
                     legend = :bottomleft,
                     yaxis = logscale ? :log : :identity,
                     color = ie,
-                    palette = layer % 2 == 0 ? colors : reverse(colors),
+                    palette = colors,
                     framestyle = :box,
                 )
             end
@@ -156,16 +156,15 @@ function Usadel.plot_dos!(
     colors = :default,
 )::Nothing
     theta = split_thetahat(u[:, t_plot, q_plot], pSolver, pStackup, true)
-    dos =
-        real.(
-            cos.(
-                theta[
-                    ((x_plot-1)%pSolver.N_grid)+1,
-                    :,
-                    1+Int(floor((x_plot - 1) / pSolver.N_grid)),
-                ]
-            )
-        )
+    dos = real.(
+        cos.(
+            theta[
+                ((x_plot-1)%pSolver.N_grid)+1,
+                :,
+                1+Int(floor((x_plot-1)/pSolver.N_grid)),
+            ],
+        ),
+    )
     plot!(p, pSolver.energies, dos, linewidth = 1.5, label = "", palette = colors)
     plot!(p, framestyle = :box)
     xlabel!(p, L"E/k_BT_{c0}")
@@ -214,16 +213,15 @@ function Usadel.plot_dos!(
     dos = Array{Float64}(undef, size(pSolver.energies, 1), size(ilist, 1))
     for ii = 1:size(ilist, 1)
         theta = split_thetahat(u[:, t_plot, ii], pSolver, pStackup, true)
-        dos[:, ii] =
-            real.(
-                cos.(
-                    theta[
-                        ((x_plot-1)%pSolver.N_grid)+1,
-                        :,
-                        1+Int(floor((x_plot - 1) / pSolver.N_grid)),
-                    ]
-                )
-            )
+        dos[:, ii] = real.(
+            cos.(
+                theta[
+                    ((x_plot-1)%pSolver.N_grid)+1,
+                    :,
+                    1+Int(floor((x_plot-1)/pSolver.N_grid)),
+                ],
+            ),
+        )
     end
     heatmap!(p, ilist, pSolver.energies, dos)
     xlabel!(p, L"I/I_{\rm dep}(t=0)")
