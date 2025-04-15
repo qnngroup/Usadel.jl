@@ -206,14 +206,14 @@ struct SolverParameters
         discretization::Symbol,
     )
         if (discretization == :ultraspherical) | (discretization == :finitedifference)
-            use_spectral = discretization == :spectral ? true : false
+            use_spectral = discretization == :ultraspherical ? true : false
         else
             throw(ArgumentError("invalid quadrature: $quadrature"))
         end
         u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
-        pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
         # boundary conditions
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2, (0:N_grid-1) .^ 2]
         dirichlet = [(-1) .^ (0:N_grid-1), ones(N_grid)]

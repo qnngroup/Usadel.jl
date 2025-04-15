@@ -5,7 +5,7 @@ Function to determine size of `Delta` unknown vector with configuration `pSolver
 `pStackup`.
 """
 @inline function size_delta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return (pSolver.N_grid - 2)
+    return pSolver.N_grid
 end
 
 """
@@ -65,8 +65,8 @@ Get indices for selecting a specific layer of a ``\\Delta`` vector
     pStackup::StackupParameters,
     layer::Int64,
 )::UnitRange{Int64}
-    offset = (sum(1 .- pStackup.is_N[1:layer]) - 1) * (pSolver.N_grid - 2) + 1
-    return offset:(offset-1+pSolver.N_grid-2)
+    offset = (sum(1 .- pStackup.is_N[1:layer]) - 1) * size_delta(pSolver, pStackup) + 1
+    return offset:(offset-1+size_delta(pSolver, pStackup))
 end
 
 """
@@ -149,11 +149,11 @@ function split_deltahat(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    delta = Array{Float64}(undef, pSolver.N_grid - 2, pStackup.num_layer)
-    delta_layer = Vector{Float64}(undef, pSolver.N_grid - 2)
+    delta = Array{Float64}(undef, size_delta(pSolver, pStackup), pStackup.num_layer)
+    delta_layer = Vector{Float64}(undef, size_delta(pSolver, pStackup))
     for layer = 1:pStackup.num_layer
         if pStackup.is_N[layer]
-            delta_layer = zeros(pSolver.N_grid - 2)
+            delta_layer = zeros(size_delta(pSolver, pStackup))
         else
             delta_layer = deltahat[slice_delta_layer(pSolver, pStackup, layer)]
         end
@@ -264,27 +264,36 @@ discretization.
         Dr = pStackup.Dr[layer]
         # 2nd spatial derivative with ultraspherical differentiation matrix D2
         theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        temp1 = (pSolver.D2 * theta)
-        temp2 = pSolver.luS1S0 \ temp1
-        chebyshev_values!(temp2, pSolver.dct_c2g)
+        temp2 = (pSolver.D2 * theta)
+        #temp2 = pSolver.luS1S0 \ temp1
+        #chebyshev_values!(temp2, pSolver.dct_c2g)
         # add nonlinear term
         theta = uhat_theta[slice_theta_layer(pSolver, layer)]
         chebyshev_values!(theta, pSolver.dct_c2g)
-        for nx = 2:pSolver.N_grid-1
-            temp2[nx] +=
+        for nx = 1:pSolver.N_grid
+            temp1[nx] =
                 (((l / 2)^2) / Dr) * (
-                    2 * delta[nx-1, layer] * cos(theta[nx]) -
+                    2 * delta[nx, layer] * cos(theta[nx]) -
                     sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
                 )
         end
+        chebyshev_coeffs!(temp1, pSolver.dct_g2c)
+        temp2 = temp2 + pSolver.S1S0 * temp1
         theta = uhat_theta[slice_theta_layer(pSolver, layer)]
+        #chebyshev_coeffs!(temp2, pSolver.dct_g2c)
+        #temp1 = pSolver.S1S0 * temp2
+        #theta = uhat_theta[slice_theta_layer(pSolver, layer)]
+        #temp2 = (pSolver.D2 * theta)
+        #for nx = 1:pSolver.N_grid
+        #    temp2[nx] += temp1[nx]
+        #end
         # boundary conditions
         if layer == 1
             # Neumann BC with vacuum
-            temp2[1] = pSolver.neumann[1]' * theta
+            temp2[end-1] = pSolver.neumann[1]' * theta
         else
             # current conservation BC
-            temp2[1] =
+            temp2[end-1] =
                 (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
                 pSolver.neumann[1]' *
                 uhat_theta[slice_theta_layer(pSolver, layer)] -
@@ -294,10 +303,10 @@ discretization.
         end
         if layer == pStackup.num_layer
             # Neumann BC with vacuum
-            temp2[pSolver.N_grid] = pSolver.neumann[2]' * theta
+            temp2[end] = pSolver.neumann[2]' * theta
         else
             # current conservation BC
-            temp2[pSolver.N_grid] =
+            temp2[end] =
                 (
                     pStackup.gamma[layer] * 2 / pStackup.l[layer+1] * (
                         pSolver.neumann[1]' *
@@ -353,7 +362,7 @@ difference discretization.
                 (-2.0 * theta[nx] + theta[nx-1] + theta[nx+1]) *
                 ((pSolver.N_grid - 1.0) / l)^2.0 +
                 (1.0 / Dr) * (
-                    2.0 * delta[nx-1, layer] * cos(theta[nx]) -
+                    2.0 * delta[nx, layer] * cos(theta[nx]) -
                     sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
                 )
         end
@@ -431,12 +440,11 @@ function f_theta(
     if pSolver.use_spectral
         temp2 = similar(theta)
         temp1 = similar(theta)
-        delta_layer = Vector{Float64}(undef, pSolver.N_grid)
     end
-    delta = Array{Float64}(undef, pSolver.N_grid - 2, pStackup.num_layer)
+    delta = Array{Float64}(undef, size_delta(pSolver, pStackup), pStackup.num_layer)
     for layer = 1:pStackup.num_layer
         if pStackup.is_N[layer]
-            delta[:, layer] = zeros(pSolver.N_grid - 2)
+            delta[:, layer] = zeros(size_delta(pSolver, pStackup))
         else
             @views delta[:, layer] =
                 uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
@@ -551,10 +559,15 @@ function f_delta(
 )::Vector{Float64}
     # evaluate self-consistency equation for updating delta, assuming a fixed theta
     f = similar(uhat_delta)
-    summand = Array{Float64}(undef, pSolver.N_grid - 2, pSolver.N_energy, pStackup.num_S)
-    total = Array{Float64}(undef, pSolver.N_grid - 2, pStackup.num_S)
+    summand = Array{Float64}(
+        undef,
+        size_delta(pSolver, pStackup),
+        pSolver.N_energy,
+        pStackup.num_S,
+    )
+    total = Array{Float64}(undef, size_delta(pSolver, pStackup), pStackup.num_S)
     theta_layer = Vector{Float64}(undef, pSolver.N_grid)
-    delta_layer = Vector{Float64}(undef, pSolver.N_grid - 2)
+    delta_layer = Vector{Float64}(undef, size_delta(pSolver, pStackup))
     for ne = 1:pSolver.N_energy
         layer_index = 0
         for layer = 1:pStackup.num_layer
@@ -572,14 +585,15 @@ function f_delta(
                 chebyshev_values!(theta_layer, pSolver.dct_c2g)
             end
             omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
-            for nx = 1:pSolver.N_grid-2
+            for nx = 1:size_delta(pSolver, pStackup)
                 summand[nx, ne, layer_index] =
-                    sin(theta_layer[nx+1]) - delta_layer[nx] / omega_n
+                #sin(theta_layer[nx+1]) - delta_layer[nx] / omega_n
+                    sin(theta_layer[nx]) - delta_layer[nx] / omega_n
             end
         end
     end
     # compute sum
-    for nx = 1:pSolver.N_grid-2
+    for nx = 1:size_delta(pSolver, pStackup)
         total[nx, :] .= 0
         for ne = 1:pSolver.N_energy
             for layer = 1:pStackup.num_S

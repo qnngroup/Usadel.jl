@@ -64,8 +64,11 @@ function Usadel.plot_def_f_sc_summand(
     temp = Vector{Float64}(undef, pSolver.N_grid)
     temp .= NaN
     for nx = 1:Usadel.size_delta(pSolver, pStackup)
-        temp[nx] = delta[nx] / omega_n - sin.(theta[nx+1])
+        temp[nx] = delta[nx] / omega_n - sin.(theta[nx])
     end
+    #for nx = 2:pSolver.N_grid-1
+    #    temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
+    #end
     return temp
 end
 
@@ -156,15 +159,16 @@ function Usadel.plot_dos!(
     colors = :default,
 )::Nothing
     theta = split_thetahat(u[:, t_plot, q_plot], pSolver, pStackup, true)
-    dos = real.(
-        cos.(
-            theta[
-                ((x_plot-1)%pSolver.N_grid)+1,
-                :,
-                1+Int(floor((x_plot-1)/pSolver.N_grid)),
-            ],
-        ),
-    )
+    dos =
+        real.(
+            cos.(
+                theta[
+                    ((x_plot-1)%pSolver.N_grid)+1,
+                    :,
+                    1+Int(floor((x_plot - 1) / pSolver.N_grid)),
+                ],
+            ),
+        )
     plot!(p, pSolver.energies, dos, linewidth = 1.5, label = "", palette = colors)
     plot!(p, framestyle = :box)
     xlabel!(p, L"E/k_BT_{c0}")
@@ -213,15 +217,16 @@ function Usadel.plot_dos!(
     dos = Array{Float64}(undef, size(pSolver.energies, 1), size(ilist, 1))
     for ii = 1:size(ilist, 1)
         theta = split_thetahat(u[:, t_plot, ii], pSolver, pStackup, true)
-        dos[:, ii] = real.(
-            cos.(
-                theta[
-                    ((x_plot-1)%pSolver.N_grid)+1,
-                    :,
-                    1+Int(floor((x_plot-1)/pSolver.N_grid)),
-                ],
-            ),
-        )
+        dos[:, ii] =
+            real.(
+                cos.(
+                    theta[
+                        ((x_plot-1)%pSolver.N_grid)+1,
+                        :,
+                        1+Int(floor((x_plot - 1) / pSolver.N_grid)),
+                    ],
+                ),
+            )
     end
     heatmap!(p, ilist, pSolver.energies, dos)
     xlabel!(p, L"I/I_{\rm dep}(t=0)")

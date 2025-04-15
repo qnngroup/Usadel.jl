@@ -8,10 +8,9 @@ using Test
     @testset "chebyshev-extrema" begin
         N = 16
         x_n = Usadel.chebyshev_nodes(N)
-        reverse!(x_n)
         d = zeros(N)
-        p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT00, 1, flags = FFTW.ESTIMATE)
-        p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT00, 1, flags = FFTW.ESTIMATE)
+        p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
+        p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT01, 1, flags = FFTW.ESTIMATE)
         for m = 0:N-1
             d = zeros(N)
             d[m+1] = 1
@@ -28,11 +27,10 @@ using Test
     @testset "ultraspherical" begin
         N = 16
         x_n = Usadel.chebyshev_nodes(N)
-        reverse!(x_n)
         # check derivative of e^x is e^x
         y_n = exp.(x_n)
-        p = FFTW.plan_r2r!(x_n, FFTW.REDFT00, 1, flags = FFTW.ESTIMATE)
-        Usadel.chebyshev_coeffs!(y_n, p)
+        p_g2c = FFTW.plan_r2r!(x_n, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
+        Usadel.chebyshev_coeffs!(y_n, p_g2c)
         local S
         for i = 1:5
             if i == 1
@@ -44,6 +42,9 @@ using Test
         end
         # check d^n of e^x is e^x
     end
+    # check quadrature rule works for simple function
+    @testset "monien-general" begin end
+    @testset "monien-even" begin end
     # check Newton method on toy problem
     # check MFGCR against Julia \ direct solve
 end
