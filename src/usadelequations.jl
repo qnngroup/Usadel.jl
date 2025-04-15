@@ -5,7 +5,7 @@ Function to determine size of `Delta` unknown vector with configuration `pSolver
 `pStackup`.
 """
 @inline function size_delta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid
+    return pSolver.N_grid - 2
 end
 
 """
@@ -264,36 +264,29 @@ discretization.
         Dr = pStackup.Dr[layer]
         # 2nd spatial derivative with ultraspherical differentiation matrix D2
         theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        temp2 = (pSolver.D2 * theta)
-        #temp2 = pSolver.luS1S0 \ temp1
-        #chebyshev_values!(temp2, pSolver.dct_c2g)
+        temp1 = (pSolver.D2 * theta)
+        # convert back to Chebyshev T coefficients
+        temp2 = pSolver.luS1S0 \ temp1
+        # convert back to values on the grid
+        chebyshev_values!(temp2, pSolver.dct_c2g)
         # add nonlinear term
         theta = uhat_theta[slice_theta_layer(pSolver, layer)]
         chebyshev_values!(theta, pSolver.dct_c2g)
-        for nx = 1:pSolver.N_grid
-            temp1[nx] =
+        for nx = 2:pSolver.N_grid-1
+            temp2[nx] +=
                 (((l / 2)^2) / Dr) * (
-                    2 * delta[nx, layer] * cos(theta[nx]) -
+                    2 * delta[nx-1, layer] * cos(theta[nx]) -
                     sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
                 )
         end
-        chebyshev_coeffs!(temp1, pSolver.dct_g2c)
-        temp2 = temp2 + pSolver.S1S0 * temp1
         theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        #chebyshev_coeffs!(temp2, pSolver.dct_g2c)
-        #temp1 = pSolver.S1S0 * temp2
-        #theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        #temp2 = (pSolver.D2 * theta)
-        #for nx = 1:pSolver.N_grid
-        #    temp2[nx] += temp1[nx]
-        #end
         # boundary conditions
         if layer == 1
             # Neumann BC with vacuum
-            temp2[end-1] = pSolver.neumann[1]' * theta
+            temp2[1] = pSolver.neumann[1]' * theta
         else
             # current conservation BC
-            temp2[end-1] =
+            temp2[1] =
                 (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
                 pSolver.neumann[1]' *
                 uhat_theta[slice_theta_layer(pSolver, layer)] -
@@ -362,7 +355,7 @@ difference discretization.
                 (-2.0 * theta[nx] + theta[nx-1] + theta[nx+1]) *
                 ((pSolver.N_grid - 1.0) / l)^2.0 +
                 (1.0 / Dr) * (
-                    2.0 * delta[nx, layer] * cos(theta[nx]) -
+                    2.0 * delta[nx-1, layer] * cos(theta[nx]) -
                     sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
                 )
         end
@@ -587,8 +580,7 @@ function f_delta(
             omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
             for nx = 1:size_delta(pSolver, pStackup)
                 summand[nx, ne, layer_index] =
-                #sin(theta_layer[nx+1]) - delta_layer[nx] / omega_n
-                    sin(theta_layer[nx]) - delta_layer[nx] / omega_n
+                    sin(theta_layer[nx+1]) - delta_layer[nx] / omega_n
             end
         end
     end

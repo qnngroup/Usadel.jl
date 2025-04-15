@@ -63,12 +63,9 @@ function Usadel.plot_def_f_sc_summand(
     omega_n = pi * 0.1 * (2 * pSolver.energies[ie] - 1)
     temp = Vector{Float64}(undef, pSolver.N_grid)
     temp .= NaN
-    for nx = 1:Usadel.size_delta(pSolver, pStackup)
-        temp[nx] = delta[nx] / omega_n - sin.(theta[nx])
+    for nx = 2:pSolver.N_grid-1
+        temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
     end
-    #for nx = 2:pSolver.N_grid-1
-    #    temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
-    #end
     return temp
 end
 

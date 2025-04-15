@@ -183,7 +183,11 @@ struct SolverParameters
             matsubara_weights = ones(N_energy)
             energies = collect(range(1, N_energy, N_energy))
         else
-            throw(ArgumentError("invalid quadrature: $quadrature"))
+            throw(
+                ArgumentError(
+                    "invalid quadrature: $quadrature, please choose one of :monien, :monieneven, :unitspace",
+                ),
+            )
         end
         return SolverParameters(
             N_grid,
