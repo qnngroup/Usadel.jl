@@ -58,29 +58,16 @@ a moment-generating function with moments given by `moments`. Calls [`qd`](@ref)
 first determine continued fraction expansion, then builds Pade approximant from that.
 """
 function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{BigFloat}}
-    # need 2*N terms in continued fraction
-    continued_fraction = qd(moments)
-    # work from the end of the continued fraction to the beginning
-    reverse!(continued_fraction)
-    size_P = Int(floor(size(moments, 1) / 2))
-    P = zeros(BigFloat, size_P)
-    Q = zeros(BigFloat, size_P)
-    R = similar(P)
-    Q[1] = 1
-    for ci in continued_fraction
-        # expand term q*x or e*x
-        R[1] = 0
-        for j = 1:size_P-1
-            R[j+1] = Q[j] * ci
-        end
-        # expand term q*x or e*x
-        for j = 1:size_P
-            Q[j] += P[j]
-            P[j] = R[j]
-        end
+    P = Polynomial(BigFloat(0))
+    Q = Polynomial(BigFloat(1))
+    x = Polynomial([0, 1])
+    # start from the most-nested term in the continued fraction and build upwards
+    for ci in reverse(qd(moments))
+        # terms in ci are alternating -q and -e
+        Q, P = Q + P, Q * x * ci
     end
     P += Q
-    return Polynomial(P), Polynomial(Q)
+    return P, Q
 end
 
 """
