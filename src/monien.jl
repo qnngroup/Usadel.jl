@@ -1,25 +1,31 @@
 # monien quadrature methods
 
-"""
-    function qd(moments::Vector{BigFloat})::Vector{BigFloat}
 
-Computes continued fraction expansion of Pade approximant of moment-generating
-function which produces the moments given by `moments`.
-Uses quotient-difference algorithm. See equations (3)-(5) of
-doi.org/10.1090/S0025-5718-1983-0701633-3
 """
-function qd(moments::Vector{BigFloat})::Vector{BigFloat}
+    function pade(moments::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
+
+Computes polynomials ``P(z)`` and ``Q(z)`` of Pade rational approximation ``[M-1/M]`` of
+a moment-generating function with moments given by `moments`. First computes
+continued fraction expansion with quotient-difference algorithm, then builds Pade rational
+approximation by evaluating the truncated fraction expansion. See equations (3)-(5)
+of doi.org/10.1090/S0025-5718-1983-0701633-3 for details on quotient-difference algorithm
+"""
+function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{BigFloat}}
+    # first apply q-d algorithm to get continued fraction
     n = size(moments, 1) - 2
     q = zeros(BigFloat, n + 1)
     e = zeros(BigFloat, n)
     c = zeros(BigFloat, n + 1)
-    e[1] = -moments[1]
     for j = 1:n
         # q^j_1 <- c_(j+1)/c_j
         q[j] = moments[j+1] / moments[j]
     end
+    N_2 = Int(floor(n / 2))
     for i = 1:Int(floor(n / 2))
-        c[2*i-1] = -e[1]
+        # save diagonal of q-d array
+        # e^0_i (or c_0)
+        c[2*i-1] = i == 1 ? moments[1] : -e[1]
+        # q^0_i
         c[2*i] = -q[1]
         for j = 1:(n-2*i-1)
             # e^j_i = e^(j+1)_(i-1) + q^(j+1)_i - q^j_i
@@ -30,40 +36,17 @@ function qd(moments::Vector{BigFloat})::Vector{BigFloat}
             q[j] = (q[j+1] * e[j+1]) / e[j]
         end
     end
-    if (n % 2) == 1
-        c[n+1] = -q[1]
-    end
-    return c[1:n-1]
-end
-
-"""
-    function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
-
-Computes zeta function up to ``N`` using `zeta!` from `MPFR_call.jl`
-"""
-function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
-    z = Vector{BigFloat}(undef, N)
-    for i = 2:N+1
-        n = BigFloat(i)
-        z[i-1] = zeta!(n, n)
-    end
-    return z
-end
-
-"""
-    function pade(moments::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
-
-Computes polynomials ``P(z)`` and ``Q(z)`` of Pade rational approximation ``[M-1/M]`` of
-a moment-generating function with moments given by `moments`. Calls [`qd`](@ref) to
-first determine continued fraction expansion, then builds Pade approximant from that.
-"""
-function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{BigFloat}}
+    c = c[n-1:-1:1]
+    # construct rational function P/Q from continued fraction c
     P = Polynomial(BigFloat(0))
     Q = Polynomial(BigFloat(1))
     x = Polynomial([0, 1])
     # start from the most-nested term in the continued fraction and build upwards
-    for ci in reverse(qd(moments))
+    for ci in c
         # terms in ci are alternating -q and -e
+        # create new rational approximation of x*ci/(1 + P/Q) by multiplying through
+        # by Q/Q to get Q*x*ci/(Q + P). 
+        # New denominator (Q) <- Q + P and new numerator (P) <- Q*x*ci.
         Q, P = Q + P, Q * x * ci
     end
     P += Q
@@ -97,7 +80,13 @@ function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
     setprecision(prec)
     # need 3 extra moments to generate continued fraction expansion with
     # 2N terms, which can be used to generate [N - 1/N] Pade approximant
-    P, Q = pade(veczeta(1, 2, 3 + 2 * N))
+    N_moments = 3 + 2 * N
+    moments = Vector{BigFloat}(undef, N_moments)
+    for i = 1:N_moments
+        n = BigFloat(i + 1)
+        moments[i] = zeta!(n, n)
+    end
+    P, Q = pade(moments)
     Qp = derivative(Q)
     Qp0 = Qp
     # find roots with Newton method
