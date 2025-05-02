@@ -93,11 +93,9 @@ function solve_sn_theta(
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     s_layer = Material(6.5e28, 4.0e-6, 10e-9, 10.0)
-    n_layer = Material(1.4e29, 2.0e-7, 7e-9, 1.2)
-    #s_layer = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
-    #n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.1)
-    gamma = 1.0
-    N_grid = 16
+    n_layer = Material(1.4e29, 2.0e-7, 7e-9, 0.0)
+    gamma = 0.1
+    N_grid = 64
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
@@ -111,11 +109,10 @@ function solve_sns_theta(
     quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    s1_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0)
+    s1_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
     n_layer = Material(5.4e29, 2.0e-6, 5e-9, 0.0)
-    #s2_layer = Material(2.5e28, 8.0e-6, 100e-9, 7.0)
-    s2_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0 / 1.76)
-    gamma = [10.0, 1.0]
+    s2_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0 / 1.76)
+    gamma = [1.0, 0.1]
     pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
     N_grid = 64
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
@@ -248,7 +245,129 @@ function plot_iq(
     return p
 end
 
-# examples:
-# plot_dos([0.01], collect(range(0.0,0.4,21)), collect(range(0.001,5,21)), solve_sn_theta, :ultraspherical, :monien, (p,u,current,tlist,qlist,pSolver,pStackup)->plot_dos!(p,u,current,tlist,qlist,[12],[1],:all,pSolver,pStackup,colors=color_energies(:default, pSolver)))
-# plot_dos(collect(range(0.001,0.99,11)), [0.0], collect(range(0.001,5,21)), solve_sn_theta, :ultraspherical, :monien, (p,u,current,tlist,qlist,pSolver,pStackup)->plot_dos!(p,u,current,tlist,qlist,[1],:all,[1],pSolver,pStackup,colors=color_energies(:default, pSolver)))
-# plot_dos([0.1], [0.0], collect(range(0.001,5,101)), solve_sns_theta, :ultraspherical, :monien, (p,u,current,tlist,qlist,pSolver,pStackup)->plot_dos!(p,u,current,tlist,qlist,:all,[1],[1],pSolver,pStackup,colors=color_energies(:default, pSolver)))
+function example_theta()
+    p = plot_theta(
+        0.1,
+        0.0,
+        solve_sn_theta,
+        :ultraspherical,
+        :monien,
+        (p, u, t, q, pSolver, pStackup) -> plot_f_theta!(
+            p,
+            u,
+            t,
+            q,
+            pSolver,
+            pStackup,
+            false,
+            false,
+            plot_def_f_theta,
+            L"\Theta",
+            colors = color_energies(:default, pSolver),
+        ),
+    )
+    plot!(p, legend = false, size = (500, 300))
+    return p
+end
+
+function example_summand_convergence()
+    p = plot_theta(
+        0.1,
+        0.0,
+        solve_sn_theta,
+        :ultraspherical,
+        :monien,
+        (p, u, t, q, pSolver, pStackup) -> plot_f_theta!(
+            p,
+            u,
+            t,
+            q,
+            pSolver,
+            pStackup,
+            true,
+            true,
+            plot_def_f_sc_summand,
+            L"\Delta-\omega_n\sin\Theta",
+            colors = color_coordinates(:default, pSolver, pStackup),
+        ),
+    )
+    plot!(
+        p,
+        legend = false,
+        size = (300, 500),
+        yticks = 10.0 .^ (-15:1:1),
+        xticks = 10.0 .^ (0:1:6),
+    )
+end
+
+function example_dos_vs_current()
+    plot_dos(
+        [0.1],
+        collect(range(0.0, 1.2, 101)),
+        collect(range(0.001, 3, 31)),
+        solve_equilibrium_theta,
+        :ultraspherical,
+        :monien,
+        (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
+            p,
+            u,
+            current,
+            tlist,
+            qlist,
+            [1],
+            [1],
+            :all,
+            pSolver,
+            pStackup,
+            colors = color_energies(:default, pSolver),
+        ),
+    )
+end
+
+function example_dos_vs_position()
+    plot_dos(
+        [0.1],
+        [0.0],
+        collect(range(0.001, 3, 101)),
+        solve_sns_theta,
+        :ultraspherical,
+        :monien,
+        (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
+            p,
+            u,
+            current,
+            tlist,
+            qlist,
+            :all,
+            [1],
+            [1],
+            pSolver,
+            pStackup,
+            colors = color_energies(:default, pSolver),
+        ),
+    )
+end
+
+function example_dos_vs_temperature()
+    plot_dos(
+        collect(range(0.001, 0.9, 51)),
+        [0.0, 0.2],
+        collect(range(0.001, 3, 51)),
+        solve_equilibrium_theta,
+        :ultraspherical,
+        :monien,
+        (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
+            p,
+            u,
+            current,
+            tlist,
+            qlist,
+            [1],
+            :all,
+            [2],
+            pSolver,
+            pStackup,
+            colors = color_energies(:default, pSolver),
+        ),
+    )
+end
