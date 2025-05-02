@@ -4,6 +4,19 @@ using Usadel
 using Plots
 using LaTeXStrings
 
+"""
+    function Usadel.plot_def_f_theta(
+        delta::Array{Float64},
+        theta::Array{Float64},
+        t::Float64,
+        ie::Int,
+        layer::Int,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Array{Float64}
+
+Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\Theta``
+"""
 function Usadel.plot_def_f_theta(
     delta::Array{Float64},
     theta::Array{Float64},
@@ -16,6 +29,19 @@ function Usadel.plot_def_f_theta(
     return theta
 end
 
+"""
+    function Usadel.plot_def_f_sin_theta(
+        delta::Array{Float64},
+        theta::Array{Float64},
+        t::Float64,
+        ie::Int,
+        layer::Int,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Array{Float64}
+
+Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\sin\\Theta``
+"""
 function Usadel.plot_def_f_sin_theta(
     delta::Array{Float64},
     theta::Array{Float64},
@@ -28,6 +54,19 @@ function Usadel.plot_def_f_sin_theta(
     return sin.(theta)
 end
 
+"""
+    function Usadel.plot_def_f_d2_theta(
+        delta::Array{Float64},
+        theta::Array{Float64},
+        t::Float64,
+        ie::Int,
+        layer::Int,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Array{Float64}
+
+Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\partial_x^2\\Theta``
+"""
 function Usadel.plot_def_f_d2_theta(
     delta::Array{Float64},
     theta::Array{Float64},
@@ -51,6 +90,19 @@ function Usadel.plot_def_f_d2_theta(
     return temp
 end
 
+"""
+    function Usadel.plot_def_f_d2_theta(
+        delta::Array{Float64},
+        theta::Array{Float64},
+        t::Float64,
+        ie::Int,
+        layer::Int,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Array{Float64}
+
+Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\partial_x^2\\Theta``
+"""
 function Usadel.plot_def_f_sc_summand(
     delta::Array{Float64},
     theta::Array{Float64},
@@ -67,11 +119,37 @@ function Usadel.plot_def_f_sc_summand(
         return temp
     end
     for nx = 2:pSolver.N_grid-1
-        temp[nx] = delta[nx-1] - sin.(theta[nx]) * omega_n
+        temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
     end
     return temp
 end
 
+"""
+    function Usadel.plot_f_theta!(
+        p::Plots.Plot,
+        u::Array{Float64},
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+        vs_energy::Bool,
+        logscale::Bool,
+        f::Function,
+        custom_ylabel::Union{String,LaTeXString};
+        colors = :default,
+    )::Nothing
+
+General function to plot ``\\Theta`` and functions of ``\\Theta``.
+Pass in an instance of a plot `p`, a solution `u`, list of temperatures and superfluid momenta
+`tlist` and `qlist`, solver parameters `pSolver`, stackup parameters `pStackup`.
+If `vs_energy`, will use ``\\omega_n`` for the x axis, otherwise uses ``x``.
+If `logscale`, will logscale the y axis. `f` must be a function with the following signature:
+
+`(Array{Float64}, Array{Float64}, Float64, Int, Int, SolverParameters, StackupParameters) -> Array{Float64}`
+
+See [plot\\_def\\_f\\_sc\\_summand](@ref) for an example. Set the ylabel with `custom_ylabel`,
+and set the color palette with `colors`.
+"""
 function Usadel.plot_f_theta!(
     p::Plots.Plot,
     u::Array{Float64},
@@ -82,11 +160,11 @@ function Usadel.plot_f_theta!(
     vs_energy::Bool,
     logscale::Bool,
     f::Function,
-    title::Union{String,LaTeXString};
+    custom_ylabel::Union{String,LaTeXString};
     colors = :default,
 )::Nothing
     t_plot = 1
-    q_plot = 1
+    q_plot = length(qlist)
     t = tlist[t_plot]
     sol_delta, sol_theta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup)
     plot_qty = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
@@ -148,14 +226,36 @@ function Usadel.plot_f_theta!(
         end
     end
     xlabel!(p, vs_energy ? L"n" : L"x/\xi_{c0}")
-    ylabel!(p, title)
+    ylabel!(p, custom_ylabel)
     nothing
 end
 
-# heatmap/series
-# dos vs E at fixed x and fixed temp for various current
-# dos vs E at fixed current and fixed temp for various x
-# dos vs E at fixed x and fixed current for various temp
+"""
+    function Usadel.plot_dos!(
+        p::Plots.Plot,
+        u::Array{ComplexF64},
+        current::Array{Float64},
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        xselect::Union{Symbol,Vector{Int}},
+        tselect::Union{Symbol,Vector{Int}},
+        iselect::Union{Symbol,Vector{Int}},
+        pSolver::SolverParameters,
+        pStackup::StackupParameters;
+        colors = :default,
+    )::Nothing
+
+Function to plot local density of states (DOS) for quasiparticles.
+Can plot either multiple series on a normal line plot, or can plot a heatmap.
+Pass in an instance of a plot `p`, a solution `u`, current array `current`,
+list of temperatures and superfluid momenta `tlist` and `qlist`.
+`xselect`, `tselect`, and `iselect` can either be `:all` or a vector of indices
+over which to plot the DOS. If one of the selects is `:all` and the other vectors only
+have one element, then a heatmap will be generated. Otherwise a regular
+lineplot will be generated and the various curves will be overlaid.
+Also provide solver parameters `pSolver`, stackup parameters `pStackup`.
+Set the color palette with `colors`.
+"""
 function Usadel.plot_dos!(
     p::Plots.Plot,
     u::Array{ComplexF64},
@@ -171,23 +271,24 @@ function Usadel.plot_dos!(
 )::Nothing
     heatmap_mode = :none
     size_theta = pStackup.num_layer * pSolver.N_grid
-    if reduce(+, [select isa Symbol for select in (xselect, iselect, tselect)]) > 1
-        error("cannot use ':all' for more than one of xselect, iselect, tselect")
-    end
     if xselect == :all
         xselect = collect(1:size_theta)
-        if (length(iselect) == 1) & (length(tselect) == 1)
-            # heatmap for x
-            heatmap_mode = :position
-            ptitle = L"x/\xi_{c0}"
+        if !(iselect isa Symbol) & !(tselect isa Symbol)
+            if (length(iselect) == 1) & (length(tselect) == 1)
+                # heatmap for x
+                heatmap_mode = :position
+                ptitle = L"x/\xi_{c0}"
+            end
         end
     end
     if iselect == :all
         iselect = collect(1:length(qlist))
-        if (length(xselect) == 1) & (length(tselect) == 1)
-            # heatmap for current
-            heatmap_mode = :current
-            ptitle = L"I/I_{\rm dep}(t=0)"
+        if !(tselect isa Symbol)
+            if (length(xselect) == 1) & (length(tselect) == 1)
+                # heatmap for current
+                heatmap_mode = :current
+                ptitle = L"I/I_{\rm dep}(t=0)"
+            end
         end
     end
     if tselect == :all
@@ -254,6 +355,7 @@ function Usadel.plot_dos!(
                         pSolver.energies,
                         linewidth = 1.5,
                         label = label,
+                        color = ii,
                         palette = colors,
                     )
                 end
@@ -281,6 +383,20 @@ function Usadel.plot_dos!(
     nothing
 end
 
+"""
+    function Usadel.plot_iq!(
+        p::Plots.Plot,
+        u::Array{Float64},
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Nothing
+
+Plots the current-momentum relation. Provide a plot handle `p`,
+a solution `u`, list of temperatures and momenta `tlist`, `qlist`,
+and solver/stackup parameters `pSolver`, `pStackup`.
+"""
 function Usadel.plot_iq!(
     p::Plots.Plot,
     u::Array{Float64},
