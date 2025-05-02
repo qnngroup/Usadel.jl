@@ -33,12 +33,7 @@ function theta_jacobian(
         Jf_theta = Jacobian_FD(
             (uh_t) -> f_theta_complex(
                 uh_t,
-                split_deltahat(
-                    real.(uhat[slice_delta(pSolver, pStackup)]),
-                    pSolver,
-                    pStackup,
-                    false,
-                ),
+                split_delta(real.(uhat[slice_delta(pSolver, pStackup)]), pSolver, pStackup),
                 1,
                 q,
                 t,
@@ -227,12 +222,10 @@ function solve_usadel_matsubara(
     q_steps = Array{Int}(undef, length(tlist), length(qlist))
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
-    converged = false
-    # Threads.@threads for ti = 1:length(tlist)
-    # local uinit
-    for ti = 1:length(tlist)
+    converged_list = Array{Bool}(undef, length(tlist))
+    Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, Tinv_theta, current_peak
+        local Tinv_usadel, Tinv_theta, current_peak, converged
         current_peak = 0
         # generate initial guess
         uinit = generate_uinit(t, pSolver, pStackup)
@@ -312,6 +305,7 @@ function solve_usadel_matsubara(
                     println("did not converge for t = $(t), q = $(q)")
                     println("gcr iter = $(gcr_iter[ti, qi])")
                     println("newton err = $(newton_err[ti, qi])")
+                    return u, false, q_steps, gcr_iter, newton_err
                 end
                 # finish progress bar so it finishes at 100%
                 for i = qi+1:length(qlist)
@@ -323,13 +317,14 @@ function solve_usadel_matsubara(
                 current_peak = current
             end
         end
+        converged_list[ti] = converged
     end
-    return u, converged, q_steps, gcr_iter, newton_err
+    return u, reduce(&, converged_list), q_steps, gcr_iter, newton_err
 end
 
 """
-    function solve_theta_quasiparticle_energies(
-        deltahat::Array{Float64},
+    function solve_theta_realaxis(
+        delta::Array{Float64},
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
         pSolver::SolverParameters,
@@ -339,7 +334,7 @@ end
 
 Solve Usadel equations in terms of quasiparticle energies specified by
 `pSolver.energies`, over a list of reduced temperatures `tlist` and
-gauge-invariant momenta `qlist`. Requires a solution ``\\hat{\\Delta}(x)`` that
+gauge-invariant momenta `qlist`. Requires a solution ``\\Delta(x)`` that
 gives the spatial dependence of the superconducting gap. This can be determined
 with [`solve_usadel_matsubara`](@ref).
 
@@ -357,8 +352,8 @@ whether or not the solver converged. Also returns, for each `ti`, `qi` pair:
 the number of GCR iterations for each Newton iteration and the relative error
 in `uhat` for each Newton iteration.
 """
-function solve_theta_quasiparticle_energies(
-    deltahat::Array{Float64},
+function solve_theta_realaxis(
+    delta::Array{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
@@ -381,16 +376,16 @@ function solve_theta_quasiparticle_energies(
         Array{Array{Int}}(undef, length(tlist), length(qlist), length(pSolver.energies))
     newton_err =
         Array{Array{Float64}}(undef, length(tlist), length(qlist), length(pSolver.energies))
-    # Threads.@threads for ti = 1:length(tlist)
-    converged = false
-    for ti = 1:length(tlist)
+    # for ti = 1:length(tlist)
+    converged_list = Array{Bool}(undef, length(tlist))
+    Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_theta
+        local Tinv_theta, converged
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             # Use BCS result to generate a preconditioner
             theta_init = generate_thetainit(pSolver, pStackup)
-            uinit = [deltahat[:, ti, 1]; theta_init]
+            uinit = [delta[:, ti, 1]; theta_init]
             Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
             Tinv_theta = lu(Jf_theta)
         else
@@ -398,11 +393,12 @@ function solve_theta_quasiparticle_energies(
         end
         theta_ne = Vector{ComplexF64}(undef, pStackup.num_layer * pSolver.N_grid)
         for (qi, q) in enumerate(qlist)
-            delta = split_deltahat(deltahat[:, ti, qi], pSolver, pStackup, false)
+            converged = false
+            delta_qi = split_delta(delta[:, ti, qi], pSolver, pStackup)
             for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
                 converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
                     (uguess) ->
-                        f_theta_complex(uguess, delta, ne, q, t, pSolver, pStackup),
+                        f_theta_complex(uguess, delta_qi, ne, q, t, pSolver, pStackup),
                     Tinv_theta,
                     theta_init[slice_theta_ne(pSolver, pStackup, ne)],
                     pSolver.pJFNK,
@@ -421,11 +417,13 @@ function solve_theta_quasiparticle_energies(
                     println("did not converge for E = $(E), ne = $(ne), q = $(q), t = $(t)")
                     println("gcr iter = $(gcr_iter[ti, qi, ne])")
                     println("newton err = $(newton_err[ti, qi, ne])")
+                    return u, false, gcr_iter, newton_err
                 end
             end
         end
+        converged_list[ti] = converged
     end
-    return u, converged, gcr_iter, newton_err
+    return u, reduce(&, converged_list), gcr_iter, newton_err
 end
 
 """

@@ -25,7 +25,7 @@ function check_gap_fit(
     for (ti, t) in enumerate(tlist)
         # for q = 0, check that delta roughly follows BCS fit deep in S layer
         for (xi, layer) in xlist
-            _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup)
+            delta, _ = split_uhat(u[:, ti, 1], pSolver, pStackup)
             @test isapprox(
                 delta[xi, layer],
                 1.76 * pStackup.Tr[layer] * tanh(1.74 * sqrt(pStackup.Tr[layer] / t - 1)),
@@ -77,7 +77,7 @@ function check_dos(
         # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
         # deep in the S layer for q = 0
         for (xi, layer) in xlist
-            _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup)
+            delta, _ = split_uhat(u[:, ti, 1], pSolver, pStackup)
             theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, pStackup, true)
             dos = real.(cos.(theta_t[xi, :, layer]))
             for (ne, E) in enumerate(pSolverQE.energies)

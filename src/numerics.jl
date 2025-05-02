@@ -64,8 +64,7 @@ Get the points on the interval ``[-1, 1]`` for the Chebyshev extrema grid.
 Points are ordered increasing from ``-1`` to ``1``.
 """
 function chebyshev_nodes(N_grid::Int64)::Vector{Float64}
-    #x_n = cos.(pi / (N_grid - 1) .* (0:(N_grid-1)))
-    x_n = cos.((pi / N_grid) .* ((0:N_grid-1) .+ 0.5))
+    x_n = cos.(pi / (N_grid - 1) .* (0:(N_grid-1)))
     reverse!(x_n)
     return x_n
 end
@@ -76,23 +75,15 @@ end
 Compute the Chebyshev T coefficients for the values `u_n` of a function
 ``u`` evaluated on the Chebyshev roots grid, using an FFTW DCT-I plan `pDCT1`.
 """
-#function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
-function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT2::FFTW.Plan)
-    ## pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
-    ## reverse isn't strictly necessary, but it's nicer for plotting
-    #reverse!(u_n)
-    #pDCT1 * u_n # in place
-    #u_n ./= length(u_n) - 1.0
-    ## c_0, c_(N-1) = 1/2, c_k = 1 otherwise
-    #u_n[1] /= 2.0
-    #u_n[end] /= 2.0
-    #nothing
-    # pDCT2 = FFTW.r2r(u_n, FFTW.REDFT10, 1)
+function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
+    # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
+    # reverse isn't strictly necessary, but it's nicer for plotting
     reverse!(u_n)
-    pDCT2 * u_n # in place
-    u_n ./= length(u_n)
-    # c_0 = 1/2, c_k = 1 otherwise
+    pDCT1 * u_n # in place
+    u_n ./= length(u_n) - 1.0
+    # c_0, c_(N-1) = 1/2, c_k = 1 otherwise
     u_n[1] /= 2.0
+    u_n[end] /= 2.0
     nothing
 end
 
@@ -102,20 +93,13 @@ end
 Compute the values `u_n` of a function ``u`` approximated by the Chebyshev T
 coefficients `uhat_k`, using an FFTW DCT-I plan `pDCT1`.
 """
-#function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
-function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
-    #uhat_k[1] *= 2.0
-    #uhat_k[end] *= 2.0
-    ## pDCT1 = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
-    #pDCT1 * uhat_k
-    #uhat_k ./= 2.0
-    ## reverse isn't strictly necessary, but it's nicer for plotting
-    #reverse!(uhat_k)
-    #nothing
+function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
     uhat_k[1] *= 2.0
-    # pDCT3 = FFTW.r2r(uhat_k, FFTW.REDFT01, 1)
-    pDCT3 * uhat_k
+    uhat_k[end] *= 2.0
+    # pDCT1 = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
+    pDCT1 * uhat_k
     uhat_k ./= 2.0
+    # reverse isn't strictly necessary, but it's nicer for plotting
     reverse!(uhat_k)
     nothing
 end

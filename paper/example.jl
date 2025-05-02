@@ -6,15 +6,22 @@ using JLD2
 
 
 function color_energies(gradient::Symbol, pSolver::SolverParameters)
-    return palette(cgrad(gradient), Int(ceil(pSolver.N_energy * 1.3)), rev = true)[Int(
-        ceil(pSolver.N_energy * 1.3),
-    )-pSolver.N_energy:end]
+    N = Int(ceil(pSolver.N_energy * 1.3))
+    return palette(cgrad(gradient), N, rev = true)[N-pSolver.N_energy:end]
 end
 
-function color_coordinates(gradient::Symbol, pSolver::SolverParameters)
-    return palette(cgrad(gradient), Int(ceil(pSolver.N_grid * 1.3)), rev = true)[Int(
-        ceil(pSolver.N_grid * 1.3),
-    )-pSolver.N_grid:end]
+function color_q(gradient::Symbol, N_q::Int)
+    N = Int(ceil(N_q * 1.3))
+    return palette(cgrad(gradient), N, rev = true)[N-N_q:end]
+end
+
+function color_coordinates(
+    gradient::Symbol,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)
+    N = Int(ceil(pSolver.N_grid * pStackup.num_layer * 1.1))
+    return palette(cgrad(gradient), N, rev = true)[N-pSolver.N_grid*pStackup.num_layer:end]
 end
 
 function solve_matsubara(
@@ -32,11 +39,33 @@ function solve_matsubara(
     # simulation parameters
     setprecision(4096)
     #N_energy = use_quadrature ? 16 : 64
-    N_energy = 50
+    #N_energy = 220
+    N_energy = 60
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
     u, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
     return u, pSolver
+end
+
+function solve_realaxis(
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    Elist::Vector{Float64},
+    solver::Function,
+    discretization::Symbol,
+    quadrature::Symbol,
+)::Tuple{Array{ComplexF64},SolverParameters,StackupParameters}
+    u, pSolver, pStackup = solver(tlist, qlist, discretization, quadrature)
+    pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, discretization)
+    theta, _, _ = solve_theta_realaxis(
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
+        tlist,
+        qlist,
+        pSolverReAx,
+        pStackup,
+        true,
+    )
+    return theta, pSolverReAx, pStackup
 end
 
 # solve BCS case
@@ -62,14 +91,12 @@ function solve_sn_theta(
     quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    #s_layer = Material(6.5e28, 4.0e-6, 40e-9, 9.0)
-    #n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-    s_layer = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
-    #n_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0*(1-10.0^(-0.00001)))
-    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 1.0)
-    #gamma = 0.1
-    gamma = 0.1
-    N_grid = 16
+    s_layer = Material(6.5e28, 4.0e-6, 10e-9, 10.0)
+    n_layer = Material(1.4e29, 2.0e-7, 7e-9, 1.2)
+    #s_layer = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
+    #n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.1)
+    gamma = 1.0
+    N_grid = 64
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
@@ -89,7 +116,7 @@ function solve_sns_theta(
     s2_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0 / 1.76)
     gamma = [10.0, 1.0]
     pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
-    N_grid = 32
+    N_grid = 64
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
@@ -115,38 +142,6 @@ function solve_heterojunction_theta(
     return u, pSolver, pStackup
 end
 
-function save_matsubara(
-    u::Array{Float64},
-    t::Float64,
-    qlist::Vector{Float64},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)
-    omega_n = pi * t .* (2 * pSolver.energies .- 1)
-    theta_q = zeros(pSolver.N_energy, size(qlist, 1))
-    for qi = 1:size(qlist, 1)
-        sol_theta, _ = split_uhat(u[:, 1, qi], pSolver, pStackup)
-        theta_q[:, qi] = sol_theta[1, :, 1]
-    end
-    jldsave("matsubara.jld2"; qlist, omega_n, theta_q)
-end
-
-function save_realaxis(
-    u::Array{ComplexF64},
-    qlist::Vector{Float64},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)
-    Elist = pSolver.energies
-    theta_q = zeros(ComplexF64, pSolver.N_energy, size(qlist, 1))
-    for qi = 1:size(qlist, 1)
-        theta = split_thetahat(u[:, 1, qi], pSolver, pStackup, true)
-        theta_q[:, qi] = theta[1, :, 1]
-    end
-    jldsave("realaxis.jld2"; qlist, Elist, theta_q)
-end
-
-
 function plot_theta(
     t::Float64,
     q::Float64,
@@ -159,32 +154,25 @@ function plot_theta(
     qlist = collect(range(0, q, Int(round(N_q * q + 1))))
     u, pSolver, pStackup = solver([t], qlist, discretization, quadrature)
     p = plot()
-    plot_fn(p, u, 1, size(qlist, 1), pSolver, pStackup)
+    plot_fn(p, u, [t], qlist, pSolver, pStackup)
     return p
 end
 
-function plot_dos_vs_E(
+function plot_dos(
     t::Float64,
     qlist::Vector{Float64},
     Elist::Vector{Float64},
-    x_plot::Int,
     solver::Function,
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
+    plot_fn::Function,
 )::Plots.Plot
-    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
-    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
-    theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, pStackup), :, :],
-        [t],
-        qlist,
-        pSolverQE,
-        pStackup,
-        true,
-    )
+    theta, pSolverReAx, pStackup =
+        solve_realaxis([t], qlist, Elist, solver, discretization, quadrature)
     p = plot()
+    plot_fn(p, theta, [t], qlist, pSolver, pStackup)
     for (qi, q) in enumerate(qlist)
-        plot_dos!(p, theta, 1, qi, x_plot, pSolverQE, pStackup)
+        plot_dos!(p, theta, 1, qi, x_plot, pSolverReAx, pStackup)
     end
     cur_ylim = ylims(p)
     cur_ylim = (-0.1, cur_ylim[2])
@@ -196,6 +184,7 @@ function plot_dos_vs_E(
             ylims = cur_ylim,
             xlims = cur_xlim,
             color = qi,
+            palette = colors,
             markershape = :circle,
             markersize = 2,
             label = L"q = %$(round(q, sigdigits=2))",
@@ -216,17 +205,18 @@ function plot_dos_vs_x_E(
     N_q = 5
     qlist = collect(range(0, q, Int(round(N_q * q + 1))))
     u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
-    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
+    pSolverReAx =
+        SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
     theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
         u[Usadel.slice_delta(pSolver, pStackup), :, :],
         [t],
         [q],
-        pSolverQE,
+        pSolverReAx,
         pStackup,
         true,
     )
     p = plot()
-    plot_dos!(p, theta, 1, size(qlist, 1), pSolverQE, pStackup)
+    plot_dos!(p, theta, 1, size(qlist, 1), pSolverReAx, pStackup)
     plot!(legend = false)
     return p
 end
@@ -268,10 +258,10 @@ function plot_iq(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     solver::Function,
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Plots.Plot
-    u, pSolver, pStackup = solver(tlist, qlist, use_spectral, use_quadrature)
+    u, pSolver, pStackup = solver(tlist, qlist, discretization, quadrature)
     p = plot()
     plot_iq!(p, u, tlist, qlist, pSolver, pStackup)
     return p

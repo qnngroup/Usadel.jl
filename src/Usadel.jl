@@ -34,7 +34,7 @@ export split_deltahat
 export split_uhat
 export generate_uhat!
 export solve_usadel_matsubara
-export solve_theta_quasiparticle_energies
+export solve_theta_realaxis
 export calculate_current
 
 # plotting methods (defined in ext/UsadelPlot.jl)

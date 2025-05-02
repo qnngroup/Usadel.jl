@@ -135,8 +135,8 @@ function split_thetahat(
 end
 
 """
-    function split_deltahat(
-        deltahat::Vector{Float64},
+    function split_delta(
+        delta::Vector{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Array{Float64}
@@ -144,22 +144,22 @@ end
 Convert vector ``\\hat{\\Delta}`` into an array of ``\\Delta`` (a vector for
 each layer).
 """
-function split_deltahat(
-    deltahat::Vector{Float64},
+function split_delta(
+    delta::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    delta = Array{Float64}(undef, size_delta(pSolver, pStackup), pStackup.num_layer)
+    delta_arr = Array{Float64}(undef, size_delta(pSolver, pStackup), pStackup.num_layer)
     delta_layer = Vector{Float64}(undef, size_delta(pSolver, pStackup))
     for layer = 1:pStackup.num_layer
         if pStackup.is_N[layer]
             delta_layer = zeros(size_delta(pSolver, pStackup))
         else
-            delta_layer = deltahat[slice_delta_layer(pSolver, pStackup, layer)]
+            delta_layer = delta[slice_delta_layer(pSolver, pStackup, layer)]
         end
-        delta[:, layer] = delta_layer
+        delta_arr[:, layer] = delta_layer
     end
-    return delta
+    return delta_arr
 end
 
 """
@@ -167,7 +167,7 @@ end
         uhat::Vector{<:Number},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::Tuple{Array{<:Number},Array{<:Number}}
+    )::Tuple{Array{Float64},Array{<:Number}}
 
 Convert unknown vector ``\\hat{u}`` into arrays of ``\\Delta`` and ``\\Theta``.
 """
@@ -175,10 +175,10 @@ function split_uhat(
     uhat::Vector{<:Number},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Tuple{Array{<:Number},Array{<:Number}}
-    delta = split_deltahat(uhat[slice_delta(pSolver, pStackup)], pSolver, pStackup)
+)::Tuple{Array{Float64},Array{<:Number}}
+    delta = split_delta(uhat[slice_delta(pSolver, pStackup)], pSolver, pStackup)
     theta = split_thetahat(uhat[slice_theta(pSolver, pStackup)], pSolver, pStackup)
-    return theta, delta
+    return delta, theta
 end
 
 """

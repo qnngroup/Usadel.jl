@@ -60,14 +60,14 @@ function Usadel.plot_def_f_sc_summand(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    omega_n = pi * 0.1 * (2 * pSolver.energies[ie] - 1)
+    omega_n = pi * t * (2 * pSolver.energies[ie] - 1)
     temp = Vector{Float64}(undef, pSolver.N_grid)
     temp .= NaN
     if pStackup.is_N[layer]
         return temp
     end
     for nx = 2:pSolver.N_grid-1
-        temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
+        temp[nx] = delta[nx-1] - sin.(theta[nx]) * omega_n
     end
     return temp
 end
@@ -75,9 +75,8 @@ end
 function Usadel.plot_f_theta!(
     p::Plots.Plot,
     u::Array{Float64},
-    t::Float64,
-    t_plot::Int,
-    q_plot::Int,
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     vs_energy::Bool,
@@ -86,7 +85,10 @@ function Usadel.plot_f_theta!(
     title::Union{String,LaTeXString};
     colors = :default,
 )::Nothing
-    sol_theta, sol_delta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup)
+    t_plot = 1
+    q_plot = 1
+    t = tlist[t_plot]
+    sol_delta, sol_theta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup)
     plot_qty = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     x_n =
         pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
@@ -120,8 +122,10 @@ function Usadel.plot_f_theta!(
                     yaxis = logscale ? :log : :identity,
                     xaxis = :log,
                     color = ix,
-                    palette = layer % 2 == 0 ? colors : reverse(colors),
+                    palette = colors[(layer-1)*length(xlist)+1:layer*length(xlist)],
                     framestyle = :box,
+                    markershape = layer % 2 == 0 ? :rect : :circle,
+                    markersize = 1,
                 )
             end
         else
@@ -158,18 +162,12 @@ function Usadel.plot_dos!(
     pStackup::StackupParameters;
     colors = :default,
 )::Nothing
-    theta = split_thetahat(u[:, t_plot, q_plot], pSolver, pStackup, true)
-    dos =
-        real.(
-            cos.(
-                theta[
-                    ((x_plot-1)%pSolver.N_grid)+1,
-                    :,
-                    1+Int(floor((x_plot - 1) / pSolver.N_grid)),
-                ],
-            ),
-        )
-    plot!(p, pSolver.energies, dos, linewidth = 1.5, label = "", palette = colors)
+    theta = split_thetahat(u[:, t_plot, q_plot], pSolver, pStackup)
+    dos = real.(cos.(theta))
+    x_i = ((x_plot - 1) % pSolver.N_grid) + 1
+    layer_i = 1 + Int(floor((x_plot - 1) / pSolver.N_grid))
+    dos_slice = dos[x_i, :, layer_i]
+    plot!(p, pSolver.energies, dos_slice, linewidth = 1.5, label = "", palette = colors)
     plot!(p, framestyle = :box)
     xlabel!(p, L"E/k_BT_{c0}")
     ylabel!(p, L"N(E)/N(0)")
@@ -184,7 +182,7 @@ function Usadel.plot_dos!(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Nothing
-    theta = split_thetahat(u[:, t_plot, 1], pSolver, pStackup, true)
+    theta = split_thetahat(u[:, t_plot, 1], pSolver, pStackup)
     x_n =
         pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
         range(-1, 1, pSolver.N_grid)

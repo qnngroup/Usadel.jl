@@ -268,8 +268,8 @@ function compare_fd_us(N_energy)
             for (qi, q) in enumerate(qlist)
                 error[disc_i, n, qi] = 0
                 norm_ref = 0
-                theta, _ = split_uhat(u[:, 1, qi], pSolver, sns_stackup)
-                theta_ref, _ = split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup)
+                _, theta = split_uhat(u[:, 1, qi], pSolver, sns_stackup)
+                _, theta_ref = split_uhat(u_ref[:, 1, qi], pSolverRef, sns_stackup)
                 if (discretization == :ultraspherical)
                     theta_to_coeffs!(theta, pSolver, sns_stackup)
                     theta_to_coeffs!(theta_ref, pSolverRef, sns_stackup)
@@ -515,7 +515,7 @@ function fig2b(fname)
             plot!(
                 p,
                 quad1_times[1:quad_end],
-                error[1, si, 1:quad_end, 1],
+                error[1, si, 1:quad_end, end],
                 markershape = :utriangle,
                 markersize = 2,
                 label = "general quadrature" * stackup_name,
@@ -524,7 +524,7 @@ function fig2b(fname)
             plot!(
                 p,
                 quad2_times[1:quad_end],
-                error[2, si, 1:quad_end, 1],
+                error[2, si, 1:quad_end, end],
                 markershape = :rect,
                 markersize = 2,
                 label = "even quadrature" * stackup_name,
@@ -533,7 +533,7 @@ function fig2b(fname)
             plot!(
                 p,
                 unit_times,
-                error[3, si, :, 1],
+                error[3, si, :, end],
                 markershape = :circle,
                 markersize = 2,
                 label = "even spaced" * stackup_name,
