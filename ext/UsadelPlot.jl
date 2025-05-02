@@ -95,6 +95,7 @@ function Usadel.plot_f_theta!(
         range(-1, 1, pSolver.N_grid)
     xlist = []
     xoffset = 0
+    markercycle = [:circle, :rect, :diamond, :utriangle]
     for layer = 1:pStackup.num_layer
         xlist = (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset
         xoffset = xlist[end]
@@ -111,7 +112,7 @@ function Usadel.plot_f_theta!(
         end
         if vs_energy
             for ix = 1:length(xlist)
-                label = L"\partial_x^2\Theta(%$(round(xlist[ix],sigdigits=2)),n)"
+                label = L"f\circ\Theta(%$(round(xlist[ix],sigdigits=2)),n)"
                 plot!(
                     p,
                     pSolver.energies,
@@ -124,14 +125,13 @@ function Usadel.plot_f_theta!(
                     color = ix,
                     palette = colors[(layer-1)*length(xlist)+1:layer*length(xlist)],
                     framestyle = :box,
-                    markershape = layer % 2 == 0 ? :rect : :circle,
+                    markershape = markercycle[layer%4],
                     markersize = 1,
                 )
             end
         else
             for ie = 1:pSolver.N_energy
-                label =
-                    L"\partial_x^2\Theta(x,%$(round(pSolver.energies[ie], sigdigits=3)))"
+                label = L"f\circ\Theta(x,%$(round(pSolver.energies[ie], sigdigits=3)))"
                 plot!(
                     p,
                     xlist,
@@ -147,89 +147,137 @@ function Usadel.plot_f_theta!(
             end
         end
     end
-    xlabel!(p, vs_energy ? L"n" : L"x")
+    xlabel!(p, vs_energy ? L"n" : L"x/\xi_{c0}")
     ylabel!(p, title)
     nothing
 end
 
+# heatmap/series
+# dos vs E at fixed x and fixed temp for various current
+# dos vs E at fixed current and fixed temp for various x
+# dos vs E at fixed x and fixed current for various temp
 function Usadel.plot_dos!(
     p::Plots.Plot,
     u::Array{ComplexF64},
-    t_plot::Int,
-    q_plot::Int,
-    x_plot::Int,
+    current::Array{Float64},
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    xselect::Union{Symbol,Vector{Int}},
+    tselect::Union{Symbol,Vector{Int}},
+    iselect::Union{Symbol,Vector{Int}},
     pSolver::SolverParameters,
     pStackup::StackupParameters;
     colors = :default,
 )::Nothing
-    theta = split_thetahat(u[:, t_plot, q_plot], pSolver, pStackup)
-    dos = real.(cos.(theta))
-    x_i = ((x_plot - 1) % pSolver.N_grid) + 1
-    layer_i = 1 + Int(floor((x_plot - 1) / pSolver.N_grid))
-    dos_slice = dos[x_i, :, layer_i]
-    plot!(p, pSolver.energies, dos_slice, linewidth = 1.5, label = "", palette = colors)
-    plot!(p, framestyle = :box)
-    xlabel!(p, L"E/k_BT_{c0}")
-    ylabel!(p, L"N(E)/N(0)")
-    nothing
-end
-
-function Usadel.plot_dos!(
-    p::Plots.Plot,
-    u::Array{ComplexF64},
-    t_plot::Int,
-    q_plot::Int,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Nothing
-    theta = split_thetahat(u[:, t_plot, 1], pSolver, pStackup)
-    x_n =
-        pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
-        range(-1, 1, pSolver.N_grid)
+    heatmap_mode = :none
+    size_theta = pStackup.num_layer * pSolver.N_grid
+    if reduce(+, [select isa Symbol for select in (xselect, iselect, tselect)]) > 1
+        error("cannot use ':all' for more than one of xselect, iselect, tselect")
+    end
+    if xselect == :all
+        xselect = collect(1:size_theta)
+        if (length(iselect) == 1) & (length(tselect) == 1)
+            # heatmap for x
+            heatmap_mode = :position
+            ptitle = L"x/\xi_{c0}"
+        end
+    end
+    if iselect == :all
+        iselect = collect(1:length(qlist))
+        if (length(xselect) == 1) & (length(tselect) == 1)
+            # heatmap for current
+            heatmap_mode = :current
+            ptitle = L"I/I_{\rm dep}(t=0)"
+        end
+    end
+    if tselect == :all
+        tselect = collect(1:length(tlist))
+        if (length(xselect) == 1) & (length(iselect) == 1)
+            # heatmap for temperature
+            heatmap_mode = :temperature
+            ptitle = L"t"
+        end
+    end
+    # get list of x coordinates
     xlist = []
     xoffset = 0
     for layer = 1:pStackup.num_layer
-        xlist = vcat(xlist, (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset)
+        xlist = vcat(
+            xlist,
+            (pStackup.l[layer] / 2) .* (Usadel.chebyshev_nodes(pSolver.N_grid) .+ 1) .+
+            xoffset,
+        )
         xoffset = xlist[end]
     end
-    dos = real.(cos.(theta[:, :, 1]))
-    for layer = 2:pStackup.num_layer
-        dos = vcat(dos, real.(cos.(theta[:, :, layer])))
+    # trim xlist, ilist, tlist
+    xlist = xlist[xselect]
+    ilist = vec(current[iselect, tselect])
+    tlist = tlist[tselect]
+    if length(iselect) > 1
+        qend = length(iselect)
+        while (qend > 1) & (ilist[qend] < ilist[qend-1])
+            qend -= 1
+        end
+        ilist = ilist[1:qend]
+        iselect = iselect[1:qend]
     end
-    heatmap!(p, xlist, pSolver.energies, dos', colorbar = true)
-    xlabel!(p, L"x/\xi_c")
-    ylabel!(p, L"E/k_BT_{c0}")
-    title!(L"N_{\rm qp}(E)/N_{\rm qp, 0}")
-    nothing
-end
+    # create array of theta[:,xsel,tsel,isel]
+    theta = Array{ComplexF64}(
+        undef,
+        pSolver.N_energy,
+        length(xlist),
+        length(tlist),
+        length(ilist),
+    )
+    for (ti, tsel) in enumerate(tselect)
+        for (ii, isel) in enumerate(iselect)
+            theta_x = split_thetahat(u[:, tsel, isel], pSolver, pStackup)
+            for (xi, xsel) in enumerate(xselect)
+                xmod = ((xsel - 1) % pSolver.N_grid) + 1
+                layer = 1 + Int(floor((xsel - 1) / pSolver.N_grid))
+                theta[:, xi, ti, ii] = theta_x[xmod, :, layer]
+            end
+        end
+    end
+    dos = real.(cos.(theta))
 
-function Usadel.plot_dos!(
-    p::Plots.Plot,
-    u::Array{ComplexF64},
-    t_plot::Int,
-    ilist::Vector{Float64},
-    x_plot::Int,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Nothing
-    dos = Array{Float64}(undef, size(pSolver.energies, 1), size(ilist, 1))
-    for ii = 1:size(ilist, 1)
-        theta = split_thetahat(u[:, t_plot, ii], pSolver, pStackup, true)
-        dos[:, ii] =
-            real.(
-                cos.(
-                    theta[
-                        ((x_plot-1)%pSolver.N_grid)+1,
-                        :,
-                        1+Int(floor((x_plot - 1) / pSolver.N_grid)),
-                    ],
-                ),
-            )
+    if heatmap_mode == :none
+        # just loop over everything and plot it
+        for (xi, x) in enumerate(xlist)
+            for (ti, t) in enumerate(tlist)
+                for (ii, i) in enumerate(ilist)
+                    label =
+                        L"x=%$(round(x,sigdigits=3)), t=%$(round(t,sigdigits=3)), i=%$(round(i,sigdigits=3))"
+                    plot!(
+                        p,
+                        dos[:, xi, ti, ii],
+                        pSolver.energies,
+                        linewidth = 1.5,
+                        label = label,
+                        palette = colors,
+                    )
+                end
+            end
+        end
+    else
+        # heatmap
+        if heatmap_mode == :position
+            heatmap!(p, xlist, pSolver.energies, dos[:, :, 1, 1], colorbar = true)
+        elseif heatmap_mode == :temperature
+            heatmap!(p, tlist, pSolver.energies, dos[:, 1, :, 1], colorbar = true)
+        elseif heatmap_mode == :current
+            heatmap!(p, vec(ilist), pSolver.energies, dos[:, 1, 1, :], colorbar = true)
+        end
     end
-    heatmap!(p, ilist, pSolver.energies, dos)
-    xlabel!(p, L"I/I_{\rm dep}(t=0)")
-    ylabel!(p, L"E/k_BT_{c0}")
-    title!(L"N_{\rm qp}(E)/N_{\rm qp}(0)")
+    plot!(p, framestyle = :box)
+    if heatmap_mode == :none
+        ylabel!(p, L"E/k_BT_{c0}")
+        xlabel!(p, L"N_{\rm qp}(E)/N_{\rm qp,0}")
+    else
+        ylabel!(p, L"E/k_BT_{c0}")
+        xlabel!(p, ptitle)
+        title!(p, L"N_{\rm qp}(E)/N_{\rm qp,0}")
+    end
     nothing
 end
 

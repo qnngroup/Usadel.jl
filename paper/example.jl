@@ -40,7 +40,7 @@ function solve_matsubara(
     setprecision(4096)
     #N_energy = use_quadrature ? 16 : 64
     #N_energy = 220
-    N_energy = 60
+    N_energy = 40
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
     u, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
@@ -54,8 +54,9 @@ function solve_realaxis(
     solver::Function,
     discretization::Symbol,
     quadrature::Symbol,
-)::Tuple{Array{ComplexF64},SolverParameters,StackupParameters}
+)::Tuple{Array{ComplexF64},Array{Float64},SolverParameters,StackupParameters}
     u, pSolver, pStackup = solver(tlist, qlist, discretization, quadrature)
+    current = calculate_current(u, tlist, qlist, pSolver, pStackup)
     pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, discretization)
     theta, _, _ = solve_theta_realaxis(
         u[Usadel.slice_delta(pSolver, pStackup), :, :],
@@ -65,7 +66,7 @@ function solve_realaxis(
         pStackup,
         true,
     )
-    return theta, pSolverReAx, pStackup
+    return theta, current, pSolverReAx, pStackup
 end
 
 # solve BCS case
@@ -77,7 +78,7 @@ function solve_equilibrium_theta(
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     layer = Material(6.5e28, 4.0e-6, 7e-9, 9.0)
-    N_grid = 64
+    N_grid = 8
     pStackup = StackupParameters([layer], [0.0])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
@@ -96,7 +97,7 @@ function solve_sn_theta(
     #s_layer = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
     #n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.1)
     gamma = 1.0
-    N_grid = 64
+    N_grid = 16
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
@@ -111,7 +112,7 @@ function solve_sns_theta(
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     s1_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0)
-    n_layer = Material(5.4e29, 2.0e-6, 20e-9, 0.0)
+    n_layer = Material(5.4e29, 2.0e-6, 5e-9, 0.0)
     #s2_layer = Material(2.5e28, 8.0e-6, 100e-9, 7.0)
     s2_layer = Material(6.5e28, 4.0e-6, 20e-9, 9.0 / 1.76)
     gamma = [10.0, 1.0]
@@ -159,7 +160,7 @@ function plot_theta(
 end
 
 function plot_dos(
-    t::Float64,
+    tlist::Vector{Float64},
     qlist::Vector{Float64},
     Elist::Vector{Float64},
     solver::Function,
@@ -167,30 +168,10 @@ function plot_dos(
     quadrature::Symbol,
     plot_fn::Function,
 )::Plots.Plot
-    theta, pSolverReAx, pStackup =
-        solve_realaxis([t], qlist, Elist, solver, discretization, quadrature)
+    theta, current, pSolver, pStackup =
+        solve_realaxis(tlist, qlist, Elist, solver, discretization, quadrature)
     p = plot()
-    plot_fn(p, theta, [t], qlist, pSolver, pStackup)
-    for (qi, q) in enumerate(qlist)
-        plot_dos!(p, theta, 1, qi, x_plot, pSolverReAx, pStackup)
-    end
-    cur_ylim = ylims(p)
-    cur_ylim = (-0.1, cur_ylim[2])
-    cur_xlim = xlims(p)
-    for (qi, q) in enumerate(qlist)
-        plot!(
-            p,
-            -20 .+ zeros(2),
-            ylims = cur_ylim,
-            xlims = cur_xlim,
-            color = qi,
-            palette = colors,
-            markershape = :circle,
-            markersize = 2,
-            label = L"q = %$(round(q, sigdigits=2))",
-            legend = true,
-        )
-    end
+    plot_fn(p, theta, current, tlist, qlist, pSolver, pStackup)
     return p
 end
 
@@ -266,3 +247,8 @@ function plot_iq(
     plot_iq!(p, u, tlist, qlist, pSolver, pStackup)
     return p
 end
+
+# examples:
+# plot_dos([0.01], collect(range(0.0,0.4,21)), collect(range(0.001,5,21)), solve_sn_theta, :ultraspherical, :monien, (p,u,current,tlist,qlist,pSolver,pStackup)->plot_dos!(p,u,current,tlist,qlist,[12],[1],:all,pSolver,pStackup,colors=color_energies(:default, pSolver)))
+# plot_dos(collect(range(0.001,0.99,11)), [0.0], collect(range(0.001,5,21)), solve_sn_theta, :ultraspherical, :monien, (p,u,current,tlist,qlist,pSolver,pStackup)->plot_dos!(p,u,current,tlist,qlist,[1],:all,[1],pSolver,pStackup,colors=color_energies(:default, pSolver)))
+# plot_dos([0.1], [0.0], collect(range(0.001,5,101)), solve_sns_theta, :ultraspherical, :monien, (p,u,current,tlist,qlist,pSolver,pStackup)->plot_dos!(p,u,current,tlist,qlist,:all,[1],[1],pSolver,pStackup,colors=color_energies(:default, pSolver)))
