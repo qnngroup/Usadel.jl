@@ -52,18 +52,23 @@ function resize_fig!(p, size)
 end
 
 function fig1_setup()
-    N_grid = 32
-    N_energy = 8
+    N_grid = 64
+    N_energy = 50
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monien)
     tlist = [0.09]
-    qlist = [0.0]
-    u, _, _, _, _ = solve_usadel_matsubara(tlist, qlist, 20, pSolver, sns_stackup, false)
-    return u, pSolver, tlist, qlist
+    qlist = collect(range(0.0, 0.4, 11))
+    s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
+    s1 = Material(6.5e28, 4.0e-6, 4 * s0.xi, 9.0)
+    s2 = Material(2.5e28, 1.0e-5, 3 * s0.xi, 4.0)
+    n = Material(5.4e29, 4.0e-7, 2 * s0.xi, 0.0)
+    pStackup = StackupParameters([s1, n, s2], [0.2, 0.5])
+    u, _, _, _, _ = solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
+    return u, pSolver, pStackup, tlist, qlist
 end
 
-function fig1a(u, pSolver)
+function fig1a(u, pSolver, pStackup, tlist, qlist)
     p = plot()
-    for interface in cumsum(sns_stackup.l[1:(end-1)])
+    for interface in cumsum(pStackup.l[1:(end-1)])
         plot!(
             p,
             [interface; interface],
@@ -74,34 +79,44 @@ function fig1a(u, pSolver)
         )
     end
     n_color = Int(ceil(pSolver.N_energy * 1.3))
-    colors = palette(cgrad(:default), n_color, rev = true)[(n_color-pSolver.N_energy):end]
-    plot_theta!(p, u, 1, 1, pSolver, sns_stackup, colors = colors)
+    colors = palette(cgrad(:default), n_color, rev = true)[end-pSolver.N_energy:end]
+    plot_f_theta!(
+        p,
+        u,
+        tlist,
+        qlist,
+        length(qlist),
+        pSolver,
+        pStackup,
+        false,
+        false,
+        plot_def_f_theta,
+        L"\Theta(x,\omega_n)",
+        colors = colors,
+        linewidth = 1,
+    )
     plot!(legend = false)
     return p
 end
 
-function fig1b(u, pSolver, tlist, qlist)
+function fig1b(u, pSolver, pStackup, tlist, qlist)
     Elist = collect(range(0.01, 2.5, 40))
-    pSolverQE = SolverParameters(
-        pSolver.N_grid,
-        pSolver.pJFNK,
-        Elist,
-        pSolver.use_spectral ? :ultraspherical : :finitedifference,
-    )
-    theta, _, _ = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, sns_stackup), :, :],
+    current = calculate_current(u, tlist, qlist, pSolver, pStackup)
+    pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, :ultraspherical)
+    theta, _, _ = solve_theta_realaxis(
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
         tlist,
         qlist,
-        pSolverQE,
-        sns_stackup,
+        pSolverReAx,
+        pStackup,
         false,
     )
     p = plot()
-    plot_dos!(p, theta, 1, 1, pSolverQE, sns_stackup)
+    plot_dos!(p, theta, current, tlist, qlist, :all, [1], [1], pSolverReAx, pStackup)
     return p
 end
 
-function fig1c(u, pSolver, tlist, qlist)
+function fig1c(u, pSolver, pStackup, tlist, qlist)
     Elist = [
         range(0.001, 0.07, 5)
         range(0.07, 0.15, 20)
@@ -111,60 +126,52 @@ function fig1c(u, pSolver, tlist, qlist)
         range(1.7, 1.9, 20)
         range(1.9, 5, 50)
     ]
-    pSolverQE = SolverParameters(
-        pSolver.N_grid,
-        pSolver.pJFNK,
-        Elist,
-        pSolver.use_spectral ? :ultraspherical : :finitedifference,
-    )
-    theta, _, _ = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, sns_stackup), :, :],
+    current = calculate_current(u, tlist, qlist, pSolver, pStackup)
+    pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, :ultraspherical)
+    theta, _, _ = solve_theta_realaxis(
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
         tlist,
         qlist,
-        pSolverQE,
-        sns_stackup,
+        pSolverReAx,
+        pStackup,
         false,
     )
     p = plot()
-    xlist = [1, Int(round(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
-    n_color = 5
-    colors = palette(cgrad(:grays), n_color)[(Int(round(n_color / 2))-1):(Int(
-        round(n_color / 2),
-    )+1)]
-    for x_plot in xlist
-        that = split_thetahat(theta[:, 1, 1], pSolverQE, sns_stackup, true)
-        dos =
-            real.(
-                cos.(
-                    that[
-                        ((x_plot-1)%pSolverQE.N_grid)+1,
-                        :,
-                        1+Int(floor((x_plot - 1) / pSolverQE.N_grid)),
-                    ],
-                ),
-            )
-        plot!(p, dos, pSolverQE.energies, linewidth = 1.5, label = "", palette = colors)
-    end
-    plot!(p, framestyle = :box, ymirror = true)
-    xlabel!(p, L"N_{\rm qp}(E)/N_{\rm qp}(0)")
-    ylabel!(p, L"E/k_BT_{c0}")
+    xselect = [1, Int(floor(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
+    n_color = Int(floor(1.3 * length(qlist)))
+    colors = palette(cgrad(:default), n_color, rev = false)[1:length(qlist)]
+    plot_dos!(
+        p,
+        theta,
+        current,
+        tlist,
+        qlist,
+        xselect,
+        [1],
+        :all,
+        pSolverReAx,
+        pStackup,
+        colors = colors,
+        linewidth = 1,
+    )
+    plot!(p, legend = false, framestyle = :box, ymirror = true)
     return p
 end
 
 function fig1()
-    u, pSolver, tlist, qlist = fig1_setup()
-    pa = fig1a(u, pSolver)
-    plot!(
-        pa,
-        xlim = (0, sum(sns_stackup.l)),
-        xlabel = "",
-        xticks = :none,
-        left_margin = 2mm,
-    )
-    pb = fig1b(u, pSolver, tlist, qlist)
-    plot!(pb, title = "", colorbar = true, left_margin = 2mm, bottom_margin = 2mm)
+    println("setting up fig1")
+    u, pSolver, pStackup, tlist, qlist = fig1_setup()
+    println("plotting imaginary theta")
+    pa = fig1a(u, pSolver, pStackup, tlist, qlist)
+    plot!(pa, xlim = (0, sum(pStackup.l)), xlabel = "", xticks = :none, left_margin = 2mm)
+    println("doing analytical continuation and plotting DOS vs x")
+    pb = fig1b(u, pSolver, pStackup, tlist, qlist)
+    plot!(pb, title = "", colorbar = false, left_margin = 2mm, bottom_margin = 2mm)
     plot!(yticks = ([0:1:2;], [0, 1, 2]))
-    pc = fig1c(u, pSolver, tlist, qlist)
+    println(
+        "doing analytical continuation and plotting DOS at a few x for different currents",
+    )
+    pc = fig1c(u, pSolver, pStackup, tlist, qlist)
     plot!(pc, ylim = (0, 4.7), bottom_margin = 2mm, right_margin = 2mm)
     p = plot(pa, pb, pc, layout = @layout [[a{0.4h}; b{0.6h}] c{0.25w}])
     resize_fig!(p, (14, 7))

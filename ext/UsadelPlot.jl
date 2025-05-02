@@ -130,6 +130,7 @@ end
         u::Array{Float64},
         tlist::Vector{Float64},
         qlist::Vector{Float64},
+        qselect::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         vs_energy::Bool,
@@ -137,6 +138,7 @@ end
         f::Function,
         custom_ylabel::Union{String,LaTeXString};
         colors = :default,
+        linewidth = 1.5,
     )::Nothing
 
 General function to plot ``\\Theta`` and functions of ``\\Theta``.
@@ -155,6 +157,7 @@ function Usadel.plot_f_theta!(
     u::Array{Float64},
     tlist::Vector{Float64},
     qlist::Vector{Float64},
+    qselect::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     vs_energy::Bool,
@@ -162,11 +165,11 @@ function Usadel.plot_f_theta!(
     f::Function,
     custom_ylabel::Union{String,LaTeXString};
     colors = :default,
+    linewidth = 1.5,
 )::Nothing
     t_plot = 1
-    q_plot = length(qlist)
     t = tlist[t_plot]
-    sol_delta, sol_theta = split_uhat(u[:, t_plot, q_plot], pSolver, pStackup)
+    sol_delta, sol_theta = split_uhat(u[:, t_plot, qselect], pSolver, pStackup)
     plot_qty = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     x_n =
         pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
@@ -195,7 +198,7 @@ function Usadel.plot_f_theta!(
                     p,
                     pSolver.energies,
                     logscale ? abs.(plot_qty[ix, :, layer]) : plot_qty[ix, :, layer],
-                    linewidth = 1.5,
+                    linewidth = linewidth,
                     label = label,
                     legend = :bottomleft,
                     yaxis = logscale ? :log : :identity,
@@ -214,7 +217,7 @@ function Usadel.plot_f_theta!(
                     p,
                     xlist,
                     logscale ? abs.(plot_qty[:, ie, layer]) : plot_qty[:, ie, layer],
-                    linewidth = 1.5,
+                    linewidth = linewidth,
                     label = label,
                     legend = :bottomleft,
                     yaxis = logscale ? :log : :identity,
@@ -243,6 +246,7 @@ end
         pSolver::SolverParameters,
         pStackup::StackupParameters;
         colors = :default,
+        linewidth = 1.5,
     )::Nothing
 
 Function to plot local density of states (DOS) for quasiparticles.
@@ -268,6 +272,7 @@ function Usadel.plot_dos!(
     pSolver::SolverParameters,
     pStackup::StackupParameters;
     colors = :default,
+    linewidth = 1.5,
 )::Nothing
     heatmap_mode = :none
     size_theta = pStackup.num_layer * pSolver.N_grid
@@ -353,7 +358,7 @@ function Usadel.plot_dos!(
                         p,
                         dos[:, xi, ti, ii],
                         pSolver.energies,
-                        linewidth = 1.5,
+                        linewidth = linewidth,
                         label = label,
                         color = ii,
                         palette = colors,
@@ -364,11 +369,11 @@ function Usadel.plot_dos!(
     else
         # heatmap
         if heatmap_mode == :position
-            heatmap!(p, xlist, pSolver.energies, dos[:, :, 1, 1], colorbar = true)
+            heatmap!(p, xlist, pSolver.energies, dos[:, :, 1, 1])
         elseif heatmap_mode == :temperature
-            heatmap!(p, tlist, pSolver.energies, dos[:, 1, :, 1], colorbar = true)
+            heatmap!(p, tlist, pSolver.energies, dos[:, 1, :, 1])
         elseif heatmap_mode == :current
-            heatmap!(p, vec(ilist), pSolver.energies, dos[:, 1, 1, :], colorbar = true)
+            heatmap!(p, vec(ilist), pSolver.energies, dos[:, 1, 1, :])
         end
     end
     plot!(p, framestyle = :box)
