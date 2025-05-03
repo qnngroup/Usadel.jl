@@ -1,6 +1,11 @@
 using Usadel
+using MPFR_wrap
 using FFTW
 using Test
+
+function zeta(n::Int)::BigFloat
+    return zeta!(big(float(n)), big(float(n)))
+end
 
 @testset verbose = true "numerics" begin
     # TODO add tests
@@ -42,14 +47,30 @@ using Test
         end
         # check d^n of e^x is e^x
     end
-    # check quadrature rule works for simple function
-    @testset "monien-general" begin end
-    # check it's exact for random polynomial a0/n^2 + a1/n^3 + a2/n^4 + ...
-    # of degree (?)
-    @testset "monien-even" begin end
-    # check it's exact for random polynomial a0/n^2 + a1/n^4 + a2/n^6 + ...
-    # of degree (?)
-    #
+    @testset "monien-general" begin
+        for N = 2:20
+            # check it's exact for random polynomial a0/n^2 + a1/n^3 + a2/n^4 + ...
+            # of degree 2N-1
+            x_k, w_k = Usadel.monien_general(N)
+            # technically should be 2 * N - 2, but error tol is a little loose
+            ak = rand(2 * N)
+            S = w_k' * sum(a * x_k .^ (-k - 1) for (k, a) in enumerate(ak))
+            exact = sum(a * zeta(k + 1) for (k, a) in enumerate(ak))
+            @test isapprox(S, exact)
+        end
+    end
+    @testset "monien-even" begin
+        for N = 2:20
+            # check it's exact for random polynomial a0/n^2 + a1/n^4 + a2/n^6 + ...
+            # of degree 4N-2
+            x_k, w_k = Usadel.monien_even(N)
+            # technically should be 2 * N - 1, but error tol is a little loose
+            ak = rand(2 * N)
+            S = w_k' * sum(a * x_k .^ (-2 * k) for (k, a) in enumerate(ak))
+            exact = sum(a * zeta(2 * k) for (k, a) in enumerate(ak))
+            @test isapprox(S, exact)
+        end
+    end
     # check Newton method on toy problem
     # check MFGCR against Julia \ direct solve
 end
