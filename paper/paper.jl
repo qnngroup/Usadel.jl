@@ -15,29 +15,11 @@ using Dates
 
 using Plots.PlotMeasures
 
-# solver options
-pNewton = IterativeParameters(1e-9, 0, 15)
-pGCR = IterativeParameters(1e-9, 0, 300)
-pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
-
-s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
-s1 = Material(6.5e28, 4.0e-6, 4 * s0.xi, 9.0)
-s2 = Material(2.5e28, 1.0e-5, 3 * s0.xi, 4.0)
-n = Material(5.4e29, 4.0e-7, 2 * s0.xi, 0.0)
-sns_stackup = StackupParameters([s1, n, s2], [0.2, 0.5])
-s_stackup = StackupParameters([s1], [0.0])
-
-ss_Tc_sweep = [
-    StackupParameters([s0, Material(s0.n, s0.rho, s0.d, s0.Tc * Tr)], [0.0]) for
-    Tr in [0, 1]
-]
-
-dpi = 100 # fixed internal DPI
-cm_to_px = dpi / 2.54
-font_scaling = 0.8333
-fontsize = 10
-
 function resize_fig!(p, size)
+    dpi = 100 # fixed internal DPI
+    cm_to_px = dpi / 2.54
+    font_scaling = 0.8333
+    fontsize = 10
     plot!(p, fontfamily = "Computer Modern")
     plot!(
         p,
@@ -52,11 +34,16 @@ function resize_fig!(p, size)
 end
 
 function fig1_setup()
+    # solver options
+    pNewton = IterativeParameters(1e-9, 0, 15)
+    pGCR = IterativeParameters(1e-9, 0, 300)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     N_grid = 64
     N_energy = 50
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monien)
     tlist = [0.09]
     qlist = collect(range(0.0, 0.4, 11))
+    # stackup options
     s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
     s1 = Material(6.5e28, 4.0e-6, 4 * s0.xi, 9.0)
     s2 = Material(2.5e28, 1.0e-5, 3 * s0.xi, 4.0)
@@ -178,6 +165,26 @@ function fig1()
     plot!(p, dpi = 600)
     savefig("images/fig1.svg")
     return p
+end
+
+function run_benchmark(
+    pSolverRef::SolverParameters,
+    pSolverTrials::Array{SolverParameters},
+    pStackups::Array{StackupParameters},
+)::Tuple{String,Array{Any},Array{Float64}}
+    for (istack, pStackup) in enumerate(pStackups)
+        # compute reference solution
+        u_ref, converged, _, _, _ =
+            solve_usadel_matsubara(tlist, qlist, 20, pSolverRef, pStackup, false)
+        if !converged
+            println("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
+            return nothing
+        end
+        for (isolve, pSolver) in enumerate(pSolverTrials)
+            # compute trial solution
+            # compute error by comparing Theta(omega_0)
+        end
+    end
 end
 
 function theta_to_coeffs!(

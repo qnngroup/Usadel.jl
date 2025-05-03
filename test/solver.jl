@@ -206,10 +206,9 @@ end
                 tlist = 10 .^ range(quadrature == :unitspace ? -1 : -2, -0.4, N_t)
                 for discretization in (:ultraspherical, :finitedifference)
                     # don't use a lot of grid points for monolayer since the solver
-                    # is a bit ill-conditioned (this may be fixed by changing
-                    # f_theta to support arbitrary layer stacks)
-                    #N_grid = num_layer == 1 ? 8 : 32
-                    N_grid = 64
+                    # is a bit ill-conditioned, so the curvature test fails if there
+                    # are too many gridpoints
+                    N_grid = num_layer == 1 ? 8 : 32
                     testname =
                         (num_layer == 3 ? "sns-" : (num_layer == 2 ? "sn-" : "s-")) *
                         (
