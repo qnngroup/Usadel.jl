@@ -202,7 +202,7 @@ end
                 pStackup = StackupParameters([s_layer], [0.0])
             end
             for quadrature in (:monien, :monieneven, :unitspace)
-                N_energy = quadrature == :unitspace ? 100 : 30
+                N_energy = quadrature == :unitspace ? 500 : 30
                 tlist = 10 .^ range(quadrature == :unitspace ? -1 : -2, -0.4, N_t)
                 for discretization in (:ultraspherical, :finitedifference)
                     # don't use a lot of grid points for monolayer since the solver
