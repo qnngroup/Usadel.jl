@@ -175,17 +175,19 @@ struct SolverParameters
         discretization::Symbol,
         quadrature::Symbol,
     )
-        if quadrature == :monien
-            energies, matsubara_weights = monien_general(N_energy)
+        if quadrature == :monienfrac
+            energies, matsubara_weights = monien_general(N_energy, 1.5, 0.5)
+        elseif quadrature == :monien
+            energies, matsubara_weights = monien_general(N_energy, 2.0, 1.0)
         elseif quadrature == :monieneven
-            energies, matsubara_weights = monien_even(N_energy)
+            energies, matsubara_weights = monien_general(N_energy, 2.0, 2.0)
         elseif quadrature == :unitspace
             matsubara_weights = ones(N_energy)
             energies = collect(range(1, N_energy, N_energy))
         else
             throw(
                 ArgumentError(
-                    "invalid quadrature: $quadrature, please choose one of :monien, :monieneven, :unitspace",
+                    "invalid quadrature: $quadrature, please choose one of :monien, :monieneven, :monienfrac, :unitspace",
                 ),
             )
         end

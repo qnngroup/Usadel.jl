@@ -72,10 +72,7 @@ function solve_matsubara(
     pGCR = IterativeParameters(1e-9, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # simulation parameters
-    setprecision(4096)
-    #N_energy = use_quadrature ? 16 : 64
-    #N_energy = 220
-    N_energy = 40
+    N_energy = 25
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
     u, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
@@ -165,10 +162,11 @@ function solve_sn_theta(
     quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    s_layer = Material(6.5e28, 4.0e-6, 10e-9, 10.0)
-    n_layer = Material(1.4e29, 2.0e-7, 7e-9, 0.0)
-    gamma = 0.1
-    N_grid = 64
+    s_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
+    #n_layer = Material(6.5e28, 4.0e-6, 10e-9, 0.0)
+    n_layer = Material(1.0e29, 2.0e-8, 2 * s_layer.xi, 1.0)
+    gamma = 1.0
+    N_grid = 32
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
@@ -315,7 +313,7 @@ function example_theta()
         0.8,
         solve_sn_theta,
         :ultraspherical,
-        :monien,
+        :monienfrac,
         (p, u, t, q, pSolver, pStackup) -> plot_f_theta!(
             p,
             u,
@@ -348,7 +346,7 @@ function example_summand_convergence()
         0.0,
         solve_sn_theta,
         :ultraspherical,
-        :monien,
+        :monienfrac,
         (p, u, t, q, pSolver, pStackup) -> plot_f_theta!(
             p,
             u,

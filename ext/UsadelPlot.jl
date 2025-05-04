@@ -91,7 +91,7 @@ function Usadel.plot_def_f_d2_theta(
 end
 
 """
-    function Usadel.plot_def_f_d2_theta(
+    function Usadel.plot_def_f_sc_summand(
         delta::Array{Float64},
         theta::Array{Float64},
         t::Float64,
@@ -119,7 +119,8 @@ function Usadel.plot_def_f_sc_summand(
         return temp
     end
     for nx = 2:pSolver.N_grid-1
-        temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
+        #temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
+        temp[nx] = delta[nx-1] - omega_n * sin.(theta[nx])
     end
     return temp
 end

@@ -8,7 +8,8 @@ using LinearAlgebra
 using SparseArrays
 using Trapz
 using Polynomials
-using MPFR_wrap
+using SpecialFunctions
+using GenericLinearAlgebra
 
 # fundamental constants
 const kB = 1.381e-23 # J/K

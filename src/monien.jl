@@ -54,7 +54,7 @@ function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{
 end
 
 """
-    function monien_general(N::Int64)::Tuple{Vector{Float64}, Vector{Float64}}
+    function monien_general(N::Int64, a::Float64, b::Float64)::Tuple{Vector{Float64},Vector{Float64}}
 
 Using Monien's method (2016: https://ems.press/doi/10.4171/owr/2015/32),
 returns vectors ``x_k``, ``w_k`` (of length `N`),
@@ -62,117 +62,51 @@ the abscissae and weights that approximate the infinite series:
 
 ``\\sum_{n=1}^{\\infty}f(n) = \\sum_{k=1}^{N}w_kf(x_k) + \\epsilon_N``
 
-for ``f(z) = \\frac{a_2}{z^2} + \\frac{a_3}{z^3} + \\frac{a_4}{z^4} + \\ldots``.
+for ``f(z) = \\sum_{m=0}\\frac{a_m}{z^{b*m+a}}``
 
 Computes abscissae by finding zeros of denominator ``Q(z)`` of Pade approximant of
 continued fraction expansion of moment generating function for the scalar product
 
-``\\sum_{k=1}^{\\infty}\\frac{1}{k^2}p_n(1/k)p_m(1/k)``
+``\\sum_{k=1}^{\\infty}\\frac{1}{k^a}p_n(1/k^b)p_m(1/k^b)``
 
 The weights are calculated as ``P(z)/Q'(z)`` at the abscissae.
-Root-finding of denominator ``Q(z)`` is done with a Newton method.
+Root-finding of denominator ``Q(z)`` is done with `GenericLinearAlgebra`+`Polynomials`.
+Use `b=1`, `a=2` for Monien 2016, `b=2`, `a=2` for Monien 2009
+(https://arxiv.org/abs/math/0611057).
 """
-function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
-    # just a rough heuristic for the Newton termination condition on dz/z
-    err_tol = max(N, 20)
-    # set precision high enough
-    prec = Int(round(log(2 * N) * err_tol * log(10) / log(2)))
+function monien_general(
+    N::Int64,
+    a::Float64,
+    b::Float64,
+)::Tuple{Vector{Float64},Vector{Float64}}
+    # just a rough heuristic, seems to work okay
+    prec = Int(round(log(2 * N) * max(N, 20) * log(10) / log(2)))
+    prec = max(128, 2 * prec)
     setprecision(prec)
     # need 3 extra moments to generate continued fraction expansion with
     # 2N terms, which can be used to generate [N - 1/N] Pade approximant
+    # this is by far the slowest part
     N_moments = 3 + 2 * N
     moments = Vector{BigFloat}(undef, N_moments)
     for i = 1:N_moments
-        n = BigFloat(i + 1)
-        moments[i] = zeta!(n, n)
+        n = BigFloat(b) * BigFloat(i - 1) + BigFloat(a)
+        moments[i] = zeta(n)
     end
     P, Q = pade(moments)
     Qp = derivative(Q)
     Qp0 = Qp
-    # find roots with Newton method
-    # first half of roots are close to 1, 2, ... N/2
-    half_N = Int(floor(N / 2)) - 1
-    max_iter = 20
-    x_k = zeros(BigFloat, size(Q.coeffs, 1) - 1)
-    # keep track of initial roots in Qr and divide them out of Q once
-    # halfway point is reached
-    Qr = Polynomial([big"1.0"])
-    for k = 1:size(x_k, 1)
-        # first roots close to 1 ... half_N
-        # for additional roots, we've divided first half_N roots out
-        # of polynomial, so just take previous root as an initial guess
-        z = (k <= half_N || half_N < 1) ? BigFloat(k) : x_k[k-1]
-        local dz
-        for _ = 1:max_iter
-            dz = Q(z) / Qp(z)
-            z -= dz
-            if abs(dz / z) < (big"10.0"^(-err_tol))
-                break
-            end
-        end
-        if abs(dz / z) > (big"10.0"^(-err_tol))
-            println("ERROR: Monien convergence failure. increase precision")
-        end
-        x_k[k] = z
-        Qr *= Polynomial([-z, 1])
-        if k == half_N
-            # when k == half_N, divide out all previous roots from polynomial
-            Q = div(Q, Qr)
-            Qp = derivative(Q)
-        elseif k > half_N
-            # for each additional root, divide it out of the polynomial
-            Q = div(Q, Polynomial([-z, 1]))
-            Qp = derivative(Q)
-        end
+    # use GenericLinearAlgebra and Polynomials to get the real roots
+    x_k = real.(roots(Q))
+    # verify that there are enough abscissae and that they are increasing
+    if size(x_k, 1) != N
+        error("didn't find enough real roots; try increasing precision")
     end
-    # verify that the abscissae are valid
     for k = 2:size(x_k, 1)
         if (x_k[k-1] > x_k[k]) || (x_k[k] < 1)
-            println("ERROR: invalid weight. try increase precision")
+            error("invalid roots. check moments and/or try increasing precision")
         end
     end
     w_k = -P.(x_k) ./ Qp0.(x_k)
-    return x_k, w_k
-end
-
-
-"""
-    function monien_even(N::Int64)::Tuple{Vector{Float64}, Vector{Float64}}
-
-Returns vectors ``x_k``, ``w_k`` (of length `N`), the abscissae and weights
-that approximate the infinite series:
-
-``\\sum_{n=1}^{\\infty}f(n) = \\sum_{k=1}^{N}w_kf(x_k) + \\epsilon_N``
-
-for ``f(z) = \\frac{a_2}{z^2} + \\frac{a_4}{z^4} + \\frac{a_6}{z^6} + \\ldots``.
-
-Computes abscissae and weights using Gauss method with Jacobi matrix from Monien
-(2009: https://arxiv.org/abs/math/0611057).
-"""
-function monien_even(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
-    mu_0 = (pi^2) / 6
-
-    # construct Jacobi matrix
-    a_n = (2 * pi^2) ./ ((1:4:(4*N-3)) .* (5:4:(4*N+1)))
-    a_n[1] = pi^2 / 15
-    b_n = (pi^4) ./ ((3:4:(4*N-5)) .* ((5:4:(4*N-3)) .^ 2) .* (7:4:(4*N-1)))
-    J = spdiagm(-1 => sqrt.(b_n), 0 => a_n, 1 => sqrt.(b_n))
-
-    # not necessarily the fastest way, but it gets the job done
-    lambda, v = eigen(Array(J))
-
-    # normal Golub-Welsh:
-    # x_k = lambda
-    # w_k = mu_0 .* (v[1, :]) .^ 2
-    #
-    # however, because p_n(z) are orthogonal polynomials in z = 1/k^2,
-    # x_k = 1/sqrt(lambda)
-    # w_k are scaled as well by 1/lambda (1/sqrt(lambda)^2)
-
-    x_k = 1 ./ sqrt.(lambda)
-    w_k = (mu_0 ./ lambda) .* (v[1, :]) .^ 2
-    # abscissae in increasing order
-    reverse!(x_k)
-    reverse!(w_k)
-    return x_k, w_k
+    # rescale abscissae/weights based on 1/k -> z mapping used to generate moments
+    return x_k .^ (1 / b), w_k .* x_k .^ (a / b - 2)
 end
