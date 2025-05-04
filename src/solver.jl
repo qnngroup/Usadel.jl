@@ -302,10 +302,10 @@ function solve_usadel_matsubara(
             )
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
-                    println("did not converge for t = $(t), q = $(q)")
-                    println("gcr iter = $(gcr_iter[ti, qi])")
-                    println("newton err = $(newton_err[ti, qi])")
-                    return u, false, q_steps, gcr_iter, newton_err
+                    error_msg = "did not converge for t = $(t), q = $(q)"
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
+                    error_msg *= "newton err = $(newton_err[ti, qi])"
+                    error(error_msg)
                 end
                 # finish progress bar so it finishes at 100%
                 for i = qi+1:length(qlist)
@@ -414,10 +414,10 @@ function solve_theta_realaxis(
                     ],
                 )
                 if (!converged)
-                    println("did not converge for E = $(E), ne = $(ne), q = $(q), t = $(t)")
-                    println("gcr iter = $(gcr_iter[ti, qi, ne])")
-                    println("newton err = $(newton_err[ti, qi, ne])")
-                    return u, false, gcr_iter, newton_err
+                    error_msg = "did not converge for E = $(E), ne = $(ne), q = $(q), t = $(t)"
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne])"
+                    error_msg *= "newton err = $(newton_err[ti, qi, ne])"
+                    error(error_msg)
                 end
             end
         end

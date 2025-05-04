@@ -1,11 +1,7 @@
 using Usadel
-using MPFR_wrap
 using FFTW
+using SpecialFunctions
 using Test
-
-function zeta(n::Int)::BigFloat
-    return zeta!(big(float(n)), big(float(n)))
-end
 
 @testset verbose = true "numerics" begin
     # TODO add tests
@@ -48,27 +44,26 @@ end
         # check d^n of e^x is e^x
     end
     @testset "monien-general" begin
-        for N = 2:20
-            # check it's exact for random polynomial a0/n^2 + a1/n^3 + a2/n^4 + ...
-            # of degree 2N-1
-            x_k, w_k = Usadel.monien_general(N)
-            # technically should be 2 * N - 2, but error tol is a little loose
-            ak = rand(2 * N)
-            S = w_k' * sum(a * x_k .^ (-k - 1) for (k, a) in enumerate(ak))
-            exact = sum(a * zeta(k + 1) for (k, a) in enumerate(ak))
-            @test isapprox(S, exact)
-        end
-    end
-    @testset "monien-even" begin
-        for N = 2:20
-            # check it's exact for random polynomial a0/n^2 + a1/n^4 + a2/n^6 + ...
-            # of degree 4N-2
-            x_k, w_k = Usadel.monien_even(N)
-            # technically should be 2 * N - 1, but error tol is a little loose
-            ak = rand(2 * N)
-            S = w_k' * sum(a * x_k .^ (-2 * k) for (k, a) in enumerate(ak))
-            exact = sum(a * zeta(2 * k) for (k, a) in enumerate(ak))
-            @test isapprox(S, exact)
+        for b in [0.5, 1.0, 2.0]
+            a = b
+            while a <= 1
+                a += 1
+            end
+            for N = 2:20
+                testname = "$b*m+$a: N=$N"
+                @testset "$testname" begin
+                    # check it's exact for random polynomial a0/n^2 + a1/n^3 + a2/n^4 + ...
+                    # of degree 2N-1 in 1/n^b
+                    x_k, w_k = Usadel.monien_general(N, a, b)
+                    # technically should be 2 * N - 1, but error tol is a little loose
+                    fk = rand(2 * N)
+                    S =
+                        w_k' *
+                        sum(f * x_k .^ (-b * (k - 1) - a) for (k, f) in enumerate(fk))
+                    exact = sum(f * zeta(b * (k - 1) + a) for (k, f) in enumerate(fk))
+                    @test isapprox(S, exact)
+                end
+            end
         end
     end
     # check Newton method on toy problem

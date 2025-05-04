@@ -174,12 +174,10 @@ function check_realaxis(
 end
 
 @testset verbose = true "solver" begin
-    # set arbitrary precision for quadrature calculation
-    setprecision(1024)
     # solver settings
     pNewton = IterativeParameters(1e-8, 0, 10)
-    pGCR = IterativeParameters(1e-8, 0, 300)
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
+    pGCR = IterativeParameters(1e-9, 0, 300)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # environment parameters
     N_t = 3
     N_q = 3
@@ -201,18 +199,20 @@ end
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 pStackup = StackupParameters([s_layer], [0.0])
             end
-            for quadrature in (:monien, :monieneven, :unitspace)
-                N_energy = quadrature == :unitspace ? 500 : 30
+            for quadrature in (:monienfrac, :monien, :monieneven, :unitspace)
+                N_energy =
+                    quadrature == :unitspace ? 500 : quadrature == :monienfrac ? 10 : 30
                 tlist = 10 .^ range(quadrature == :unitspace ? -1 : -2, -0.4, N_t)
                 for discretization in (:ultraspherical, :finitedifference)
                     # don't use a lot of grid points for monolayer since the solver
                     # is a bit ill-conditioned, so the curvature test fails if there
                     # are too many gridpoints
-                    N_grid = num_layer == 1 ? 8 : 32
+                    N_grid = num_layer == 1 ? 4 : 32
                     testname =
                         (num_layer == 3 ? "sns-" : (num_layer == 2 ? "sn-" : "s-")) *
                         (
                             quadrature == :monien ? "monien-" :
+                            quadrature == :monienfrac ? "monienfrac-" :
                             quadrature == :monieneven ? "monieneven-" : "unitspace-"
                         ) *
                         (discretization == :ultraspherical ? "us" : "fd")
@@ -227,7 +227,6 @@ end
                         u = check_matsubara(tlist, qlist, pSolver, pStackup)
                         check_realaxis(u, tlist, qlist, pSolver, pStackup)
                     end
-                    println("$(testname) complete")
                 end
             end
         end
@@ -242,12 +241,13 @@ end
         N_q = 50
         tlist = collect(range(0.6, 0.95, N_t))
         qlist = collect(range(0.0, 0.7, N_q))
-        for quadrature in (:monien, :monieneven, :unitspace)
+        for quadrature in (:monienfrac, :monien, :monieneven, :unitspace)
             N_energy = quadrature == :unitspace ? 16 : 8
             for discretization in (:ultraspherical, :finitedifference)
                 testname =
                     (
                         quadrature == :monien ? "monien-" :
+                        quadrature == :monienfrac ? "monienfrac-" :
                         quadrature == :monieneven ? "monieneven-" : "unitspace-"
                     ) * (discretization == :ultraspherical ? "us" : "fd")
                 @testset "$testname" begin
