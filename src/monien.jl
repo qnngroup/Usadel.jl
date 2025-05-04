@@ -16,17 +16,20 @@ function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{
     q = zeros(BigFloat, n + 1)
     e = zeros(BigFloat, n)
     c = zeros(BigFloat, n + 1)
+    # initialize first column of q-d array
     for j = 1:n
         # q^j_1 <- c_(j+1)/c_j
         q[j] = moments[j+1] / moments[j]
     end
-    N_2 = Int(floor(n / 2))
     for i = 1:Int(floor(n / 2))
-        # save diagonal of q-d array
-        # e^0_i (or c_0)
-        c[2*i-1] = i == 1 ? moments[1] : -e[1]
-        # q^0_i
+        # save diagonal of q-d array into continued fraction c
+        # this is just the top element of each column for the
+        # current loop iteration with vectors q^j_i and e^j_(i-1)
+        # q column: q^0_i
         c[2*i] = -q[1]
+        # e column: e^0_(i-1)
+        c[2*i-1] = i == 1 ? moments[1] : -e[1]
+        # update columns of q-d array using recurrence relations
         for j = 1:(n-2*i-1)
             # e^j_i = e^(j+1)_(i-1) + q^(j+1)_i - q^j_i
             e[j] = (e[j+1] + q[j+1]) - q[j]
@@ -36,6 +39,7 @@ function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{
             q[j] = (q[j+1] * e[j+1]) / e[j]
         end
     end
+    # reverse the continued fraction
     c = c[n-1:-1:1]
     # construct rational function P/Q from continued fraction c
     P = Polynomial(BigFloat(0))
@@ -85,7 +89,8 @@ function monien_general(
     setprecision(prec)
     # need 3 extra moments to generate continued fraction expansion with
     # 2N terms, which can be used to generate [N - 1/N] Pade approximant
-    # this is by far the slowest part
+    # this is by far the slowest part, a faster implementation of zeta
+    # would be nice
     N_moments = 3 + 2 * N
     moments = Vector{BigFloat}(undef, N_moments)
     for i = 1:N_moments
