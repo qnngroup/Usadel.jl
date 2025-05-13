@@ -72,7 +72,7 @@ function solve_matsubara(
     pGCR = IterativeParameters(1e-9, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # simulation parameters
-    N_energy = 16
+    N_energy = 15
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
     u, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
@@ -166,6 +166,7 @@ function solve_sn_theta(
     #n_layer = Material(6.5e28, 4.0e-6, 10e-9, 0.0)
     #n_layer = Material(1.0e29, 2.0e-8, 2 * s_layer.xi, 1.0)
     n_layer = Material(5.4e29, 8.0e-8, 10e-9, 0.1)
+    n_layer = Material(1.0e29, 2.0e-6, 2 * s_layer.xi, 4.0)
     gamma = 1.0
     N_grid = 128
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
@@ -310,10 +311,10 @@ to plot the imaginary-axis solution ``\\Theta``.
 """
 function example_theta()
     p = plot_theta(
-        0.4,
+        0.5,
         0.0,
         solve_sn_theta,
-        :finitedifference,
+        :ultraspherical,
         :monienfrac,
         (p, u, t, q, pSolver, pStackup) -> plot_f_theta!(
             p,

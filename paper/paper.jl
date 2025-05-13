@@ -191,8 +191,8 @@ function chebyshev_arb_values(uhat_k::Vector{<:Number}, grid::Vector{Float64})
 end
 
 function make_stackups()
-    s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
-    s1 = Material(1.0e29, 2.0e-6, 4 * s0.xi, 4.0)
+    s0 = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
+    s1 = Material(1.0e29, 2.0e-6, 2 * s0.xi, 4.0)
     n = Material(1.4e29, 8.0e-7, 2 * s0.xi, 0.0)
     pStackups = [
         StackupParameters([s0, s1], [1.0]),
@@ -231,61 +231,66 @@ function run_benchmark(
             println(
                 "    weights, nodes = [$(pSolver.matsubara_weights[1])...$(pSolver.matsubara_weights[end])], [$(pSolver.energies[1])...$(pSolver.energies[end])], ",
             )
-            u, converged, _, _, _ =
-                solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
-            # compute err by comparing Theta(omega_0)
-            println("    computing err")
-            for (ti, t) in enumerate(tlist)
-                for (qi, q) in enumerate(qlist)
-                    _, theta_ref = split_uhat(u_ref[:, ti, qi], pSolverRef, pStackup)
-                    _, theta = split_uhat(u[:, ti, qi], pSolver, pStackup)
-                    # only compare first Matsubara frequency
-                    theta_ref = theta_ref[:, 1, :]
-                    theta = theta[:, 1, :]
-                    norm_ref = 0
-                    theta_to_coeffs!(theta_ref, pSolverRef, pStackup)
-                    if pSolver.use_spectral
-                        # compare coefficients
-                        theta_to_coeffs!(theta, pSolver, pStackup)
-                        N = pSolver.N_grid
-                        for layer = 1:pStackup.num_layer
-                            err[istack, isolve, ti, qi] += norm(
-                                theta_ref[1:pSolver.N_grid, layer] - theta[:, layer],
-                                2,
-                            )
-                            norm_ref += norm(theta_ref[1:pSolver.N_grid, layer], 2)
+            try
+                u, converged, _, _, _ =
+                    solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
+                # compute err by comparing Theta(omega_0)
+                println("    computing err")
+                for (ti, t) in enumerate(tlist)
+                    for (qi, q) in enumerate(qlist)
+                        _, theta_ref = split_uhat(u_ref[:, ti, qi], pSolverRef, pStackup)
+                        _, theta = split_uhat(u[:, ti, qi], pSolver, pStackup)
+                        # only compare first Matsubara frequency
+                        theta_ref = theta_ref[:, 1, :]
+                        theta = theta[:, 1, :]
+                        norm_ref = 0
+                        theta_to_coeffs!(theta_ref, pSolverRef, pStackup)
+                        if pSolver.use_spectral
+                            # compare coefficients
+                            theta_to_coeffs!(theta, pSolver, pStackup)
+                            N = pSolver.N_grid
+                            for layer = 1:pStackup.num_layer
+                                err[istack, isolve, ti, qi] += norm(
+                                    theta_ref[1:pSolver.N_grid, layer] - theta[:, layer],
+                                    2,
+                                )
+                                norm_ref += norm(theta_ref[1:pSolver.N_grid, layer], 2)
+                            end
+                        else
+                            # interpolate reference onto grid
+                            x_fd = collect(range(-1, 1, pSolver.N_grid))
+                            for layer = 1:pStackup.num_layer
+                                interp_ref = chebyshev_arb_values(theta_ref[:, layer], x_fd)
+                                err[istack, isolve, ti, qi] +=
+                                    norm(interp_ref - theta[:, layer], 2)
+                                norm_ref += norm(interp_ref, 2)
+                            end
                         end
-                    else
-                        # interpolate reference onto grid
-                        x_fd = collect(range(-1, 1, pSolver.N_grid))
-                        for layer = 1:pStackup.num_layer
-                            interp_ref = chebyshev_arb_values(theta_ref[:, layer], x_fd)
-                            err[istack, isolve, ti, qi] +=
-                                norm(interp_ref - theta[:, layer], 2)
-                            norm_ref += norm(interp_ref, 2)
+                        if norm_ref < 1e-20
+                            err[istack, isolve, ti, qi] = NaN
+                        else
+                            err[istack, isolve, ti, qi] /= norm_ref
                         end
                     end
-                    if norm_ref < 1e-20
-                        err[istack, isolve, ti, qi] = NaN
-                    else
-                        err[istack, isolve, ti, qi] /= norm_ref
-                    end
+                    println("    maximum err (t=$t) $(maximum(err[istack, isolve, ti, :]))")
+                    println("    minimum err (t=$t) $(minimum(err[istack, isolve, ti, :]))")
                 end
-                println("    maximum err (t=$t) $(maximum(err[istack, isolve, ti, :]))")
-                println("    minimum err (t=$t) $(minimum(err[istack, isolve, ti, :]))")
-            end
-            # benchmark
-            if benchmark
-                println("    benchmarking")
-                performance[istack, isolve] = @benchmark solve_usadel_matsubara(
-                    $tlist,
-                    $qlist,
-                    20,
-                    $pSolver,
-                    $pStackup,
-                    false,
-                )
-                display(performance[istack, isolve])
+                # benchmark
+                if benchmark
+                    println("    benchmarking")
+                    performance[istack, isolve] = @benchmark solve_usadel_matsubara(
+                        $tlist,
+                        $qlist,
+                        20,
+                        $pSolver,
+                        $pStackup,
+                        false,
+                    )
+                    display(performance[istack, isolve])
+                end
+            catch TaskFailedException
+                err[istack, isolve, :, :] .= NaN
+                performance[istack, isolve] = nothing
             end
         end
     end
@@ -294,8 +299,8 @@ end
 
 function compare_discretization(pStackups, tlist, qlist, N_energy, quadrature, benchmark)
     # grid discretization sweep
-    N_grid_US = 2 .^ (2:1:8)
-    N_grid_FD = 2 .^ (3:1:11)
+    N_grid_US = 2 .^ (2:1:7)
+    N_grid_FD = 2 .^ (3:1:9)
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 15)
     pGCR = IterativeParameters(1e-9, 0, 300)
@@ -324,21 +329,24 @@ end
 
 function compare_quadrature(pStackups, tlist, qlist, N_grid, discretization, benchmark)
     # energy discretization sweep
-    N_unitspace = unique(Int.(round.(2 .^ range(4, 11, 7))))
-    N_monieneven = unique(Int.(round.(2 .^ range(2, 8, 7))))
-    N_monien = unique(Int.(round.(2 .^ range(2, 6, 7))))
-    N_monienfrac = unique(Int.(round.(2 .^ range(2, 5, 7))))
+    N_unitspace = unique(Int.(round.(2 .^ range(4, 6, 7))))
+    N_monieneven = unique(Int.(round.(2 .^ range(2, 6, 7))))
+    N_monien = unique(Int.(round.(2 .^ range(2, 5, 7))))
+    N_monienfrac = unique(Int.(round.(2 .^ range(1, 4.3, 7))))
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 15)
     pGCR = IterativeParameters(1e-9, 0, 500)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # configurations for reference solutions
     pSolverRef =
-        SolverParameters(N_grid, 2 * N_monienfrac[end], pJFNK, discretization, :monienfrac)
+        SolverParameters(N_grid, 4 + N_monienfrac[end], pJFNK, discretization, :monienfrac)
     # generate solver trials
     pSolverTrials = Array{SolverParameters}(
         undef,
-        length(N_monien) + length(N_monieneven) + length(N_unitspace),
+        length(N_monienfrac) +
+        length(N_monien) +
+        length(N_monieneven) +
+        length(N_unitspace),
     )
     n = 1
     for N in N_monienfrac
@@ -374,7 +382,7 @@ function hash_solver(pSolver)
     monien = w_end == w_mon
     monieneven = w_end == w_even
     monienfrac = w_end == w_frac
-    return (spectral, unitspace, moniengeneral, monienfrac)
+    return (spectral, unitspace, monien, monieneven, monienfrac)
 end
 
 function all_equal(v)
@@ -397,15 +405,17 @@ function plot_benchmark(fname, vs_time)
         # first get the various different configurations we want to group together
         # based on use_spectral and quadrature rule type
         sweeps = Dict()
-        index = Vector{Any}(undef, 0)
+        all_keys = Vector{Any}(undef, 0)
+        sweep_key = Vector{Any}(undef, 0)
         for pSolver in pSolverTrials
             key = hash_solver(pSolver)
             if haskey(sweeps, key)
                 push!(sweeps[key], pSolver)
             else
                 sweeps[key] = [pSolver]
-                push!(index, key)
+                push!(sweep_key, key)
             end
+            push!(all_keys, key)
         end
         isgridsweep = Dict(
             key => all_equal([p.N_energy for p in solvers]) for
@@ -413,14 +423,14 @@ function plot_benchmark(fname, vs_time)
         )
         for (istack, pStackup) in enumerate(pStackups)
             for (ti, t) in enumerate(tlist)
-                #if ti != 1
-                #    continue
-                #end
+                if ti != 3
+                    continue
+                end
                 for (qi, q) in enumerate(qlist)
                     errors = Dict(key => [] for key in keys(sweeps))
                     x = Dict(key => [] for key in keys(sweeps))
                     for (isolve, pSolver) in enumerate(pSolverTrials)
-                        key = hash_solver(pSolver)
+                        key = all_keys[isolve]
                         push!(errors[key], error[istack, isolve, ti, qi])
                         if vs_time
                             push!(
@@ -439,8 +449,8 @@ function plot_benchmark(fname, vs_time)
                     for i = 1:length(sweeps)
                         plot!(
                             p,
-                            x[index[i]],
-                            errors[index[i]],
+                            x[sweep_key[i]],
+                            errors[sweep_key[i]],
                             color = ti,
                             palette = colors[(i-1)%length(colors)+1],
                             markershape = markercycle[(istack-1)%length(markercycle)+1],
