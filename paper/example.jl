@@ -74,8 +74,9 @@ function solve_matsubara(
     # simulation parameters
     N_energy = 15
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
-    u, _, gcr_iter, newton_err =
+    u, _, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
+    println(gcr_iter)
     return u, pSolver
 end
 

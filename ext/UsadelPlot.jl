@@ -26,7 +26,7 @@ function Usadel.plot_def_f_theta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    return theta
+    return theta / (pi * t * (2 * pSolver.energies[ie] - 1))
 end
 
 """
@@ -119,8 +119,9 @@ function Usadel.plot_def_f_sc_summand(
         return temp
     end
     for nx = 2:pSolver.N_grid-1
+        temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx] / omega_n)
         #temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
-        temp[nx] = delta[nx-1] - omega_n * sin.(theta[nx])
+        #temp[nx] = delta[nx-1] - omega_n * sin.(theta[nx])
     end
     return temp
 end

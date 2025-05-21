@@ -263,14 +263,14 @@ discretization.
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
         # 2nd spatial derivative with ultraspherical differentiation matrix D2
-        theta = uhat_theta[slice_theta_layer(pSolver, layer)]
+        theta = uhat_theta[slice_theta_layer(pSolver, layer)] * (2 / E)
         temp1 = (pSolver.D2 * theta)
         # convert back to Chebyshev T coefficients
         temp2 = pSolver.luS1S0 \ temp1
         # convert back to values on the grid
         chebyshev_values!(temp2, pSolver.dct_c2g)
         # add nonlinear term
-        theta = uhat_theta[slice_theta_layer(pSolver, layer)]
+        theta = uhat_theta[slice_theta_layer(pSolver, layer)] * (2 / E)
         chebyshev_values!(theta, pSolver.dct_c2g)
         for nx = 2:pSolver.N_grid-1
             temp2[nx] +=
@@ -303,12 +303,19 @@ discretization.
                 (
                     pStackup.gamma[layer] * 2 / pStackup.l[layer+1] * (
                         pSolver.neumann[1]' *
-                        uhat_theta[slice_theta_layer(pSolver, layer + 1)]
+                        uhat_theta[slice_theta_layer(pSolver, layer + 1)] *
+                        (2 / E)
+                        #uhat_theta[slice_theta_layer(pSolver, layer + 1)]
                     )
                 ) + sin(
-                    pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)] -
+                    pSolver.dirichlet[2]' *
+                    uhat_theta[slice_theta_layer(pSolver, layer)] *
+                    (2 / E) -
+                    #pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)] -
                     pSolver.dirichlet[1]' *
-                    uhat_theta[slice_theta_layer(pSolver, layer + 1)],
+                    uhat_theta[slice_theta_layer(pSolver, layer + 1)] *
+                    (2 / E),
+                    #uhat_theta[slice_theta_layer(pSolver, layer + 1)],
                 )
         end
         f[slice_theta_layer(pSolver, layer)] = temp2
@@ -568,16 +575,16 @@ function f_delta(
                 continue
             end
             layer_index += 1
+            omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
             theta_layer =
                 uhat_theta[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
                     pSolver,
                     layer,
-                )]]
+                )]] / omega_n
             delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
             if (pSolver.use_spectral)
                 chebyshev_values!(theta_layer, pSolver.dct_c2g)
             end
-            omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
             for nx = 1:size_delta(pSolver, pStackup)
                 summand[nx, ne, layer_index] =
                     sin(theta_layer[nx+1]) - delta_layer[nx] / omega_n
