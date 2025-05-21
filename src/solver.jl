@@ -126,8 +126,7 @@ function generate_uinit(
     N_g = pSolver.N_grid
     N_e = pSolver.N_energy
     delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(size_delta(pSolver, pStackup))
-    theta = (pi / 4) * kron((pi * t * (2 .* pSolver.energies .- 1)), ones(N_g))
-    #theta = (pi / 2) * kron(ones(N_e), ones(N_g))
+    theta = (pi / 4) .* ones(N_g * N_e)
     return generate_uhat!(
         repeat(delta, 1, pStackup.num_S),
         repeat(theta, 1, pStackup.num_layer),
