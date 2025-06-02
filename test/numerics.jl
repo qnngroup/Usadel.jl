@@ -10,8 +10,8 @@ using Test
         N = 16
         x_n = Usadel.chebyshev_nodes(N)
         d = zeros(N)
-        p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT00, 1, flags = FFTW.ESTIMATE)
-        p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT00, 1, flags = FFTW.ESTIMATE)
+        p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
+        p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT01, 1, flags = FFTW.ESTIMATE)
         for m = 0:N-1
             d = zeros(N)
             d[m+1] = 1
@@ -30,7 +30,7 @@ using Test
         x_n = Usadel.chebyshev_nodes(N)
         # check derivative of e^x is e^x
         y_n = exp.(x_n)
-        p_g2c = FFTW.plan_r2r!(x_n, FFTW.REDFT00, 1, flags = FFTW.ESTIMATE)
+        p_g2c = FFTW.plan_r2r!(x_n, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
         Usadel.chebyshev_coeffs!(y_n, p_g2c)
         local S
         for i = 1:5

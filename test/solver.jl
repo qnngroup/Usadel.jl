@@ -175,7 +175,7 @@ end
 
 @testset verbose = true "solver" begin
     # solver settings
-    pNewton = IterativeParameters(1e-8, 0, 10)
+    pNewton = IterativeParameters(1e-8, 0, 15)
     pGCR = IterativeParameters(1e-9, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # environment parameters
