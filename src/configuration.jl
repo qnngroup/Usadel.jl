@@ -110,8 +110,8 @@ struct SolverParameters
     luS1S0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S1S0
     # separate DCT plans for grid<->coeff transforms. They're identical on extrema grid,
     # but for roots grid it's necessary to distinguish them.
-    dct_g2c::FFTW.Plan # FFT plan for DCT-I on spatial coordinates (length N_grid)
-    dct_c2g::FFTW.Plan # FFT plan for DCT-I on spatial coordinates (length N_grid)
+    dct_g2c::FFTW.Plan # FFT plan for DCT-II on spatial coordinates (length N_grid)
+    dct_c2g::FFTW.Plan # FFT plan for DCT-III on spatial coordinates (length N_grid)
     @doc """
         function SolverParameters(
             N_grid::Int,
@@ -218,8 +218,8 @@ struct SolverParameters
         end
         u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
-        pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
         # boundary conditions
         neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2, (0:N_grid-1) .^ 2]
         dirichlet = [(-1) .^ (0:N_grid-1), ones(N_grid)]

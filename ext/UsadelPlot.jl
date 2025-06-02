@@ -26,7 +26,7 @@ function Usadel.plot_def_f_theta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    return theta
+    return delta
 end
 
 """
@@ -118,9 +118,10 @@ function Usadel.plot_def_f_sc_summand(
     if pStackup.is_N[layer]
         return temp
     end
-    for nx = 2:pSolver.N_grid-1
+    #for nx = 2:pSolver.N_grid-1
+    for nx = 1:pSolver.N_grid
         #temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
-        temp[nx] = delta[nx-1] - omega_n * sin.(theta[nx])
+        temp[nx] = delta[nx] - omega_n * sin.(theta[nx])
     end
     return temp
 end

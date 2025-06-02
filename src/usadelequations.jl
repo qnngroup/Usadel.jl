@@ -5,7 +5,7 @@ Function to determine size of `Delta` unknown vector with configuration `pSolver
 `pStackup`.
 """
 @inline function size_delta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid - 2
+    return pSolver.N_grid
 end
 
 """
@@ -275,7 +275,7 @@ discretization.
         for nx = 2:pSolver.N_grid-1
             temp2[nx] +=
                 (((l / 2)^2) / Dr) * (
-                    2 * delta[nx-1, layer] * cos(theta[nx]) -
+                    2 * delta[nx, layer] * cos(theta[nx]) -
                     sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
                 )
         end
@@ -355,7 +355,7 @@ difference discretization.
                 (-2.0 * theta[nx] + theta[nx-1] + theta[nx+1]) *
                 ((pSolver.N_grid - 1.0) / l)^2.0 +
                 (1.0 / Dr) * (
-                    2.0 * delta[nx-1, layer] * cos(theta[nx]) -
+                    2.0 * delta[nx, layer] * cos(theta[nx]) -
                     sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
                 )
         end
@@ -580,7 +580,7 @@ function f_delta(
             omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
             for nx = 1:size_delta(pSolver, pStackup)
                 summand[nx, ne, layer_index] =
-                    sin(theta_layer[nx+1]) - delta_layer[nx] / omega_n
+                    sin(theta_layer[nx]) - delta_layer[nx] / omega_n
             end
         end
     end
