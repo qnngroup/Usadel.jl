@@ -68,14 +68,16 @@ function solve_matsubara(
     quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
-    pNewton = IterativeParameters(1e-9, 0, 15)
+    pNewton = IterativeParameters(1e-9, 0, 20)
     pGCR = IterativeParameters(1e-9, 0, 300)
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-8, true)
     # simulation parameters
-    N_energy = 30
+    N_energy = 20
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
-    u, _, gcr_iter, newton_err =
+    u, _, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
+    println("gcr_iter = ", gcr_iter)
+    println("newton_err = ", newton_err)
     return u, pSolver
 end
 
@@ -165,9 +167,9 @@ function solve_sn_theta(
     s_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
     #n_layer = Material(6.5e28, 4.0e-6, 10e-9, 0.0)
     #n_layer = Material(1.0e29, 2.0e-8, 2 * s_layer.xi, 1.0)
-    n_layer = Material(5.4e29, 8.0e-8, 10e-9, 0.1)
+    n_layer = Material(5.4e29, 8.0e-8, 10e-9, 0.0)
     #n_layer = Material(1.0e29, 2.0e-6, 2 * s_layer.xi, 4.0)
-    gamma = 0.1
+    gamma = 1.0
     N_grid = 128
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)

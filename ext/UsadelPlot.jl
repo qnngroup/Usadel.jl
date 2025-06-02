@@ -26,7 +26,7 @@ function Usadel.plot_def_f_theta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    return delta
+    return theta
 end
 
 """
