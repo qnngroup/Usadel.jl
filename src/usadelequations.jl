@@ -263,26 +263,26 @@ discretization.
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
         # nonlinear term
-        theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        chebyshev_values!(theta, pSolver.dct_c2g)
+        temp1 = uhat_theta[slice_theta_layer(pSolver, layer)]
+        chebyshev_values!(temp1, pSolver.dct_c2g)
         for nx = 1:pSolver.N_grid
-            temp1[nx] =
+            temp2[nx] =
                 (((l / 2)^2) / Dr) * (
-                    2 * delta[nx, layer] * cos(theta[nx]) -
-                    sin(theta[nx]) * (E + (Dr * q^2) * cos(theta[nx]))
+                    2 * delta[nx, layer] * cos(temp1[nx]) -
+                    sin(temp1[nx]) * (E + (Dr * q^2) * cos(temp1[nx]))
                 )
         end
-        chebyshev_coeffs!(temp1, pSolver.dct_g2c)
-        temp2 = pSolver.S1S0 * temp1
-        # 2nd spatial derivative with ultraspherical differentiation matrix D2
-        theta = uhat_theta[slice_theta_layer(pSolver, layer)]
-        temp1 = (pSolver.D2 * theta)
+        # convert to ultraspherical coefficients
+        chebyshev_coeffs!(temp2, pSolver.dct_g2c)
+        temp1 = pSolver.S1S0 * temp2
+        # add diffusive term
+        temp2 = pSolver.D2 * uhat_theta[slice_theta_layer(pSolver, layer)]
         temp2 += temp1
-        theta = uhat_theta[slice_theta_layer(pSolver, layer)]
         # boundary conditions
+        temp1 = uhat_theta[slice_theta_layer(pSolver, layer)]
         if layer == 1
             # Neumann BC with vacuum
-            temp2[end-1] = pSolver.neumann[1]' * theta
+            temp2[end-1] = pSolver.neumann[1]' * temp1
         else
             # current conservation BC
             temp2[end-1] =
@@ -295,7 +295,7 @@ discretization.
         end
         if layer == pStackup.num_layer
             # Neumann BC with vacuum
-            temp2[end] = pSolver.neumann[2]' * theta
+            temp2[end] = pSolver.neumann[2]' * temp1
         else
             # current conservation BC
             temp2[end] =
