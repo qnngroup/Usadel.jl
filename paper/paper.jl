@@ -394,7 +394,7 @@ function plot_benchmark(fname, vs_size)
         qlist = file["qlist"]
         error = file["error"]
         performance = file["performance"]
-        N = Int(ceil(length(tlist) * 1.7))
+        N = max(Int(ceil(length(tlist) * 1.7)), 3)
         palettes = [:GnBu, :OrRd, :RdPu, :BuPu]
         colors = [palette(cgrad(p), N)[(end-length(tlist)):end] for p in palettes]
         # first get the various different configurations we want to group together
@@ -437,7 +437,6 @@ function plot_benchmark(fname, vs_size)
                             isgridsweep[key] ? pSolver.N_grid : pSolver.N_energy,
                         )
                     end
-                    println(memory)
                     for i = 1:length(sweeps)
                         plot!(
                             p,
@@ -477,8 +476,8 @@ function plot_benchmark(fname, vs_size)
                 ylabel!(p, L"N_{\rm energy}")
             end
         else
-            ylabel!(p, "runtime [s]");
-            ylabel!(p2, "memory [MB]");
+            ylabel!(p, "runtime [s]")
+            ylabel!(p2, "memory [MiB]")
         end
     end
     xlabel!(p, "error")
