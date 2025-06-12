@@ -99,6 +99,7 @@ struct SolverParameters
     complex_theta::Bool # if true, treat theta as complex and use imaginary energy
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
+    sum_type::Symbol # :monien, :monieneven, :monienfrac, or :unitspace
 
     neumann::Array{Vector{Float64}} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
     dirichlet::Array{Vector{Float64}} # evaluation of nth Chebyshev T polynomial at endpoints (N_grid)
@@ -142,6 +143,7 @@ struct SolverParameters
             energies,
             [0.0],
             true,
+            :unitspace,
             discretization,
         )
     end
@@ -197,6 +199,7 @@ struct SolverParameters
             pJFNK,
             energies,
             matsubara_weights,
+            quadrature,
             false,
             discretization,
         )
@@ -208,6 +211,7 @@ struct SolverParameters
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         matsubara_weights::Vector{Float64},
+        sum_type::Symbol,
         complex_theta::Bool,
         discretization::Symbol,
     )
@@ -221,8 +225,8 @@ struct SolverParameters
         pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
         pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
         # boundary conditions
-        neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2, (0:N_grid-1) .^ 2]
-        dirichlet = [(-1) .^ (0:N_grid-1), ones(N_grid)]
+        neumann = [(-1) .^ (1:N_grid) .* (0:(N_grid-1)) .^ 2, (0:(N_grid-1)) .^ 2]
+        dirichlet = [(-1) .^ (0:(N_grid-1)), ones(N_grid)]
         return new(
             N_grid,
             N_energy,
@@ -231,6 +235,7 @@ struct SolverParameters
             complex_theta,
             energies,
             matsubara_weights,
+            sum_type,
             neumann,
             dirichlet,
             int_ChebyTn(N_grid),

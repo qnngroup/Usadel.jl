@@ -11,7 +11,7 @@ Generate a color palette for coloring over energies/Matsubara frequencies.
 """
 function color_energies(gradient::Symbol, pSolver::SolverParameters)
     N = Int(ceil(pSolver.N_energy * 1.3))
-    return palette(cgrad(gradient), N, rev = true)[end-pSolver.N_energy:end]
+    return palette(cgrad(gradient), N, rev = true)[(end-pSolver.N_energy):end]
 end
 
 """
@@ -29,7 +29,7 @@ function color_coordinates(
     pStackup::StackupParameters,
 )
     N = Int(ceil(pSolver.N_grid * pStackup.num_layer * 1.1))
-    return palette(cgrad(gradient), N, rev = true)[end-pSolver.N_grid*pStackup.num_layer:end]
+    return palette(cgrad(gradient), N, rev = true)[(end-pSolver.N_grid*pStackup.num_layer):end]
 end
 
 """
@@ -72,7 +72,7 @@ function solve_matsubara(
     pGCR = IterativeParameters(1e-9, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-8, true)
     # simulation parameters
-    N_energy = 20
+    N_energy = 30
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
     u, _, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
@@ -167,7 +167,7 @@ function solve_sn_theta(
     s_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
     #n_layer = Material(6.5e28, 4.0e-6, 10e-9, 0.0)
     #n_layer = Material(1.0e29, 2.0e-8, 2 * s_layer.xi, 1.0)
-    n_layer = Material(5.4e29, 8.0e-8, 10e-9, 0.0)
+    n_layer = Material(5.4e29, 8.0e-8, 10e-9, 0.1)
     #n_layer = Material(1.0e29, 2.0e-6, 2 * s_layer.xi, 4.0)
     gamma = 1.0
     N_grid = 128

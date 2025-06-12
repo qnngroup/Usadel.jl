@@ -65,7 +65,7 @@ function fig1a(u, pSolver, pStackup, tlist, qlist)
         )
     end
     n_color = Int(ceil(pSolver.N_energy * 1.3))
-    colors = palette(cgrad(:default), n_color, rev = true)[end-pSolver.N_energy:end]
+    colors = palette(cgrad(:default), n_color, rev = true)[(end-pSolver.N_energy):end]
     plot_f_theta!(
         p,
         u,
@@ -374,23 +374,18 @@ end
 
 function hash_solver(pSolver)
     spectral = pSolver.use_spectral
-    unitspace = pSolver.matsubara_weights[end] == 1
-    w_end = pSolver.matsubara_weights[end]
-    w_mon = Usadel.monien_general(pSolver.N_energy, 2.0, 1.0)[2][end]
-    w_even = Usadel.monien_general(pSolver.N_energy, 2.0, 2.0)[2][end]
-    w_frac = Usadel.monien_general(pSolver.N_energy, 2.0, 0.5)[2][end]
-    monien = w_end == w_mon
-    monieneven = w_end == w_even
-    monienfrac = w_end == w_frac
-    return (spectral, unitspace, monien, monieneven, monienfrac)
+    return (spectral, pSolver.sum_type)
 end
 
 function all_equal(v)
     return all(y -> y == v[1], v)
 end
 
-function plot_benchmark(fname, vs_time)
+function plot_benchmark(fname, vs_size)
     p = plot()
+    if !vs_size
+        p2 = plot()
+    end
     markercycle = [:rect, :circ, :utriangle]
     jldopen(fname, "r") do file
         pSolverTrials = file["pSolverTrials"]
@@ -401,7 +396,7 @@ function plot_benchmark(fname, vs_time)
         performance = file["performance"]
         N = Int(ceil(length(tlist) * 1.7))
         palettes = [:GnBu, :OrRd, :RdPu, :BuPu]
-        colors = [palette(cgrad(p), N)[end-length(tlist):end] for p in palettes]
+        colors = [palette(cgrad(p), N)[(end-length(tlist)):end] for p in palettes]
         # first get the various different configurations we want to group together
         # based on use_spectral and quadrature rule type
         sweeps = Dict()
@@ -423,61 +418,78 @@ function plot_benchmark(fname, vs_time)
         )
         for (istack, pStackup) in enumerate(pStackups)
             for (ti, t) in enumerate(tlist)
-                if ti != 3
-                    continue
-                end
                 for (qi, q) in enumerate(qlist)
                     errors = Dict(key => [] for key in keys(sweeps))
-                    x = Dict(key => [] for key in keys(sweeps))
+                    time = Dict(key => [] for key in keys(sweeps))
+                    memory = Dict(key => [] for key in keys(sweeps))
+                    size = Dict(key => [] for key in keys(sweeps))
                     for (isolve, pSolver) in enumerate(pSolverTrials)
                         key = all_keys[isolve]
                         push!(errors[key], error[istack, isolve, ti, qi])
-                        if vs_time
-                            push!(
-                                x[key],
-                                median(performance[istack, isolve]).time / 1e9 /
-                                length(tlist) / length(qlist),
-                            )
-                        else
-                            # check if sweep is comparing grid or 
-                            push!(
-                                x[key],
-                                isgridsweep[key] ? pSolver.N_grid : pSolver.N_energy,
-                            )
-                        end
+                        push!(
+                            time[key],
+                            median(performance[istack, isolve]).time / 1e9 / length(tlist) /
+                            length(qlist),
+                        )
+                        push!(memory[key], performance[istack, isolve].memory / (1024)^2)
+                        push!(
+                            size[key],
+                            isgridsweep[key] ? pSolver.N_grid : pSolver.N_energy,
+                        )
                     end
+                    println(memory)
                     for i = 1:length(sweeps)
                         plot!(
                             p,
-                            x[sweep_key[i]],
                             errors[sweep_key[i]],
+                            vs_size ? size[sweep_key[i]] : time[sweep_key[i]],
                             color = ti,
                             palette = colors[(i-1)%length(colors)+1],
                             markershape = markercycle[(istack-1)%length(markercycle)+1],
-                            yaxis = :log,
                             xaxis = :log,
-                            yticks = 10.0 .^ (-16:2:0),
-                            xticks = 10.0 .^ (-3:1:4),
+                            yaxis = :log,
+                            xticks = 10.0 .^ (-16:2:0),
+                            yticks = 10.0 .^ (-3:1:4),
                         )
+                        if !vs_size
+                            plot!(
+                                p2,
+                                errors[sweep_key[i]],
+                                memory[sweep_key[i]],
+                                color = ti,
+                                linestyle = :dash,
+                                palette = colors[(i-1)%length(colors)+1],
+                                markershape = markercycle[(istack-1)%length(markercycle)+1],
+                                xaxis = :log,
+                                yaxis = :log,
+                                xticks = 10.0 .^ (-16:2:0),
+                                yticks = 10.0 .^ (1:1:6),
+                            )
+                        end
                     end
                 end
             end
         end
-        if vs_time
-            xlabel!(p, "runtime [s]")
-        else
+        if vs_size
             if all(values(isgridsweep))
-                xlabel!(p, L"N_{\rm grid}")
+                ylabel!(p, L"N_{\rm grid}")
             else
-                xlabel!(p, L"N_{\rm energy}")
+                ylabel!(p, L"N_{\rm energy}")
             end
+        else
+            ylabel!(p, "runtime [s]");
+            ylabel!(p2, "memory [MB]");
         end
     end
-    cur_ylim = ylims(p)
-    plot!(p, ylim = (cur_ylim[1], 10))
-    ylabel!(p, "relative error")
-    plot!(p, legend = false, size = (500, 600))
-    return p
+    xlabel!(p, "error")
+    plot!(p, legend = false)
+    if !vs_size
+        xlabel!(p2, "error")
+        plot!(p2, legend = false)
+        return plot(p, p2)
+    else
+        return p
+    end
 end
 
 function fig2()
