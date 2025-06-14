@@ -1,20 +1,16 @@
-# flake.nix
 {
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  };
+  description = "julia FHS development environment";
+  inputs.flake-utils.url = "github:numtide/flake-utils";
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, flake-utils } @inputs: flake-utils.lib.eachDefaultSystem (
+    system:
     let
-      system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-      fhs = pkgs.buildFHSEnv {
-        name = "julia-shell";
-        targetPkgs = pkgs: (with pkgs; [ qt5.full ]);
-        profile = "export QT_QPA_PLATFORM=wayland";
-      };
     in
-      {
-        devShells.${system}.default = fhs.env;
+    {
+      devShells = {
+        default = (pkgs.callPackage ./shell.nix { } );
       };
+    }
+  );
 }
