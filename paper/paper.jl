@@ -289,6 +289,7 @@ function run_benchmark(
                     display(performance[istack, isolve])
                 end
             catch TaskFailedException
+                println("  FAILED TO CONVERGE")
                 err[istack, isolve, :, :] .= NaN
                 performance[istack, isolve] = nothing
             end
@@ -424,6 +425,9 @@ function plot_benchmark(fname, vs_size)
                     memory = Dict(key => [] for key in keys(sweeps))
                     size = Dict(key => [] for key in keys(sweeps))
                     for (isolve, pSolver) in enumerate(pSolverTrials)
+                        if isnothing(performance[istack, isolve])
+                            continue
+                        end
                         key = all_keys[isolve]
                         push!(errors[key], error[istack, isolve, ti, qi])
                         push!(
@@ -431,7 +435,11 @@ function plot_benchmark(fname, vs_size)
                             median(performance[istack, isolve]).time / 1e9 / length(tlist) /
                             length(qlist),
                         )
-                        push!(memory[key], performance[istack, isolve].memory / (1024)^2)
+                        push!(
+                            memory[key],
+                            performance[istack, isolve].memory / (1024)^2 / length(tlist) /
+                            length(qlist),
+                        )
                         push!(
                             size[key],
                             isgridsweep[key] ? pSolver.N_grid : pSolver.N_energy,
@@ -477,7 +485,7 @@ function plot_benchmark(fname, vs_size)
             end
         else
             ylabel!(p, "runtime [s]")
-            ylabel!(p2, "memory [MiB]")
+            ylabel!(p2, "allocations [MiB]")
         end
     end
     xlabel!(p, "error")

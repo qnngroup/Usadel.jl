@@ -127,14 +127,14 @@ function mfgcr(
     feval::Function,
     Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
     u0::Vector{<:Number},
+    p::Array{<:Number},
+    Ap::Array{<:Number},
     pGCR::IterativeParameters,
 )::Tuple{Vector{Float64},Vector{<:Number}}
     r0 = -feval(u0)
     r = Tinv \ r0[:]
     rnorms = Array{Float64}(undef, pGCR.max_iter)
     rnorms[1] = norm(r0, 2)
-    p = Array{eltype(u0)}(undef, length(u0), pGCR.max_iter)
-    Ap = similar(p)
     du = zeros(eltype(u0), length(u0)) # does actually need to be initialized to zero
     temp1 = similar(du)
     temp2 = similar(du)
@@ -219,12 +219,19 @@ function newton(
     error[1] = unorm
     k = 1
     dk = similar(unext)
+    # pre-allocate GCR table
+    if (pSolver.matrix_free)
+        p = Array{eltype(uprev)}(undef, length(uprev), pSolver.pGCR.max_iter)
+    else
+        p = Array{Float64}(undef, 1, 1)
+    end
+    Ap = similar(p)
     while (k <= pSolver.pNewton.max_iter)
         if (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
             return true, gcr_iter[1:(k-1)], error[1:k], unext
         end
         if (pSolver.matrix_free)
-            rGCR, dk = mfgcr(feval, Tinv, unext, pSolver.pGCR)
+            rGCR, dk = mfgcr(feval, Tinv, unext, p, Ap, pSolver.pGCR)
             gcr_iter[k] = length(rGCR)
         else
             Jf = Jacobian_FD(feval, unext, pSolver.Jf_fd)
