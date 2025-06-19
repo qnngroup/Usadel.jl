@@ -37,9 +37,9 @@ function fig1_setup()
     pNewton = IterativeParameters(1e-9, 0, 15)
     pGCR = IterativeParameters(1e-9, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
-    N_grid = 64
-    N_energy = 50
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monien)
+    N_grid = 32
+    N_energy = 10
+    pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
     tlist = [0.09]
     qlist = collect(range(0.0, 0.4, 11))
     # stackup options
@@ -64,8 +64,7 @@ function fig1a(u, pSolver, pStackup, tlist, qlist)
             color = :gray,
         )
     end
-    n_color = Int(ceil(pSolver.N_energy * 1.3))
-    colors = palette(cgrad(:default), n_color, rev = true)[(end-pSolver.N_energy):end]
+    colors = palette(cgrad(:OrRd), pSolver.N_energy, rev = true)[1:pSolver.N_energy]
     plot_f_theta!(
         p,
         u,
@@ -77,10 +76,17 @@ function fig1a(u, pSolver, pStackup, tlist, qlist)
         false,
         false,
         plot_def_f_theta,
-        L"\Theta(x,\omega_n)",
+        L"\Theta(z,i\omega_n)",
         colors = colors,
         linewidth = 1,
     )
+    annotate!(
+        p,
+        7.7,
+        1.2,
+        text(L"i\omega_n\uparrow", pointsize = 8, halign = :hcenter, valign = :bottom),
+    )
+    quiver!(p, [7.5], [1.2], quiver = ([0.5], [-0.7]), linewidth = 0.5, color = :black)
     plot!(legend = false)
     return p
 end
@@ -98,11 +104,49 @@ function fig1b(u, pSolver, pStackup, tlist, qlist)
         false,
     )
     p = plot()
-    plot_dos!(p, theta, current, tlist, qlist, :all, [1], [1], pSolverReAx, pStackup)
+    plot!(p, yticks = [0, 1, 2])
+    annotate!(
+        p,
+        1.5,
+        0.9,
+        text(L"S", pointsize = 9, color = :white, halign = :hcenter, valign = :bottom),
+    )
+    annotate!(
+        p,
+        4.7,
+        0.9,
+        text(L"N", pointsize = 9, color = :white, halign = :hcenter, valign = :bottom),
+    )
+    annotate!(
+        p,
+        8,
+        0.96,
+        text(
+            L"S^{\prime}",
+            pointsize = 9,
+            color = :white,
+            halign = :hcenter,
+            valign = :bottom,
+        ),
+    )
+    plot_dos!(
+        p,
+        theta,
+        current,
+        tlist,
+        qlist,
+        :all,
+        [1],
+        [1],
+        pSolverReAx,
+        pStackup,
+        colors = :inferno,
+    )
     return p
 end
 
 function fig1c(u, pSolver, pStackup, tlist, qlist)
+    #Elist = collect(range(0.001, 5, 50))
     Elist = [
         range(0.001, 0.07, 5)
         range(0.07, 0.15, 20)
@@ -125,7 +169,7 @@ function fig1c(u, pSolver, pStackup, tlist, qlist)
     p = plot()
     xselect = [1, Int(floor(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
     n_color = Int(floor(1.3 * length(qlist)))
-    colors = palette(cgrad(:default), n_color, rev = false)[1:length(qlist)]
+    colors = palette(cgrad(:ice), n_color, rev = false)[1:length(qlist)]
     plot_dos!(
         p,
         theta,
@@ -140,6 +184,27 @@ function fig1c(u, pSolver, pStackup, tlist, qlist)
         colors = colors,
         linewidth = 1,
     )
+    plot!(xticks = [0, 2, 4])
+    annotate!(
+        p,
+        2.2,
+        2.1,
+        text(L"q\uparrow", pointsize = 8, halign = :left, valign = :bottom),
+    )
+    quiver!(p, [2.3], [2.1], quiver = ([-0.8], [-0.3]), linewidth = 0.5, color = :black)
+    annotate!(p, 2.2, 1.7, text(L"z=0", pointsize = 7, halign = :left, valign = :top))
+    annotate!(
+        p,
+        1.6,
+        0.7,
+        text(L"z=9\xi_{c0}", pointsize = 7, halign = :left, valign = :top),
+    )
+    annotate!(
+        p,
+        1.6,
+        0.35,
+        text(L"z=5\xi_{c0}", pointsize = 7, halign = :left, valign = :top),
+    )
     plot!(p, legend = false, framestyle = :box, ymirror = true)
     return p
 end
@@ -149,20 +214,27 @@ function fig1()
     u, pSolver, pStackup, tlist, qlist = fig1_setup()
     println("plotting imaginary theta")
     pa = fig1a(u, pSolver, pStackup, tlist, qlist)
-    plot!(pa, xlim = (0, sum(pStackup.l)), xlabel = "", xticks = :none, left_margin = 2mm)
+    plot!(
+        pa,
+        xlim = (0, sum(pStackup.l)),
+        xlabel = "",
+        xticks = :none,
+        left_margin = -2mm,
+        yticks = ([0, pi / 4, pi / 2], [L"0", L"\frac{\pi}{4}", L"\frac{\pi}{2}"]),
+    )
     println("doing analytical continuation and plotting DOS vs x")
     pb = fig1b(u, pSolver, pStackup, tlist, qlist)
-    plot!(pb, title = "", colorbar = false, left_margin = 2mm, bottom_margin = 2mm)
-    plot!(yticks = ([0:1:2;], [0, 1, 2]))
+    plot!(pb, title = "", colorbar = false, left_margin = -2mm, bottom_margin = -2mm)
+    #plot!(yticks = ([0:1:2;], [0, 1, 2]))
     println(
         "doing analytical continuation and plotting DOS at a few x for different currents",
     )
     pc = fig1c(u, pSolver, pStackup, tlist, qlist)
-    plot!(pc, ylim = (0, 4.7), bottom_margin = 2mm, right_margin = 2mm)
-    p = plot(pa, pb, pc, layout = @layout [[a{0.4h}; b{0.6h}] c{0.25w}])
-    resize_fig!(p, (14, 7))
+    plot!(pc, ylim = (0, 4.7), bottom_margin = -2mm, right_margin = -2mm)
+    p = plot(pa, pb, pc, layout = @layout [[a{0.4h}; b{0.6h}] c{0.37w}])
+    resize_fig!(p, (6, 8))
     plot!(p, dpi = 600)
-    savefig("images/fig1.svg")
+    savefig("images/fig1.pdf")
     return p
 end
 

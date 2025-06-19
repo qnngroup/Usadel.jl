@@ -284,7 +284,7 @@ function Usadel.plot_dos!(
             if (length(iselect) == 1) & (length(tselect) == 1)
                 # heatmap for x
                 heatmap_mode = :position
-                ptitle = L"x/\xi_{c0}"
+                ptitle = L"z/\xi_{c0}"
             end
         end
     end
@@ -355,7 +355,7 @@ function Usadel.plot_dos!(
             for (ti, t) in enumerate(tlist)
                 for (ii, i) in enumerate(ilist)
                     label =
-                        L"x=%$(round(x,sigdigits=3)), t=%$(round(t,sigdigits=3)), i=%$(round(i,sigdigits=3))"
+                        L"z=%$(round(x,sigdigits=3)), t=%$(round(t,sigdigits=3)), i=%$(round(i,sigdigits=3))"
                     plot!(
                         p,
                         dos[:, xi, ti, ii],
@@ -371,21 +371,47 @@ function Usadel.plot_dos!(
     else
         # heatmap
         if heatmap_mode == :position
-            heatmap!(p, xlist, pSolver.energies, dos[:, :, 1, 1])
+            x = xlist
+            dos_slice = dos[:, :, 1, 1]
         elseif heatmap_mode == :temperature
-            heatmap!(p, tlist, pSolver.energies, dos[:, 1, :, 1])
+            x = tlist
+            dos_slice = dos[:, 1, :, 1]
         elseif heatmap_mode == :current
-            heatmap!(p, vec(ilist), pSolver.energies, dos[:, 1, 1, :])
+            x = vec(ilist)
+            dos_slice = dos[:, 1, 1, :]
         end
+        heatmap!(p, x, pSolver.energies, dos_slice, color = colors)
+        # create colorbar (hacky cause GR doesn't support rotation)
     end
     plot!(p, framestyle = :box)
     if heatmap_mode == :none
-        ylabel!(p, L"E/k_BT_{c0}")
-        xlabel!(p, L"N_{\rm qp}(E)/N_{\rm qp,0}")
+        ylabel!(p, L"\hbar\omega/k_BT_{c0}")
+        xlabel!(p, L"N_{\rm qp}(\hbar\omega)/N_{\rm qp,0}")
     else
-        ylabel!(p, L"E/k_BT_{c0}")
+        ylabel!(p, L"\hbar\omega/k_BT_{c0}")
         xlabel!(p, ptitle)
-        title!(p, L"N_{\rm qp}(E)/N_{\rm qp,0}")
+        title!(p, L"N_{\rm qp}(\hbar\omega)/N_{\rm qp,0}")
+    end
+    if heatmap_mode != :none
+        crange = range(0, maximum(dos_slice), length = 50)
+        xticks = [0, round(crange[end])]
+        heatmap!(
+            p,
+            crange,
+            [0],
+            crange',
+            colorbar = false,
+            yticks = nothing,
+            xticks = xticks,
+            xlabel = L"N_{qp}",
+            xguidefontcolor = :white,
+            xtickfontcolor = :white,
+            framestyle = :box,
+            color = colors,
+            bg_inside = nothing,
+            inset = (1, bbox(0.03, 0.03, 0.5, 0.05, :top, :right)),
+            subplot = 2,
+        )
     end
     nothing
 end
