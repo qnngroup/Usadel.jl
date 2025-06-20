@@ -72,7 +72,7 @@ function solve_matsubara(
     pGCR = IterativeParameters(1e-9, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-8, true)
     # simulation parameters
-    N_energy = 30
+    N_energy = 10  # monienfrac should give pretty good accuracy even with this few points
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
     u, _, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
@@ -165,12 +165,9 @@ function solve_sn_theta(
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     s_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
-    #n_layer = Material(6.5e28, 4.0e-6, 10e-9, 0.0)
-    #n_layer = Material(1.0e29, 2.0e-8, 2 * s_layer.xi, 1.0)
     n_layer = Material(5.4e29, 8.0e-8, 10e-9, 0.1)
-    #n_layer = Material(1.0e29, 2.0e-6, 2 * s_layer.xi, 4.0)
     gamma = 1.0
-    N_grid = 128
+    N_grid = 32  # decent accuracy
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
@@ -196,7 +193,7 @@ function solve_sns_theta(
     s1_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
     n_layer = Material(5.4e29, 2.0e-6, 5e-9, 0.0)
     s2_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0 / 1.76)
-    gamma = [1.0, 0.1]
+    gamma = [1.0, 10.0]
     pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
     N_grid = 64
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
@@ -373,6 +370,23 @@ function example_summand_convergence()
         yticks = 10.0 .^ (-15:1:1),
         xticks = 10.0 .^ (0:1:6),
     )
+end
+
+"""
+    function example_current()
+
+Example usage of [plot\\_iq](@ref), used on an SN bilayer
+to plot the current-phase relation of the structure.
+"""
+function example_current()
+    p = plot_iq(
+        [0.1, 0.2, 0.5],
+        collect(range(0, 0.5, 21)),
+        solve_sn_theta,
+        :ultraspherical,
+        :monienfrac,
+    )
+    plot!(p, legend = false)
 end
 
 """

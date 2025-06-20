@@ -126,7 +126,7 @@ function generate_uinit(
     N_g = pSolver.N_grid
     N_e = pSolver.N_energy
     delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(size_delta(pSolver, pStackup))
-    theta = (pi / 4) .* ones(N_g * N_e)
+    theta = (pi / 4) * kron((pi * t * (2 .* pSolver.energies .- 1)), ones(N_g))
     return generate_uhat!(
         repeat(delta, 1, pStackup.num_S),
         repeat(theta, 1, pStackup.num_layer),
@@ -453,6 +453,7 @@ function calculate_current(
     total = zeros(pSolver.N_grid, pStackup.num_layer)
     thetahat = uhat[slice_theta(pSolver, pStackup)]
     for ne = 1:pSolver.N_energy
+        omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
         for layer = 1:pStackup.num_layer
             theta_layer = thetahat[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
                 pSolver,
@@ -463,7 +464,7 @@ function calculate_current(
             end
             l = pStackup.l[layer] / pStackup.l_tot
             DrNr = pStackup.Dr[layer] * pStackup.Nr[layer]
-            sin2_theta[:, ne, layer] = sin.(theta_layer) .^ 2 .* (l * DrNr)
+            sin2_theta[:, ne, layer] = sin.(theta_layer ./ omega_n) .^ 2 .* (l * DrNr)
         end
     end
     # compute sum

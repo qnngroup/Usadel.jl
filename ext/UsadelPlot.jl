@@ -171,7 +171,7 @@ function Usadel.plot_f_theta!(
 )::Nothing
     t_plot = 1
     t = tlist[t_plot]
-    sol_delta, sol_theta = split_uhat(u[:, t_plot, qselect], pSolver, pStackup)
+    sol_delta, sol_theta = split_uhat(u[:, t_plot, qselect], t, pSolver, pStackup)
     plot_qty = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     x_n =
         pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
@@ -339,7 +339,7 @@ function Usadel.plot_dos!(
     )
     for (ti, tsel) in enumerate(tselect)
         for (ii, isel) in enumerate(iselect)
-            theta_x = split_thetahat(u[:, tsel, isel], pSolver, pStackup)
+            theta_x = split_thetahat(u[:, tsel, isel], tlist[tsel], pSolver, pStackup)
             for (xi, xsel) in enumerate(xselect)
                 xmod = ((xsel - 1) % pSolver.N_grid) + 1
                 layer = 1 + Int(floor((xsel - 1) / pSolver.N_grid))
