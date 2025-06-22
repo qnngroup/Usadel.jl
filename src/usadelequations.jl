@@ -106,7 +106,6 @@ end
 """
     function split_thetahat(
         thetahat::Vector{<:Number},
-        t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Array{<:Number}
@@ -116,7 +115,6 @@ each layer).
 """
 function split_thetahat(
     thetahat::Vector{<:Number},
-    t::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{<:Number}
@@ -124,14 +122,13 @@ function split_thetahat(
         Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     theta_layer = Vector{eltype(thetahat)}(undef, pSolver.N_grid)
     for ne = 1:pSolver.N_energy
-        omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
         ne_slice = slice_theta_ne(pSolver, pStackup, ne)
         for layer = 1:pStackup.num_layer
             theta_layer = thetahat[ne_slice[slice_theta_layer(pSolver, layer)]]
             if (pSolver.use_spectral)
                 chebyshev_values!(theta_layer, pSolver.dct_c2g)
             end
-            theta[:, ne, layer] = theta_layer / omega_n
+            theta[:, ne, layer] = theta_layer
         end
     end
     return theta
@@ -168,7 +165,6 @@ end
 """
     function split_uhat(
         uhat::Vector{<:Number},
-        t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Tuple{Array{Float64},Array{<:Number}}
@@ -177,12 +173,11 @@ Convert unknown vector ``\\hat{u}`` into arrays of ``\\Delta`` and ``\\Theta``.
 """
 function split_uhat(
     uhat::Vector{<:Number},
-    t::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Tuple{Array{Float64},Array{<:Number}}
     delta = split_delta(uhat[slice_delta(pSolver, pStackup)], pSolver, pStackup)
-    theta = split_thetahat(uhat[slice_theta(pSolver, pStackup)], t, pSolver, pStackup)
+    theta = split_thetahat(uhat[slice_theta(pSolver, pStackup)], pSolver, pStackup)
     return delta, theta
 end
 
@@ -288,7 +283,7 @@ discretization.
             # Neumann BC with vacuum
             temp2[end-1] = pSolver.neumann[1]' * temp1
         else
-            # current conservation BC
+            # Neumann current conservation BC
             temp2[end-1] =
                 (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
                 pSolver.neumann[1]' *
@@ -301,14 +296,16 @@ discretization.
             # Neumann BC with vacuum
             temp2[end] = pSolver.neumann[2]' * temp1
         else
-            # current conservation BC
+            # Neumann/Dirichlet current continuity BC
+            # scale by E (omega_n or -i*omega) to improve condition number
             temp2[end] =
                 (
-                    pStackup.gamma[layer] * 2 / pStackup.l[layer+1] * (
+                    abs(E) * pStackup.gamma[layer] * 2 / pStackup.l[layer+1] * (
                         pSolver.neumann[1]' *
                         uhat_theta[slice_theta_layer(pSolver, layer + 1)]
                     )
-                ) + sin(
+                ) +
+                abs(E) * sin(
                     pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)] -
                     pSolver.dirichlet[1]' *
                     uhat_theta[slice_theta_layer(pSolver, layer + 1)],
@@ -367,7 +364,7 @@ difference discretization.
             f[slice_theta_layer(pSolver, layer)[1]] =
                 -3 * theta[1] + 4 * theta[2] - theta[3]
         else
-            # Neumann continuity BC (1/N^2 accuracy)
+            # Neumann current conservation BC (1/N^2 accuracy)
             f[slice_theta_layer(pSolver, layer)[1]] =
                 (
                     pStackup.l[layer-1] / pStackup.l[layer] * pStackup.Dr[layer] /
@@ -388,13 +385,17 @@ difference discretization.
             f[slice_theta_layer(pSolver, layer)[end]] =
                 3 * theta[end] - 4 * theta[end-1] + theta[end-2]
         else
-            # Dirichlet continuity BC (1/N^2 accuracy)
+            # Neumann/Dirichlet current continuity BC (1/N^2 accuracy)
+            # scale by E (omega_n or -i*omega) to improve condition number
             f[slice_theta_layer(pSolver, layer)[end]] =
-                (pStackup.gamma[layer] * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]) * (
+                abs(E) *
+                (pStackup.gamma[layer] * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]) *
+                (
                     -1.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[1]] +
                     2 * u_theta[slice_theta_layer(pSolver, layer + 1)[2]] -
                     0.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[3]]
-                ) + sin(
+                ) +
+                abs(E) * sin(
                     u_theta[slice_theta_layer(pSolver, layer)[end]] -
                     u_theta[slice_theta_layer(pSolver, layer + 1)[1]],
                 )
@@ -451,10 +452,9 @@ function f_theta(
         end
     end
     for ne = 1:pSolver.N_energy
-        omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
         if pSolver.use_spectral
             @views f_theta_ultraspherical!(
-                uhat_theta[slice_theta_ne(pSolver, pStackup, ne)] ./ omega_n,
+                uhat_theta[slice_theta_ne(pSolver, pStackup, ne)],
                 delta,
                 ne,
                 q,
@@ -467,7 +467,7 @@ function f_theta(
             )
         else
             @views f_theta_finitediff!(
-                uhat_theta[slice_theta_ne(pSolver, pStackup, ne)] ./ omega_n,
+                uhat_theta[slice_theta_ne(pSolver, pStackup, ne)],
                 delta,
                 ne,
                 q,
@@ -576,7 +576,7 @@ function f_delta(
                 uhat_theta[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
                     pSolver,
                     layer,
-                )]] ./ omega_n
+                )]]
             delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
             if (pSolver.use_spectral)
                 chebyshev_values!(theta_layer, pSolver.dct_c2g)
