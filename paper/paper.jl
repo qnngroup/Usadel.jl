@@ -44,7 +44,7 @@ end
 function fig1_setup()
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 15)
-    pGCR = IterativeParameters(1e-9, 0, 300)
+    pGCR = IterativeParameters(1e-9, 0, 100)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     N_grid = 32
     N_energy = 10
@@ -366,7 +366,7 @@ function run_benchmark(
             catch TaskFailedException
                 println("  FAILED TO CONVERGE")
                 err[istack, isolve, :, :] .= NaN
-                performance[istack, isolve, :] = nothing
+                performance[istack, isolve, :] .= nothing
             end
         end
     end
@@ -378,8 +378,8 @@ function compare_discretization(pStackups, tlist, qlist, N_energy, quadrature, b
     N_grid_US = 2 .^ (2:1:7)
     N_grid_FD = 2 .^ (3:1:9)
     # solver options
-    pNewton = IterativeParameters(1e-9, 0, 15)
-    pGCR = IterativeParameters(1e-9, 0, 300)
+    pNewton = IterativeParameters(1e-9, 0, 20)
+    pGCR = IterativeParameters(1e-9, 0, 150)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # configurations for reference solutions
     pSolverRef =
@@ -405,12 +405,12 @@ end
 
 function compare_quadrature(pStackups, tlist, qlist, N_grid, discretization, benchmark)
     # energy discretization sweep
-    N_unitspace = unique(Int.(round.(2 .^ range(4, 6, 7))))
+    N_unitspace = unique(Int.(round.(2 .^ range(4.5, 7, 7))))
     N_monieneven = unique(Int.(round.(2 .^ range(2, 6, 7))))
     N_monien = unique(Int.(round.(2 .^ range(2, 5, 7))))
-    N_monienfrac = unique(Int.(round.(2 .^ range(1, 4.5, 7))))
+    N_monienfrac = unique(Int.(round.(2 .^ range(1, 4.3, 7))))
     # solver options
-    pNewton = IterativeParameters(1e-9, 0, 15)
+    pNewton = IterativeParameters(1e-9, 0, 20)
     pGCR = IterativeParameters(1e-9, 0, 500)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # configurations for reference solutions
@@ -507,6 +507,8 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                         )
                         push!(errors[key], error[istack, isolve, ti, qi])
                         if isnothing(performance[istack, isolve, ti])
+                            push!(time[key], NaN)
+                            push!(memory[key], NaN)
                             continue
                         end
                         push!(
@@ -520,8 +522,6 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                             length(tlist) / length(qlist),
                         )
                     end
-                    println("errors = ", errors)
-                    println("size = ", size)
                     for i = 1:length(sweeps)
                         plot!(
                             p,
@@ -579,12 +579,12 @@ function plot_benchmark(fname, benchmarked, vs_memory)
 end
 
 function fig2_gendata(benchmark = true)
-    N_energy = 10
+    N_energy = 5
     quadrature = :monienfrac
     compare_discretization(
         [make_stackups()[1]],
         [0.01, 0.1, 0.5],
-        collect(range(0, 0.5, 10)),
+        collect(range(0, 0.1, 10)),
         N_energy,
         quadrature,
         benchmark,
@@ -597,7 +597,7 @@ function fig3_gendata(benchmark = true)
     compare_quadrature(
         [make_stackups()[1]],
         [0.01, 0.1, 0.5],
-        collect(range(0, 0.5, 10)),
+        collect(range(0, 0.1, 10)),
         N_grid,
         discretization,
         benchmark,
@@ -606,9 +606,9 @@ end
 
 function fig2()
     # compare discretization (ultraspherical spectral vs finite difference)
-    p = plot_benchmark("data/error_discretization_2025-06-13T11:15:59.673.jld2", true, true)
-    resize_fig!(p, (6, 8))
-    plot!(p, dpi = 600)
-    savefig("images/fig2.pdf")
+    p = plot_benchmark("data/error_discretization_2025-06-22T14:43:09.069.jld2", true, true)
+    #resize_fig!(p, (6, 8))
+    #plot!(p, dpi = 600)
+    #savefig("images/fig2.pdf")
     return p
 end
