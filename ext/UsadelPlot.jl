@@ -55,6 +55,31 @@ function Usadel.plot_def_f_sin_theta(
 end
 
 """
+    function Usadel.plot_def_f_delta(
+        delta::Array{Float64},
+        theta::Array{Float64},
+        t::Float64,
+        ie::Int,
+        layer::Int,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Array{Float64}
+
+Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\Delta``
+"""
+function Usadel.plot_def_f_delta(
+    delta::Array{Float64},
+    theta::Array{Float64},
+    t::Float64,
+    ie::Int,
+    layer::Int,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Array{Float64}
+    return delta
+end
+
+"""
     function Usadel.plot_def_f_d2_theta(
         delta::Array{Float64},
         theta::Array{Float64},
@@ -113,15 +138,15 @@ function Usadel.plot_def_f_sc_summand(
     pStackup::StackupParameters,
 )::Array{Float64}
     omega_n = pi * t * (2 * pSolver.energies[ie] - 1)
+    weight = pSolver.matsubara_weights[ie]
     temp = Vector{Float64}(undef, pSolver.N_grid)
     temp .= NaN
     if pStackup.is_N[layer]
         return temp
     end
-    #for nx = 2:pSolver.N_grid-1
     for nx = 1:pSolver.N_grid
-        #temp[nx] = delta[nx-1] / omega_n - sin.(theta[nx])
-        temp[nx] = delta[nx] - omega_n * sin.(theta[nx])
+        temp[nx] = weight * (delta[nx] / omega_n - sin.(theta[nx]))
+        #temp[nx] = delta[nx] - omega_n * sin.(theta[nx])
     end
     return temp
 end
@@ -394,7 +419,8 @@ function Usadel.plot_dos!(
     end
     if heatmap_mode != :none
         crange = range(0, maximum(dos_slice), length = 50)
-        xticks = [0, round(crange[end])]
+        println(crange)
+        xticks = [0, floor(crange[end])]
         heatmap!(
             p,
             crange,

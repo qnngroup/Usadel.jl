@@ -104,6 +104,32 @@ function usadel_jacobian(
 end
 
 """
+    function _quad_interpolate(
+        left_bulk::Float64,
+        center_bulk::Float64,
+        right_bulk::Float64,
+        width::Float64,
+        x_n::Vector{Float64},
+    )::Vector{Float64}
+
+Generates values of 2nd-order interpolating polynomial that
+takes on the values left (-width), center (0), right (width).
+"""
+function _quad_interpolate(
+    left_bulk::Float64,
+    center_bulk::Float64,
+    right_bulk::Float64,
+    x_n::Vector{Float64},
+)::Vector{Float64}
+    left = (left_bulk + center_bulk) / 2
+    right = (right_bulk + center_bulk) / 2
+    center = center_bulk
+    a = -(2 * center - left - right) / 2
+    b = (right - left) / 2
+    return a * (x_n .^ 2) .+ b * x_n .+ center
+end
+
+"""
     function generate_uinit(
         t::Float64,
         pSolver::SolverParameters,
@@ -125,11 +151,62 @@ function generate_uinit(
 )::Vector{Float64}
     N_g = pSolver.N_grid
     N_e = pSolver.N_energy
-    delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(size_delta(pSolver, pStackup))
-    theta = (pi / 4) * ones(N_g * N_e)
+    N_d = size_delta(pSolver, pStackup)
+    delta = zeros(N_d, pStackup.num_S)
+    delta_bulk = zeros(pStackup.num_layer)
+    theta = zeros(N_g * N_e, pStackup.num_layer)
+    theta_bulk = zeros(N_e, pStackup.num_layer)
+    omega_n = pi * t * (2 * pSolver.energies .- 1)
+    # delta_bulk
+    for layer = 1:pStackup.num_layer
+        t_eff = t / pStackup.Tr[layer]
+        if pStackup.is_N[layer] | (t_eff > 1)
+            delta_bulk[layer] = 0
+        else
+            delta_bulk[layer] = 1.764 * tanh(1.74 * sqrt(1 / t_eff - 1))
+        end
+    end
+    # theta_bulk
+    for layer = 1:pStackup.num_layer
+        t_eff = t / pStackup.Tr[layer]
+        if ((layer == 1) | (layer == pStackup.num_layer)) & (delta_bulk[layer] == 0)
+            theta_bulk[:, layer] = asin.(omega_n[1] ./ omega_n) / 2
+        else
+            theta_bulk[:, layer] =
+                asin.(delta_bulk[layer] ./ sqrt.(delta_bulk[layer]^2 .+ omega_n .^ 2))
+        end
+    end
+    # delta, theta
+    x_n = pSolver.use_spectral ? chebyshev_nodes(N_g) : collect(range(-1, 1, N_g))
+    delta_idx = 1
+    for layer = 1:pStackup.num_layer
+        if !pStackup.is_N[layer]
+            delta[:, delta_idx] = _quad_interpolate(
+                delta_bulk[max(layer - 1, 1)],
+                delta_bulk[layer],
+                delta_bulk[min(layer + 1, pStackup.num_S)],
+                x_n,
+            )
+            delta_idx += 1
+        end
+        for ne = 1:N_e
+            theta[(ne-1)*N_g+1:ne*N_g, layer] = _quad_interpolate(
+                theta_bulk[ne, max(layer - 1, 1)],
+                theta_bulk[ne, layer],
+                theta_bulk[ne, min(layer + 1, pStackup.num_layer)],
+                x_n,
+            )
+        end
+    end
+    #delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(size_delta(pSolver, pStackup))
+    #theta = kron(1/(1-t) ./ (1/(1-t) .+ pSolver.energies .- 0.5), ones(N_g))
+    #theta = ones(N_g * N_e)
+    #delta = repeat(1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_d), 1, pStackup.num_S)
     return generate_uhat!(
-        repeat(delta, 1, pStackup.num_S),
-        repeat(theta, 1, pStackup.num_layer),
+        delta,
+        theta,
+        #repeat(delta, 1, pStackup.num_S),
+        #repeat(theta, 1, pStackup.num_layer),
         pSolver,
         pStackup,
     )

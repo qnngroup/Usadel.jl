@@ -69,10 +69,10 @@ function solve_matsubara(
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 20)
-    pGCR = IterativeParameters(1e-9, 0, 500)
+    pGCR = IterativeParameters(1e-9, 0, 1000)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-8, true)
     # simulation parameters
-    N_energy = 10
+    N_energy = 20
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
     u, _, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
@@ -195,10 +195,10 @@ function solve_sns_theta(
     #s2_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0 / 1.76)
     s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
     s1 = Material(6.5e28, 4.0e-6, 4 * s0.xi, 9.0)
-    s2 = Material(2.5e28, 1.0e-5, 3 * s0.xi, 4.0)
-    n = Material(5.4e29, 2.0e-7, 4 * s0.xi, 0.0)
-    pStackup = StackupParameters([s1, s2, n], [10.0, 10.0])
-    #pStackup = StackupParameters([s1, s2], [10.0])
+    s2 = Material(5.5e28, 8.0e-6, 3 * s0.xi, 6.0)
+    n = Material(5.4e29, 2.0e-7, 2 * s0.xi, 0.0)
+    pStackup = StackupParameters([s1, n, s2], [1.0, 2.0])
+    #pStackup = StackupParameters([s1, s2], [1.0])
     N_grid = 128
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
@@ -314,7 +314,7 @@ to plot the imaginary-axis solution ``\\Theta``.
 """
 function example_theta()
     p = plot_theta(
-        0.5,
+        0.9,
         0.0,
         solve_sns_theta,
         :ultraspherical,
@@ -347,7 +347,7 @@ self-consistency equation.
 """
 function example_summand_convergence()
     p = plot_theta(
-        0.5,
+        0.1,
         0.0,
         solve_sns_theta,
         :ultraspherical,
@@ -372,7 +372,7 @@ function example_summand_convergence()
         legend = false,
         size = (300, 500),
         yticks = 10.0 .^ (-15:1:1),
-        xticks = 10.0 .^ (0:1:6),
+        xticks = 10.0 .^ (0:1:10),
     )
 end
 

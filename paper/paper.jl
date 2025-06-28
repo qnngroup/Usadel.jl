@@ -17,9 +17,15 @@ using Plots.PlotMeasures
 function make_stackups()
     s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
     s1 = Material(6.5e28, 4.0e-6, 4 * s0.xi, 9.0)
+    s1s = Material(6.5e28, 4.0e-6, 1 * s0.xi, 9.0)
     s2 = Material(2.5e28, 1.0e-5, 3 * s0.xi, 4.0)
+    s2s = Material(5.5e28, 6.0e-6, 1 * s0.xi, 4.0)
     n = Material(5.4e29, 4.0e-7, 2 * s0.xi, 0.0)
-    pStackups = [StackupParameters([s1, n, s2], [1.0, 2.0]), StackupParameters([s0], [0.0])]
+    pStackups = [
+        StackupParameters([s1, n, s2], [1.0, 2.0]),
+        StackupParameters([s1s, s2s], [1.0, 2.0]),
+        StackupParameters([s0], [0.0]),
+    ]
     return pStackups
 end
 
@@ -46,7 +52,7 @@ function fig1_setup()
     pNewton = IterativeParameters(1e-9, 0, 15)
     pGCR = IterativeParameters(1e-9, 0, 100)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
-    N_grid = 32
+    N_grid = 64
     N_energy = 10
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
     tlist = [0.09]
@@ -55,8 +61,28 @@ function fig1_setup()
     #
     stackups = make_stackups()
     pStackup = stackups[1]
+    println("solving on imaginary axis")
     u, _, _, _, _ = solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
-    return u, pSolver, pStackup, tlist, qlist
+    Elist = [
+        range(0.001, 0.07, 5)
+        range(0.07, 0.15, 20)
+        range(0.15, 0.5, 20)
+        range(0.5, 0.8, 70)
+        range(0.8, 1.7, 50)
+        range(1.7, 2.5, 70)
+        range(2.5, 5, 50)
+    ]
+    println("solving on real axis")
+    pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, :ultraspherical)
+    theta, _, _ = solve_theta_realaxis(
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
+        tlist,
+        qlist,
+        pSolverReAx,
+        pStackup,
+        false,
+    )
+    return u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist
 end
 
 function fig1a(u, pSolver, pStackup, tlist, qlist)
@@ -98,20 +124,11 @@ function fig1a(u, pSolver, pStackup, tlist, qlist)
     return p
 end
 
-function fig1b(u, pSolver, pStackup, tlist, qlist)
-    Elist = collect(range(0.01, 2.5, 40))
+function fig1b(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     current = calculate_current(u, tlist, qlist, pSolver, pStackup)
-    pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, :ultraspherical)
-    theta, _, _ = solve_theta_realaxis(
-        u[Usadel.slice_delta(pSolver, pStackup), :, :],
-        tlist,
-        qlist,
-        pSolverReAx,
-        pStackup,
-        false,
-    )
     p = plot()
     plot!(p, yticks = [0, 1, 2])
+    plot!(p, ylim = (0, 2.5))
     annotate!(
         p,
         1.5,
@@ -152,28 +169,9 @@ function fig1b(u, pSolver, pStackup, tlist, qlist)
     return p
 end
 
-function fig1c(u, pSolver, pStackup, tlist, qlist)
-    #Elist = collect(range(0.001, 5, 50))
-    Elist = [
-        range(0.001, 0.07, 5)
-        range(0.07, 0.15, 20)
-        range(0.15, 0.5, 20)
-        range(0.5, 0.8, 70)
-        range(0.8, 1.7, 50)
-        range(1.7, 1.9, 20)
-        range(1.9, 5, 50)
-    ]
-    current = calculate_current(u, tlist, qlist, pSolver, pStackup)
-    pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, :ultraspherical)
-    theta, _, _ = solve_theta_realaxis(
-        u[Usadel.slice_delta(pSolver, pStackup), :, :],
-        tlist,
-        qlist,
-        pSolverReAx,
-        pStackup,
-        false,
-    )
+function fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     p = plot()
+    current = calculate_current(u, tlist, qlist, pSolver, pStackup)
     xselect = [1, Int(floor(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
     n_color = Int(floor(1.3 * length(qlist)))
     colors = palette(cgrad(:ice), n_color, rev = false)[1:length(qlist)]
@@ -218,7 +216,7 @@ end
 
 function fig1()
     println("setting up fig1")
-    u, pSolver, pStackup, tlist, qlist = fig1_setup()
+    u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist = fig1_setup()
     println("plotting imaginary theta")
     pa = fig1a(u, pSolver, pStackup, tlist, qlist)
     plot!(
@@ -229,14 +227,11 @@ function fig1()
         left_margin = -2mm,
         yticks = ([0, pi / 4, pi / 2], [L"0", L"\frac{\pi}{4}", L"\frac{\pi}{2}"]),
     )
-    println("doing analytical continuation and plotting DOS vs x")
-    pb = fig1b(u, pSolver, pStackup, tlist, qlist)
+    println("plotting DOS vs x")
+    pb = fig1b(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     plot!(pb, title = "", colorbar = false, left_margin = -2mm, bottom_margin = -2mm)
-    #plot!(yticks = ([0:1:2;], [0, 1, 2]))
-    println(
-        "doing analytical continuation and plotting DOS at a few x for different currents",
-    )
-    pc = fig1c(u, pSolver, pStackup, tlist, qlist)
+    println("plotting DOS at a few x for different currents")
+    pc = fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     plot!(pc, ylim = (0, 4.7), bottom_margin = -2mm, right_margin = -2mm)
     p = plot(pa, pb, pc, layout = @layout [[a{0.4h}; b{0.6h}] c{0.37w}])
     resize_fig!(p, (6, 8))
@@ -325,7 +320,7 @@ function run_benchmark(
                                 norm_ref += norm(theta_ref[1:pSolver.N_grid, layer], 2)
                             end
                         else
-                            # interpolate reference onto grid
+                            # interpolate reference onto grid by directly evaluating Chebyshev expansion of reference
                             x_fd = collect(range(-1, 1, pSolver.N_grid))
                             for layer = 1:pStackup.num_layer
                                 interp_ref = chebyshev_arb_values(theta_ref[:, layer], x_fd)
@@ -405,17 +400,17 @@ end
 
 function compare_quadrature(pStackups, tlist, qlist, N_grid, discretization, benchmark)
     # energy discretization sweep
-    N_unitspace = unique(Int.(round.(2 .^ range(4.5, 7, 7))))
+    N_unitspace = unique(Int.(round.(2 .^ range(4.5, 8, 7))))
     N_monieneven = unique(Int.(round.(2 .^ range(2, 6, 7))))
     N_monien = unique(Int.(round.(2 .^ range(2, 5, 7))))
-    N_monienfrac = unique(Int.(round.(2 .^ range(1, 4.3, 7))))
+    N_monienfrac = unique(Int.(round.(2 .^ range(1, 4.7, 7))))
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 20)
     pGCR = IterativeParameters(1e-9, 0, 500)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # configurations for reference solutions
     pSolverRef =
-        SolverParameters(N_grid, 4 + N_monienfrac[end], pJFNK, discretization, :monienfrac)
+        SolverParameters(N_grid, 8 + N_monienfrac[end], pJFNK, discretization, :monienfrac)
     # generate solver trials
     pSolverTrials = Array{SolverParameters}(
         undef,
@@ -437,7 +432,7 @@ function compare_quadrature(pStackups, tlist, qlist, N_grid, discretization, ben
         pSolverTrials[n] = SolverParameters(N_grid, N, pJFNK, discretization, :monieneven)
         n += 1
     end
-    for N in N_monieneven
+    for N in N_unitspace
         pSolverTrials[n] = SolverParameters(N_grid, N, pJFNK, discretization, :unitspace)
         n += 1
     end
@@ -582,7 +577,7 @@ function fig2_gendata(benchmark = true)
     N_energy = 5
     quadrature = :monienfrac
     compare_discretization(
-        [make_stackups()[1]],
+        [make_stackups()[2]],
         [0.01, 0.1, 0.5],
         collect(range(0, 0.1, 10)),
         N_energy,
@@ -592,11 +587,11 @@ function fig2_gendata(benchmark = true)
 end
 
 function fig3_gendata(benchmark = true)
-    N_grid = 128
+    N_grid = 256
     discretization = :ultraspherical
     compare_quadrature(
-        [make_stackups()[1]],
-        [0.01, 0.1, 0.5],
+        [make_stackups()[2]],
+        [0.001, 0.01, 0.1],#, 0.5],
         collect(range(0, 0.1, 10)),
         N_grid,
         discretization,
