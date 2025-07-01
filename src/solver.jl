@@ -106,27 +106,41 @@ end
 """
     function _quad_interpolate(
         left_bulk::Float64,
-        center_bulk::Float64,
+        extremum_bulk::Float64,
         right_bulk::Float64,
         width::Float64,
         x_n::Vector{Float64},
     )::Vector{Float64}
 
 Generates values of 2nd-order interpolating polynomial that
-takes on the values left (-width), center (0), right (width).
+takes on the values left (-width) and right (width) and extremum.
 """
 function _quad_interpolate(
     left_bulk::Float64,
-    center_bulk::Float64,
+    extremum_bulk::Float64,
     right_bulk::Float64,
     x_n::Vector{Float64},
 )::Vector{Float64}
-    left = (left_bulk + center_bulk) / 2
-    right = (right_bulk + center_bulk) / 2
-    center = center_bulk
-    a = -(2 * center - left - right) / 2
+    left = (left_bulk + extremum_bulk) / 2
+    right = (right_bulk + extremum_bulk) / 2
+    extremum = extremum_bulk
     b = (right - left) / 2
-    return a * (x_n .^ 2) .+ b * x_n .+ center
+    b0 = left + right - 2 * extremum
+    if (abs(extremum - left) < 1e-12) | (abs(extremum - right) < 1e-12)
+        a = b0 / 4
+    else
+        if extremum > max(left, right)
+            a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
+        else
+            a = (b0 + sqrt(b0^2 - 4 * b^2)) / 4
+        end
+    end
+    if a == 0
+        c = extremum
+    else
+        c = extremum + b^2 / (4a)
+    end
+    return a * (x_n .^ 2) .+ b * x_n .+ c
 end
 
 """
@@ -163,18 +177,15 @@ function generate_uinit(
         if pStackup.is_N[layer] | (t_eff > 1)
             delta_bulk[layer] = 0
         else
-            delta_bulk[layer] = 1.764 * tanh(1.74 * sqrt(1 / t_eff - 1))
+            delta_bulk[layer] =
+                1.764 * pStackup.Tr[layer] * tanh(1.74 * sqrt(1 / t_eff - 1))
         end
     end
     # theta_bulk
     for layer = 1:pStackup.num_layer
-        t_eff = t / pStackup.Tr[layer]
-        if ((layer == 1) | (layer == pStackup.num_layer)) & (delta_bulk[layer] == 0)
-            theta_bulk[:, layer] = asin.(omega_n[1] ./ omega_n) / 2
-        else
-            theta_bulk[:, layer] =
-                asin.(delta_bulk[layer] ./ sqrt.(delta_bulk[layer]^2 .+ omega_n .^ 2))
-        end
+        # use zero temperature theta guess
+        delta0 = 1.764 * pStackup.Tr[layer]
+        theta_bulk[:, layer] = asin.(delta0 ./ sqrt.(delta0^2 .+ omega_n .^ 2))
     end
     # delta, theta
     x_n = pSolver.use_spectral ? chebyshev_nodes(N_g) : collect(range(-1, 1, N_g))
@@ -198,18 +209,7 @@ function generate_uinit(
             )
         end
     end
-    #delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(size_delta(pSolver, pStackup))
-    #theta = kron(1/(1-t) ./ (1/(1-t) .+ pSolver.energies .- 0.5), ones(N_g))
-    #theta = ones(N_g * N_e)
-    #delta = repeat(1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_d), 1, pStackup.num_S)
-    return generate_uhat!(
-        delta,
-        theta,
-        #repeat(delta, 1, pStackup.num_S),
-        #repeat(theta, 1, pStackup.num_layer),
-        pSolver,
-        pStackup,
-    )
+    return generate_uhat!(delta, theta, pSolver, pStackup)
 end
 
 """
