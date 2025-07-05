@@ -23,7 +23,7 @@ function make_stackups()
     n = Material(5.4e29, 4.0e-7, 2 * s0.xi, 0.0)
     pStackups = [
         StackupParameters([s1, n, s2], [1.0, 2.0]),
-        StackupParameters([s1s, s2s], [1.0, 2.0]),
+        StackupParameters([s1s, s2s], [1.0]),
         StackupParameters([s0], [0.0]),
     ]
     return pStackups
@@ -403,14 +403,19 @@ function compare_quadrature(pStackups, tlist, qlist, N_grid, discretization, ben
     N_unitspace = unique(Int.(round.(2 .^ range(4.5, 8, 7))))
     N_monieneven = unique(Int.(round.(2 .^ range(2, 6, 7))))
     N_monien = unique(Int.(round.(2 .^ range(2, 5, 7))))
-    N_monienfrac = unique(Int.(round.(2 .^ range(1, 4.7, 7))))
+    N_monienfrac = unique(Int.(round.(2 .^ range(1, 5, 7))))
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 20)
     pGCR = IterativeParameters(1e-9, 0, 500)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # configurations for reference solutions
-    pSolverRef =
-        SolverParameters(N_grid, 8 + N_monienfrac[end], pJFNK, discretization, :monienfrac)
+    pSolverRef = SolverParameters(
+        N_grid,
+        Int(N_monienfrac[end] + 8),
+        pJFNK,
+        discretization,
+        :monienfrac,
+    )
     # generate solver trials
     pSolverTrials = Array{SolverParameters}(
         undef,
@@ -587,11 +592,11 @@ function fig2_gendata(benchmark = true)
 end
 
 function fig3_gendata(benchmark = true)
-    N_grid = 256
+    N_grid = 512
     discretization = :ultraspherical
     compare_quadrature(
         [make_stackups()[2]],
-        [0.001, 0.01, 0.1],#, 0.5],
+        [0.001, 0.01, 0.1, 0.5],
         collect(range(0, 0.1, 10)),
         N_grid,
         discretization,
