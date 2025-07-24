@@ -121,8 +121,8 @@ function _quad_interpolate(
     right_bulk::Float64,
     x_n::Vector{Float64},
 )::Vector{Float64}
-    left = (left_bulk + extremum_bulk) / 2
-    right = (right_bulk + extremum_bulk) / 2
+    left = left_bulk#(left_bulk + extremum_bulk) / 2
+    right = right_bulk#(right_bulk + extremum_bulk) / 2
     extremum = extremum_bulk
     b = (right - left) / 2
     b0 = left + right - 2 * extremum
@@ -130,9 +130,9 @@ function _quad_interpolate(
         a = b0 / 4
     else
         if extremum > max(left, right)
-            a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
+            a = (b0 - abs(sqrt(b0^2 - 4 * b^2 + 0im))) / 4
         else
-            a = (b0 + sqrt(b0^2 - 4 * b^2)) / 4
+            a = (b0 + abs(sqrt(b0^2 - 4 * b^2 + 0im))) / 4
         end
     end
     if a == 0
@@ -171,75 +171,81 @@ function generate_uinit(
     theta = zeros(N_g * N_e, pStackup.num_layer)
     theta_bulk = zeros(N_e, pStackup.num_layer)
     omega_n = pi * t * (2 * pSolver.energies .- 1)
-    # delta_bulk
+    # estimate bulk values for delta
     for layer = 1:pStackup.num_layer
         t_eff = t / pStackup.Tr[layer]
-        if pStackup.is_N[layer] | (t_eff > 1)
+        if pStackup.is_N[layer] || t_eff > 1
             delta_bulk[layer] = 0
         else
             delta_bulk[layer] =
                 1.764 * pStackup.Tr[layer] * tanh(1.74 * sqrt(1 / t_eff - 1))
         end
     end
-    # theta_bulk
-    for layer = 1:pStackup.num_layer
-        t_eff = t / pStackup.Tr[layer]
-        theta_bulk[:, layer] =
-            asin.(delta_bulk[layer] ./ sqrt.(delta_bulk[layer]^2 .+ omega_n .^ 2))
-    end
-    # delta, theta
     x_n = pSolver.use_spectral ? chebyshev_nodes(N_g) : collect(range(-1, 1, N_g))
     delta_idx = 1
+    theta_intf = zeros(2, N_e)
     for layer = 1:pStackup.num_layer
+        interface_layers =
+            [[max(layer - 1, 1), layer], [layer, min(layer + 1, pStackup.num_layer)]]
+        # from Martinis
+        for interface = 1:2
+            layers = interface_layers[interface]
+            if pStackup.Tr[layers[1]] > pStackup.Tr[layers[2]]
+                s_layer = layers[1]
+                n_layer = layers[2]
+            else
+                s_layer = layers[2]
+                n_layer = layers[1]
+            end
+            dn_s = pStackup.l[s_layer] * pStackup.Nr[s_layer]
+            dn_n = pStackup.l[n_layer] * pStackup.Nr[n_layer]
+            alpha = dn_n / dn_s
+            if (layer == 1 && interface == 1) ||
+               (layer == pStackup.num_layer && interface == 2)
+                tau = -1
+                delta_intf = -1
+            else
+                gamma_idx = interface == 1 ? layer - 1 : layer
+                delta_intf = delta_bulk[s_layer] * (1 / (1.13 * (1 + 1 / alpha)))^alpha
+                if delta_intf == 0
+                    # small offset that will make Theta nonzero, otherwise solver struggles to converge
+                    delta_intf = 1e-6
+                end
+                tau =
+                    pStackup.Nr[layers[1]] / pStackup.gamma[gamma_idx] *
+                    (1 / dn_s + 1 / dn_n)
+            end
+            for ne = 1:N_e
+                if tau >= 0
+                    theta_intf[interface, ne] =
+                        asin(delta_intf / sqrt(delta_intf^2 + omega_n[ne]^2))
+                    (
+                        1 -
+                        pStackup.l[layers[interface]] * pStackup.Nr[layers[interface]] /
+                        (dn_s + dn_n) * 1 / (1 + omega_n[ne] / tau)
+                    )
+                else
+                    theta_intf[interface, ne] =
+                        asin(delta_bulk[layer] / sqrt(delta_bulk[layer]^2 + omega_n[ne]^2))
+                end
+            end
+        end
+        # interpolate theta
+        for ne = 1:N_e
+            theta_middle =
+                asin(delta_bulk[layer] / sqrt(delta_bulk[layer]^2 + omega_n[ne]^2))
+            theta[(ne-1)*N_g+1:ne*N_g, layer] =
+                _quad_interpolate(theta_intf[1, ne], theta_middle, theta_intf[2, ne], x_n)
+        end
+        # interpolate delta 
         if !pStackup.is_N[layer]
             delta[:, delta_idx] = _quad_interpolate(
-                delta_bulk[max(layer - 1, 1)],
+                0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[1][1]]),
                 delta_bulk[layer],
-                delta_bulk[min(layer + 1, pStackup.num_layer)],
+                0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[2][2]]),
                 x_n,
             )
             delta_idx += 1
-        end
-        for ne = 1:N_e
-            # from Martinis
-            if layer == 1
-                theta_left = theta_bulk[ne, layer]
-            else
-                dl = pStackup.l[layer-1]
-                dr = pStackup.l[layer]
-                nl = pStackup.Nr[layer-1]
-                nr = pStackup.Nr[layer]
-                # approximation based on Martinis, neglecting some terms
-                alpha = dl * nl / (dr * nr)
-                delta_interface = delta_bulk[layer-1] * (1 / (1.13 * (1 + 1 / alpha)))^alpha
-                tau = 1 / pStackup.gamma[layer-1] * (1 / dl + nl / (nr * dr))
-                theta_left =
-                    asin(delta_interface / sqrt(delta_interface^2 + omega_n[ne]^2)) *
-                    (1 - dl * nl / (dl * nl + dr * nr) * 1 / (1 + omega_n[ne] / tau))
-            end
-            if layer == pStackup.num_layer
-                theta_right = theta_bulk[ne, layer]
-            else
-                dl = pStackup.l[layer]
-                dr = pStackup.l[layer+1]
-                nl = pStackup.Nr[layer]
-                nr = pStackup.Nr[layer+1]
-                # approximation based on Martinis, neglecting some terms
-                alpha = dl * nl / (dr * nr)
-                delta_interface = delta_bulk[layer] * (1 / (1.13 * (1 + 1 / alpha)))^alpha
-                tau = 1 / pStackup.gamma[layer] * (1 / dl + nl / (nr * dr))
-                theta_right =
-                    asin(delta_interface / sqrt(delta_interface^2 + omega_n[ne]^2)) *
-                    (1 - dl * nl / (dl * nl + dr * nr) * 1 / (1 + omega_n[ne] / tau))
-            end
-            theta[(ne-1)*N_g+1:ne*N_g, layer] = _quad_interpolate(
-                #theta_bulk[ne, max(layer - 1, 1)],
-                theta_left,
-                theta_bulk[ne, layer],
-                theta_right,
-                #theta_bulk[ne, min(layer + 1, pStackup.num_layer)],
-                x_n,
-            )
         end
     end
     return generate_uhat!(delta, theta, pSolver, pStackup)
@@ -415,7 +421,9 @@ function solve_usadel_matsubara(
                     error_msg = "did not converge for t = $(t), q = $(q)"
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
                     error_msg *= "newton err = $(newton_err[ti, qi])"
-                    error(error_msg)
+                    #error(error_msg)
+                    println(error_msg)
+                    return u, false, q_steps, gcr_iter, newton_err
                 end
                 # finish progress bar so it finishes at 100%
                 for i = qi+1:length(qlist)
