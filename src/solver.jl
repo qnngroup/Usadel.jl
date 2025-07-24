@@ -183,9 +183,9 @@ function generate_uinit(
     end
     # theta_bulk
     for layer = 1:pStackup.num_layer
-        # use zero temperature theta guess
-        delta0 = 1.764 * pStackup.Tr[layer]
-        theta_bulk[:, layer] = asin.(delta0 ./ sqrt.(delta0^2 .+ omega_n .^ 2))
+        t_eff = t / pStackup.Tr[layer]
+        theta_bulk[:, layer] =
+            asin.(delta_bulk[layer] ./ sqrt.(delta_bulk[layer]^2 .+ omega_n .^ 2))
     end
     # delta, theta
     x_n = pSolver.use_spectral ? chebyshev_nodes(N_g) : collect(range(-1, 1, N_g))
@@ -195,16 +195,49 @@ function generate_uinit(
             delta[:, delta_idx] = _quad_interpolate(
                 delta_bulk[max(layer - 1, 1)],
                 delta_bulk[layer],
-                delta_bulk[min(layer + 1, pStackup.num_S)],
+                delta_bulk[min(layer + 1, pStackup.num_layer)],
                 x_n,
             )
             delta_idx += 1
         end
         for ne = 1:N_e
+            # from Martinis
+            if layer == 1
+                theta_left = theta_bulk[ne, layer]
+            else
+                dl = pStackup.l[layer-1]
+                dr = pStackup.l[layer]
+                nl = pStackup.Nr[layer-1]
+                nr = pStackup.Nr[layer]
+                # approximation based on Martinis, neglecting some terms
+                alpha = dl * nl / (dr * nr)
+                delta_interface = delta_bulk[layer-1] * (1 / (1.13 * (1 + 1 / alpha)))^alpha
+                tau = 1 / pStackup.gamma[layer-1] * (1 / dl + nl / (nr * dr))
+                theta_left =
+                    asin(delta_interface / sqrt(delta_interface^2 + omega_n[ne]^2)) *
+                    (1 - dl * nl / (dl * nl + dr * nr) * 1 / (1 + omega_n[ne] / tau))
+            end
+            if layer == pStackup.num_layer
+                theta_right = theta_bulk[ne, layer]
+            else
+                dl = pStackup.l[layer]
+                dr = pStackup.l[layer+1]
+                nl = pStackup.Nr[layer]
+                nr = pStackup.Nr[layer+1]
+                # approximation based on Martinis, neglecting some terms
+                alpha = dl * nl / (dr * nr)
+                delta_interface = delta_bulk[layer] * (1 / (1.13 * (1 + 1 / alpha)))^alpha
+                tau = 1 / pStackup.gamma[layer] * (1 / dl + nl / (nr * dr))
+                theta_right =
+                    asin(delta_interface / sqrt(delta_interface^2 + omega_n[ne]^2)) *
+                    (1 - dl * nl / (dl * nl + dr * nr) * 1 / (1 + omega_n[ne] / tau))
+            end
             theta[(ne-1)*N_g+1:ne*N_g, layer] = _quad_interpolate(
-                theta_bulk[ne, max(layer - 1, 1)],
+                #theta_bulk[ne, max(layer - 1, 1)],
+                theta_left,
                 theta_bulk[ne, layer],
-                theta_bulk[ne, min(layer + 1, pStackup.num_layer)],
+                theta_right,
+                #theta_bulk[ne, min(layer + 1, pStackup.num_layer)],
                 x_n,
             )
         end
