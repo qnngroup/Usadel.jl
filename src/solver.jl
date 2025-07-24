@@ -541,7 +541,7 @@ function calculate_current(
             end
             l = pStackup.l[layer] / pStackup.l_tot
             DrNr = pStackup.Dr[layer] * pStackup.Nr[layer]
-            sin2_theta[:, ne, layer] = sin.(theta_layer ./ omega_n) .^ 2 .* (l * DrNr)
+            sin2_theta[:, ne, layer] = sin.(theta_layer) .^ 2 .* (l * DrNr)
         end
     end
     # compute sum
