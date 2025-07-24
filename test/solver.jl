@@ -204,7 +204,7 @@ end
             end
             for quadrature in (:monienfrac, :monien, :monieneven, :unitspace)
                 N_energy =
-                    quadrature == :unitspace ? 100 : quadrature == :monienfrac ? 10 : 30
+                    quadrature == :unitspace ? 300 : quadrature == :monienfrac ? 10 : 30
                 tlist = 10 .^ range(quadrature == :unitspace ? -0.5 : -2, -0.2, N_t)
                 for discretization in (:ultraspherical, :finitedifference)
                     # don't use a lot of grid points for monolayer since the solver
