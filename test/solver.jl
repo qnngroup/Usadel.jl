@@ -106,7 +106,7 @@ function check_matsubara(
         check_gap_fit(
             u,
             tlist,
-            [(1, 1), (pSolver.N_grid - 2, 3)],
+            [(1, 1), (pSolver.N_grid, 3)],
             pSolver,
             pStackup,
             1e-1,
@@ -118,7 +118,7 @@ function check_matsubara(
         check_gap_fit(
             u,
             tlist,
-            collect(zip(1:pSolver.N_grid-2, repeat([1], pSolver.N_grid - 2))),
+            collect(zip(1:pSolver.N_grid, repeat([1], pSolver.N_grid))),
             pSolver,
             pStackup,
             5e-2,
@@ -159,12 +159,12 @@ function check_realaxis(
         check_dos(
             u,
             theta,
-            [(1, 1), (pSolver.N_grid - 2, 3)],
+            [(1, 1), (pSolver.N_grid, 3)],
             pSolver,
             pSolverReAx,
             pStackup,
-            5e-1,
-            5e-1,
+            1e-1,
+            1e-1,
         )
     elseif pStackup.num_layer == 2
         check_dos(u, theta, [(1, 1)], pSolver, pSolverReAx, pStackup, 1e-1, 1e-1)
@@ -204,7 +204,7 @@ end
             end
             for quadrature in (:monienfrac, :monien, :monieneven, :unitspace)
                 N_energy =
-                    quadrature == :unitspace ? 300 : quadrature == :monienfrac ? 10 : 30
+                    quadrature == :unitspace ? 100 : quadrature == :monienfrac ? 10 : 30
                 tlist = 10 .^ range(quadrature == :unitspace ? -0.5 : -2, -0.2, N_t)
                 for discretization in (:ultraspherical, :finitedifference)
                     # don't use a lot of grid points for monolayer since the solver

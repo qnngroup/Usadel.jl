@@ -39,7 +39,7 @@ export solve_theta_realaxis
 export calculate_current
 
 # plotting methods (defined in ext/UsadelPlot.jl)
-function plot_f_theta!() end
+function plot_f!() end
 function plot_def_f_theta() end
 function plot_def_f_delta() end
 function plot_def_f_sin_theta() end
@@ -47,7 +47,7 @@ function plot_def_f_d2_theta() end
 function plot_def_f_sc_summand() end
 function plot_dos!() end
 function plot_iq!() end
-export plot_f_theta!
+export plot_f!
 export plot_def_f_theta
 export plot_def_f_delta
 export plot_def_f_sin_theta

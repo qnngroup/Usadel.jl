@@ -121,8 +121,8 @@ function _quad_interpolate(
     right_bulk::Float64,
     x_n::Vector{Float64},
 )::Vector{Float64}
-    left = left_bulk#(left_bulk + extremum_bulk) / 2
-    right = right_bulk#(right_bulk + extremum_bulk) / 2
+    left = left_bulk
+    right = right_bulk
     extremum = extremum_bulk
     b = (right - left) / 2
     b0 = left + right - 2 * extremum
@@ -130,9 +130,9 @@ function _quad_interpolate(
         a = b0 / 4
     else
         if extremum > max(left, right)
-            a = (b0 - abs(sqrt(b0^2 - 4 * b^2 + 0im))) / 4
+            a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
         else
-            a = (b0 + abs(sqrt(b0^2 - 4 * b^2 + 0im))) / 4
+            a = (b0 + sqrt(b0^2 - 4 * b^2)) / 4
         end
     end
     if a == 0
@@ -184,6 +184,7 @@ function generate_uinit(
     x_n = pSolver.use_spectral ? chebyshev_nodes(N_g) : collect(range(-1, 1, N_g))
     delta_idx = 1
     theta_intf = zeros(2, N_e)
+    delta_intf = zeros(2)
     for layer = 1:pStackup.num_layer
         interface_layers =
             [[max(layer - 1, 1), layer], [layer, min(layer + 1, pStackup.num_layer)]]
@@ -203,13 +204,21 @@ function generate_uinit(
             if (layer == 1 && interface == 1) ||
                (layer == pStackup.num_layer && interface == 2)
                 tau = -1
-                delta_intf = -1
+                delta_intf[interface] = delta_bulk[layer]
             else
                 gamma_idx = interface == 1 ? layer - 1 : layer
-                delta_intf = delta_bulk[s_layer] * (1 / (1.13 * (1 + 1 / alpha)))^alpha
-                if delta_intf == 0
+                delta_intf[interface] =
+                    delta_bulk[s_layer] *
+                    (
+                        pStackup.Nr[s_layer] * pStackup.gamma[gamma_idx] /
+                        pStackup.Nr[layers[1]] / (1.13 * (1 + 1 / alpha))
+                    )^alpha
+                # alternative, heuristic
+                #a = 1 - 1 / (2 + pStackup.gamma[gamma_idx])
+                #delta_intf[interface] = a * delta_bulk[s_layer] + (1 - a) * delta_bulk[n_layer]
+                if delta_intf[interface] == 0
                     # small offset that will make Theta nonzero, otherwise solver struggles to converge
-                    delta_intf = 1e-6
+                    delta_intf[interface] = 1e-6
                 end
                 tau =
                     pStackup.Nr[layers[1]] / pStackup.gamma[gamma_idx] *
@@ -217,8 +226,10 @@ function generate_uinit(
             end
             for ne = 1:N_e
                 if tau >= 0
-                    theta_intf[interface, ne] =
-                        asin(delta_intf / sqrt(delta_intf^2 + omega_n[ne]^2))
+                    theta_intf[interface, ne] = asin(
+                        delta_intf[interface] /
+                        sqrt(delta_intf[interface]^2 + omega_n[ne]^2),
+                    )
                     (
                         1 -
                         pStackup.l[layers[interface]] * pStackup.Nr[layers[interface]] /
@@ -240,9 +251,11 @@ function generate_uinit(
         # interpolate delta 
         if !pStackup.is_N[layer]
             delta[:, delta_idx] = _quad_interpolate(
-                0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[1][1]]),
+                delta_intf[1],
+                #0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[1][1]]),
                 delta_bulk[layer],
-                0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[2][2]]),
+                delta_intf[2],
+                #0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[2][2]]),
                 x_n,
             )
             delta_idx += 1

@@ -152,7 +152,7 @@ function Usadel.plot_def_f_sc_summand(
 end
 
 """
-    function Usadel.plot_f_theta!(
+    function Usadel.plot_f!(
         p::Plots.Plot,
         u::Array{Float64},
         tlist::Vector{Float64},
@@ -168,7 +168,7 @@ end
         linewidth = 1.5,
     )::Nothing
 
-General function to plot ``\\Theta`` and functions of ``\\Theta``.
+General function to plot functions of the unknown vector `u`.
 Pass in an instance of a plot `p`, a solution `u`, list of temperatures and superfluid momenta
 `tlist` and `qlist`, solver parameters `pSolver`, stackup parameters `pStackup`.
 If `vs_energy`, will use ``\\omega_n`` for the x axis, otherwise uses ``x``.
@@ -179,7 +179,7 @@ If `logscale`, will logscale the y axis. `f` must be a function with the followi
 See [plot\\_def\\_f\\_sc\\_summand](@ref) for an example. Set the ylabel with `custom_ylabel`,
 and set the color palette with `colors`.
 """
-function Usadel.plot_f_theta!(
+function Usadel.plot_f!(
     p::Plots.Plot,
     u::Array{Float64},
     tlist::Vector{Float64},
