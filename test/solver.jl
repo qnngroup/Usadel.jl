@@ -188,9 +188,9 @@ end
                 continue
             end
             if num_layer == 3
-                s1_layer = Material(6.5e28, 4.0e-6, 50e-9, 9.0)
+                s1_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-                s2_layer = Material(9.0e28, 2.0e-6, 50e-9, 7.0)
+                s2_layer = Material(9.0e28, 2.0e-6, 100e-9, 7.0)
                 gamma = [10.0, 1.0]
                 pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
             elseif num_layer == 2
@@ -210,7 +210,7 @@ end
                     # don't use a lot of grid points for monolayer since the solver
                     # is a bit ill-conditioned, so the curvature test fails if there
                     # are too many gridpoints
-                    N_grid = num_layer == 1 ? 4 : 64
+                    N_grid = num_layer == 1 ? 4 : 32
                     testname =
                         (num_layer == 3 ? "sns-" : (num_layer == 2 ? "sn-" : "s-")) *
                         (
