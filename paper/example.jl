@@ -69,7 +69,7 @@ function solve_matsubara(
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 20)
-    pGCR = IterativeParameters(1e-9, 0, 1000)
+    pGCR = IterativeParameters(1e-9, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-8, true)
     # simulation parameters
     N_energy = 40
@@ -321,7 +321,7 @@ function example_theta()
         solve_sns_theta,
         :ultraspherical,
         :monienfrac,
-        (p, u, t, q, pSolver, pStackup) -> plot_f_theta!(
+        (p, u, t, q, pSolver, pStackup) -> plot_f!(
             p,
             u,
             t,
@@ -354,7 +354,7 @@ function example_summand_convergence()
         solve_sns_theta,
         :ultraspherical,
         :monienfrac,
-        (p, u, t, q, pSolver, pStackup) -> plot_f_theta!(
+        (p, u, t, q, pSolver, pStackup) -> plot_f!(
             p,
             u,
             t,

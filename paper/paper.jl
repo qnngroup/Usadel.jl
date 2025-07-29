@@ -98,7 +98,7 @@ function fig1a(u, pSolver, pStackup, tlist, qlist)
         )
     end
     colors = palette(cgrad(:OrRd), pSolver.N_energy, rev = true)[1:pSolver.N_energy]
-    plot_f_theta!(
+    plot_f!(
         p,
         u,
         tlist,
