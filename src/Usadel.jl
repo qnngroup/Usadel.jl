@@ -8,6 +8,8 @@ using LinearAlgebra
 using SparseArrays
 using Trapz
 using Polynomials
+using SpecialFunctions
+using GenericLinearAlgebra
 
 # fundamental constants
 const kB = 1.381e-23 # J/K
@@ -27,22 +29,30 @@ export JFNKParameters
 export StackupParameters
 export SolverParameters
 
-export chebyshev_extrema
+export chebyshev_nodes
 export split_thetahat
 export split_deltahat
 export split_uhat
 export generate_uhat!
 export solve_usadel_matsubara
-export solve_theta_quasiparticle_energies
+export solve_theta_realaxis
 export calculate_current
 
 # plotting methods (defined in ext/UsadelPlot.jl)
-function plot_theta!() end
-function plot_d2_theta!() end
+function plot_f!() end
+function plot_def_f_theta() end
+function plot_def_f_delta() end
+function plot_def_f_sin_theta() end
+function plot_def_f_d2_theta() end
+function plot_def_f_sc_summand() end
 function plot_dos!() end
 function plot_iq!() end
-export plot_theta!
-export plot_d2_theta!
+export plot_f!
+export plot_def_f_theta
+export plot_def_f_delta
+export plot_def_f_sin_theta
+export plot_def_f_d2_theta
+export plot_def_f_sc_summand
 export plot_dos!
 export plot_iq!
 

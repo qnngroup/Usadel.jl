@@ -99,6 +99,7 @@ struct SolverParameters
     complex_theta::Bool # if true, treat theta as complex and use imaginary energy
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
+    sum_type::Symbol # :monien, :monieneven, :monienfrac, or :unitspace
 
     neumann::Array{Vector{Float64}} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
     dirichlet::Array{Vector{Float64}} # evaluation of nth Chebyshev T polynomial at endpoints (N_grid)
@@ -107,30 +108,33 @@ struct SolverParameters
     D1::SparseMatrixCSC{Float64,Int} # Ultraspherical differentiation matrix
     D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian (D1*D1)
     S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (U0) -> Ultraspherical 2 (U2) conversion matrix
-    # separate DCT plans for theta and delta since delta is always real, but theta can be complex
-    x_dct_plan_delta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
-    x_dct_plan_theta::FFTW.Plan # FFT plan for DCT-1 on spatial coordinates (length N_grid)
+    luS1S0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S1S0
+    # separate DCT plans for grid<->coeff transforms. They're identical on extrema grid,
+    # but for roots grid it's necessary to distinguish them.
+    dct_g2c::FFTW.Plan # FFT plan for DCT-II on spatial coordinates (length N_grid)
+    dct_c2g::FFTW.Plan # FFT plan for DCT-III on spatial coordinates (length N_grid)
     @doc """
         function SolverParameters(
             N_grid::Int,
             pJFNK::JFNKParameters,
             energies::Vector{Float64},
-            use_spectral::Bool,
+            discretization::Symbol,
         )::SolverParameters
 
     Constructor for quasiparticle energy solver.
     Specify desired energies ``E`` to solve over with `energies`.
 
-    Spatial discretization is configured with `N_grid` and `use_spectral`
+    Spatial discretization is configured with `N_grid` and `discretization`
     options, which set the coarseness and discretization method.
-    If `use_spectral` is `true`, then uses ultrasperical spectral
-    discretization, otherwise uses a 2nd-order finite-difference scheme.
+    If `discretization` is `:ultraspherical`, then uses ultrasperical spectral
+    discretization. If `discretization` is `:finitedifference`, then uses finite
+    difference scheme instead.
     """
     function SolverParameters(
         N_grid::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
-        use_spectral::Bool,
+        discretization::Symbol,
     )
         return SolverParameters(
             N_grid,
@@ -138,8 +142,9 @@ struct SolverParameters
             pJFNK,
             energies,
             [0.0],
+            :unitspace,
             true,
-            use_spectral,
+            discretization,
         )
     end
     @doc """
@@ -147,32 +152,46 @@ struct SolverParameters
             N_grid::Int,
             N_energy::Int,
             pJFNK::JFNKParameters,
-            use_spectral::Bool,
-            use_energy_quadrature::Bool,
+            discretization::Symbol,
+            quadrature::Symbol,
         )
 
-    Constructor for Matsubara self-consistent solver. If `use_quadrature_rule`
-    is `true`, then Matsubara sum will be approximated with Monien discrete
-    Gauss quadrature. If `false`, then a unit-spaced sum will be used with
-    a cutoff of `N_energy`.
+    Constructor for Matsubara self-consistent solver. If `quadrature` is either
+    `:monien` or `:monieneven`, then Matsubara sum will be approximated with Monien
+    discrete Gauss quadrature using the 2009 technique that works only for summands
+    with asymptotic expansions in even powers of ``n^{-1}`` for `:monieneven`, or
+    the more general 2016 technique for summands that can be expanded in integer
+    powers of ``n^{-1}``. If `quadrature` is `:unitspace`, then use a evenly-spaced
+    sum with a cutoff of `N_energy`.
 
-    Spatial discretization is configured with `N_grid` and `use_spectral`
+    Spatial discretization is configured with `N_grid` and `discretization`
     options, which set the coarseness and discretization method.
-    If `use_spectral` is `true`, then uses ultrasperical spectral
-    discretization, otherwise uses a 2nd-order finite-difference scheme.
+    If `discretization` is `:ultraspherical`, then uses ultrasperical spectral
+    discretization. If `discretization` is `:finitedifference`, then uses finite
+    difference scheme instead.
     """
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
         pJFNK::JFNKParameters,
-        use_spectral::Bool,
-        use_energy_quadrature::Bool,
+        discretization::Symbol,
+        quadrature::Symbol,
     )
-        if use_energy_quadrature
-            energies, matsubara_weights = monien_general(N_energy)
-        else
+        if quadrature == :monienfrac
+            energies, matsubara_weights = monien_general(N_energy, 1.5, 0.5)
+        elseif quadrature == :monien
+            energies, matsubara_weights = monien_general(N_energy, 2.0, 1.0)
+        elseif quadrature == :monieneven
+            energies, matsubara_weights = monien_general(N_energy, 2.0, 2.0)
+        elseif quadrature == :unitspace
             matsubara_weights = ones(N_energy)
             energies = collect(range(1, N_energy, N_energy))
+        else
+            throw(
+                ArgumentError(
+                    "invalid quadrature: $quadrature, please choose one of :monien, :monieneven, :monienfrac, :unitspace",
+                ),
+            )
         end
         return SolverParameters(
             N_grid,
@@ -180,8 +199,9 @@ struct SolverParameters
             pJFNK,
             energies,
             matsubara_weights,
+            quadrature,
             false,
-            use_spectral,
+            discretization,
         )
     end
     # general constructor
@@ -191,18 +211,22 @@ struct SolverParameters
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         matsubara_weights::Vector{Float64},
+        sum_type::Symbol,
         complex_theta::Bool,
-        use_spectral::Bool,
+        discretization::Symbol,
     )
-        u = rand(Float64, N_grid)
-        # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTxDelta = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        if (discretization == :ultraspherical) | (discretization == :finitedifference)
+            use_spectral = discretization == :ultraspherical ? true : false
+        else
+            throw(ArgumentError("invalid quadrature: $quadrature"))
+        end
         u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
         # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTxTheta = FFTW.plan_r2r!(u, FFTW.REDFT00, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+        pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
         # boundary conditions
-        neumann = [(-1) .^ (1:N_grid) .* (0:N_grid-1) .^ 2, (0:N_grid-1) .^ 2]
-        dirichlet = [(-1) .^ (0:N_grid-1), ones(N_grid)]
+        neumann = [(-1) .^ (1:N_grid) .* (0:(N_grid-1)) .^ 2, (0:(N_grid-1)) .^ 2]
+        dirichlet = [(-1) .^ (0:(N_grid-1)), ones(N_grid)]
         return new(
             N_grid,
             N_energy,
@@ -211,14 +235,16 @@ struct SolverParameters
             complex_theta,
             energies,
             matsubara_weights,
+            sum_type,
             neumann,
             dirichlet,
             int_ChebyTn(N_grid),
             diff(N_grid, 1),
             diff(N_grid, 2),
             sconv(N_grid, 1) * sconv(N_grid, 0),
-            pDCTxDelta,
-            pDCTxTheta,
+            lu(sconv(N_grid, 1) * sconv(N_grid, 0)),
+            pDCTg2c,
+            pDCTc2g,
         )
     end
 end

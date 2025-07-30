@@ -5,6 +5,7 @@ version = "0.1.0"
 
 [deps]
 FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+GenericLinearAlgebra = "14197337-ba66-59df-a3e3-ca00e7dcff7a"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Polynomials = "f27b6e38-b328-58d1-80ce-0feddd5e7a45"
 ProgressMeter = "92933f4c-e287-5a05-a399-4b506db050ca"
@@ -20,8 +21,9 @@ Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 UsadelPlot = ["Plots", "LaTeXStrings"]
 
 [compat]
+GenericLinearAlgebra = "0.3.17"
 Polynomials = "4.0.11"
-SpecialFunctions = "2.4.0"
+SpecialFunctions = "2.5.1"
 julia = "1.6.7"
 
 [extras]

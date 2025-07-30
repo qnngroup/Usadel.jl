@@ -36,7 +36,7 @@ end
 Ultraspherical differentiation matrix ``D_{\\lambda}`` of size ``N \\times N`` and order `lambda`.
 """
 function diff(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
-    return (2^(lambda - 1) * factorial(lambda - 1)) .* spdiagm(lambda => lambda:N-1)
+    return (2^(lambda - 1) * factorial(lambda - 1)) .* spdiagm(lambda => lambda:(N-1))
 end
 
 """
@@ -48,8 +48,8 @@ Ultraspherical conversion matrix ``S_{\\lambda}`` of size ``N \\times N``.
 function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     if lambda >= 1
         return spdiagm(
-            0 => lambda ./ (lambda .+ collect(0:N-1)),
-            2 => -lambda ./ (lambda .+ collect(2:N-1)),
+            0 => lambda ./ (lambda .+ collect(0:(N-1))),
+            2 => -lambda ./ (lambda .+ collect(2:(N-1))),
         )
     end
     S0 = spdiagm(0 => ones(N), 2 => -ones(N - 2))
@@ -58,46 +58,45 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
 end
 
 """
-    function chebyshev_extrema(N_grid::Int64)::Vector{Float64}
+    function chebyshev_nodes(N_grid::Int64)::Vector{Float64}
 
-Get the points on the interval ``[-1, 1]`` for the Chebyshev extrema grid.
+Get the points on the interval ``(-1, 1)`` for the Chebyshev roots grid.
 Points are ordered increasing from ``-1`` to ``1``.
 """
-function chebyshev_extrema(N_grid::Int64)::Vector{Float64}
-    x_n = cos.(pi / (N_grid - 1) .* (0:N_grid-1))
+function chebyshev_nodes(N_grid::Int64)::Vector{Float64}
+    x_n = cos.((pi / N_grid) .* ((0:N_grid-1) .+ 0.5))
     reverse!(x_n)
     return x_n
 end
 
 """
-    function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
+    function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT2::FFTW.Plan)
 
 Compute the Chebyshev T coefficients for the values `u_n` of a function
-``u`` evaluated on the Chebyshev extrema grid, using an FFTW DCT-I plan `pDCT1`.
+``u`` evaluated on the Chebyshev roots grid, using an FFTW DCT-II plan `pDCT2`.
 """
-function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT1::FFTW.Plan)
-    # pDCT1 = FFTW.r2r(u_n, FFTW.REDFT00, 1)
-    pDCT1 * u_n # in place
-    u_n ./= length(u_n) - 1.0
-    # c_0, c_(N-1) = 2, c_k = 1 otherwise
+function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT2::FFTW.Plan)
+    # pDCT2 = FFTW.r2r(u_n, FFTW.REDFT10, 1)
+    reverse!(u_n)
+    pDCT2 * u_n # in place
+    u_n ./= length(u_n)
+    # c_0 = 1/2, c_k = 1 otherwise
     u_n[1] /= 2.0
-    u_n[end] /= 2.0
     nothing
 end
 
 """
-    function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
+    function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
 
 Compute the values `u_n` of a function ``u`` approximated by the Chebyshev T
-coefficients `uhat_k`, using an FFTW DCT-I plan `pDCT1`.
+coefficients `uhat_k`, using an FFTW DCT-III plan `pDCT3`.
 """
-function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT1::FFTW.Plan)
-    # DCT is its own inverse, so undo division by c_k
+function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
     uhat_k[1] *= 2.0
-    uhat_k[end] *= 2.0
-    # pDCT1 = FFTW.r2r(uhat_k, FFTW.REDFT00, 1)
-    pDCT1 * uhat_k
+    # pDCT3 = FFTW.r2r(uhat_k, FFTW.REDFT01, 1)
+    pDCT3 * uhat_k
     uhat_k ./= 2.0
+    reverse!(uhat_k)
     nothing
 end
 
@@ -128,14 +127,14 @@ function mfgcr(
     feval::Function,
     Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
     u0::Vector{<:Number},
+    p::Array{<:Number},
+    Ap::Array{<:Number},
     pGCR::IterativeParameters,
 )::Tuple{Vector{Float64},Vector{<:Number}}
     r0 = -feval(u0)
     r = Tinv \ r0[:]
     rnorms = Array{Float64}(undef, pGCR.max_iter)
     rnorms[1] = norm(r0, 2)
-    p = Array{eltype(u0)}(undef, length(u0), pGCR.max_iter)
-    Ap = similar(p)
     du = zeros(eltype(u0), length(u0)) # does actually need to be initialized to zero
     temp1 = similar(du)
     temp2 = similar(du)
@@ -156,7 +155,7 @@ function mfgcr(
         Ap[:, j] = temp1 #(Tinv \ (feval(u0 + (eps .* r)) + r0))
         @views Ap[:, j] .*= (1.0 / eps)
         if (j > 1)
-            for i = 1:j-1
+            for i = 1:(j-1)
                 @views beta = Ap[:, j]' * Ap[:, i]
                 for k = 1:length(u0)
                     dp = beta * p[k, i]
@@ -220,12 +219,19 @@ function newton(
     error[1] = unorm
     k = 1
     dk = similar(unext)
+    # pre-allocate GCR table
+    if (pSolver.matrix_free)
+        p = Array{eltype(uprev)}(undef, length(uprev), pSolver.pGCR.max_iter)
+    else
+        p = Array{Float64}(undef, 1, 1)
+    end
+    Ap = similar(p)
     while (k <= pSolver.pNewton.max_iter)
         if (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-            return true, gcr_iter[1:k-1], error[1:k], unext
+            return true, gcr_iter[1:(k-1)], error[1:k], unext
         end
         if (pSolver.matrix_free)
-            rGCR, dk = mfgcr(feval, Tinv, unext, pSolver.pGCR)
+            rGCR, dk = mfgcr(feval, Tinv, unext, p, Ap, pSolver.pGCR)
             gcr_iter[k] = length(rGCR)
         else
             Jf = Jacobian_FD(feval, unext, pSolver.Jf_fd)
@@ -237,7 +243,7 @@ function newton(
         k = k + 1
     end
     converged = (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-    return converged, gcr_iter[1:k-1], error[1:k], unext
+    return converged, gcr_iter[1:(k-1)], error[1:k], unext
 end
 
 """
@@ -266,7 +272,7 @@ Coefficients of integrals of first `N` Chebyshev polynomials
 over the interval ``[-1,1]``.
 """
 function int_ChebyTn(N::Int)::Array{Float64}
-    int_Tn = (1 .+ (-1) .^ (0:N-1)) ./ (1 .- (0:N-1) .^ 2)
+    int_Tn = (1 .+ (-1) .^ (0:(N-1))) ./ (1 .- (0:(N-1)) .^ 2)
     if N >= 2
         int_Tn[2] = 0
     end

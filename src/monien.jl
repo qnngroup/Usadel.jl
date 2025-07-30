@@ -1,185 +1,117 @@
 # monien quadrature methods
-# ported from PARI/GP. Root-finding method is slightly modified
+
 
 """
-    function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
+    function pade(moments::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
 
-Computes continued fraction expansion using quotient-difference
-algorithm. Ported from PARI/GP.
+Computes polynomials ``P(z)`` and ``Q(z)`` of Pade rational approximation ``[M-1/M]`` of
+a moment-generating function with moments given by `moments`. First computes
+continued fraction expansion with quotient-difference algorithm, then builds Pade rational
+approximation by evaluating the truncated fraction expansion. See equations (3)-(5)
+of doi.org/10.1090/S0025-5718-1983-0701633-3 for details on quotient-difference algorithm
 """
-function qd(M::Vector{BigFloat}, n::Int64)::Vector{BigFloat}
-    n2 = Int(floor(n / 2))
+function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{BigFloat}}
+    # first apply q-d algorithm to get continued fraction
+    n = size(moments, 1) - 2
     q = zeros(BigFloat, n + 1)
     e = zeros(BigFloat, n)
     c = zeros(BigFloat, n + 1)
-    c[1] = M[1]
-    for k = 1:n
-        # should check if M[k] is zero
-        q[k] = M[k+1] / M[k]
+    # initialize first column of q-d array
+    for j = 1:n
+        # q^j_1 <- c_(j+1)/c_j
+        q[j] = moments[j+1] / moments[j]
     end
-    for j = 1:Int(floor(n / 2))
-        c[2*j] = -q[1]
-        for k = 0:(n-2*j)
-            e[k+1] = (e[k+2] + q[k+2]) - q[k+1]
+    for i = 1:Int(floor(n / 2))
+        # save diagonal of q-d array into continued fraction c
+        # this is just the top element of each column for the
+        # current loop iteration with vectors q^j_i and e^j_(i-1)
+        # q column: q^0_i
+        c[2*i] = -q[1]
+        # e column: e^0_(i-1)
+        c[2*i-1] = i == 1 ? moments[1] : -e[1]
+        # update columns of q-d array using recurrence relations
+        for j = 1:(n-2*i-1)
+            # e^j_i = e^(j+1)_(i-1) + q^(j+1)_i - q^j_i
+            e[j] = (e[j+1] + q[j+1]) - q[j]
         end
-        for k = 0:(n-2*j)
-            q[k+1] = (q[k+2] * e[k+2]) / e[k+1]
+        for j = 1:(n-2*i-1)
+            # q^j_(i+1) = q^(j+1)_i * e^(j+1)_i / e^j_i
+            q[j] = (q[j+1] * e[j+1]) / e[j]
         end
-        c[2*j+1] = -e[1]
     end
-    if (n % 2) == 1
-        c[n+1] = -q[1]
-    end
-    return c
-end
-
-"""
-    function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
-
-Computes zeta function up to ``N`` Ported from PARI/GP. See also
-https://arxiv.org/pdf/1309.2877
-"""
-function veczeta(a::Int64, b::Int64, N::Int64)::Vector{BigFloat}
-    # number of iterations
-    n = 128
-    # PARI actually does some calculation for how many iterations are needed to
-    # reach desired precision. 128 seems to work reasonably well (and is the
-    # value for the default when prec=320).
-    c = BigInt(2)^(2 * n - 1)
-    d = BigFloat(c)
-    z = zeros(BigFloat, N)
-    for k = n:-1:2
-        # dvii(x,y) = dvmdii(x,y,NULL) -> floor(x/y)
-        t = floor(d / (BigInt(k)^b))
-        if (k % 2 == 0)
-            t = -t
-        end
-        z[1] += t
-        u = BigInt(k)^a
-        for j = 1:N-1
-            t /= u
-            if t == 0
-                # no point in continuing to add if t = 0
-                break
-            end
-            z[j+1] += t
-        end
-        c = k * (2 * k - 1) * c
-        # this is exact; there is no remainder
-        # should probably check
-        c = c / (2 * (n - k + 1) * (n + k - 1))
-        d += c
-    end
-    # k = 1
-    for j = 1:N
-        z[j] += d
-    end
-    d += 1
-    k = b - 1
-    for j = 0:N-1
-        z[j+1] = (z[j+1] * BigInt(2)^k) / (d * (BigInt(2)^k - 1))
-        k += a
-    end
-    return z
-end
-
-"""
-    function pade(M::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
-
-Computes polynomials P and Q of Pade rational approximation P/Q of a
-moment-generating function with moments given by M. Ported from PARI/GP
-"""
-function pade(M::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{BigFloat}}
-    n = size(M, 1) - 2
-    v = qd(M, n)
-    size_P = Int(floor(size(M, 1) / 2))
-    P = zeros(BigFloat, size_P)
-    Q = zeros(BigFloat, size_P)
-    R = similar(P)
-    Q[1] = 1
-    for i = n-1:-1:1
-        R[1] = 0
-        for j = 1:size_P-1
-            R[j+1] = Q[j] * v[i]
-        end
-        for j = 1:size_P
-            Q[j] += P[j]
-            P[j] = R[j]
-        end
+    # reverse the continued fraction
+    c = c[n-1:-1:1]
+    # construct rational function P/Q from continued fraction c
+    P = Polynomial(BigFloat(0))
+    Q = Polynomial(BigFloat(1))
+    x = Polynomial([0, 1])
+    # start from the most-nested term in the continued fraction and build upwards
+    for ci in c
+        # terms in ci are alternating -q and -e
+        # create new rational approximation of x*ci/(1 + P/Q) by multiplying through
+        # by Q/Q to get Q*x*ci/(Q + P). 
+        # New denominator (Q) <- Q + P and new numerator (P) <- Q*x*ci.
+        Q, P = Q + P, Q * x * ci
     end
     P += Q
-    return Polynomial(P), Polynomial(Q)
+    return P, Q
 end
 
 """
-    function monien_general(N::Int64)::Tuple{Vector{Float64}, Vector{Float64}}
+    function monien_general(N::Int64, a::Float64, b::Float64)::Tuple{Vector{Float64},Vector{Float64}}
 
-Returns vectors ``x_k``, ``w_k`` (of length `N`), the abscissae and weights
-that approximate the infinite series:
+Using Monien's method (2016: https://ems.press/doi/10.4171/owr/2015/32),
+returns vectors ``x_k``, ``w_k`` (of length `N`),
+the abscissae and weights that approximate the infinite series:
 
 ``\\sum_{n=1}^{\\infty}f(n) = \\sum_{k=1}^{N}w_kf(x_k) + \\epsilon_N``
 
-for ``f(z) = \\frac{a_2}{z^2} + \\frac{a_3}{z^3} + \\frac{a_3}{z^3} + \\ldots``.
+for ``f(z) = \\sum_{m=0}\\frac{a_m}{z^{b*m+a}}``
 
-Computes abscissae by finding zeros of denominator Q(z) of Pade approximant of
+Computes abscissae by finding zeros of denominator ``Q(z)`` of Pade approximant of
 continued fraction expansion of moment generating function for the scalar product
 
-``\\sum_{k=1}^{\\infty}\\frac{1}{k^2}p_n(1/k)p_m(1/k)``
+``\\sum_{k=1}^{\\infty}\\frac{1}{k^a}p_n(1/k^b)p_m(1/k^b)``
 
-Mostly uses functions ported from PARI/GP, however root-finding step is modified
-to be quasi-linear time, using Newton method for all roots instead of just the
-first m = deg(Q)/2 - 1 roots.
+The weights are calculated as ``P(z)/Q'(z)`` at the abscissae.
+Root-finding of denominator ``Q(z)`` is done with `GenericLinearAlgebra`+`Polynomials`.
+Use `b=1`, `a=2` for Monien 2016, `b=2`, `a=2` for Monien 2009
+(https://arxiv.org/abs/math/0611057).
 """
-function monien_general(N::Int64)::Tuple{Vector{Float64},Vector{Float64}}
-    # just a rough heuristic for the Newton termination condition on dz/z
-    err_tol = max(N, 20)
-    prec = Int(round(log(2 * N) * err_tol * log(10) / log(2)))
+function monien_general(
+    N::Int64,
+    a::Float64,
+    b::Float64,
+)::Tuple{Vector{Float64},Vector{Float64}}
+    # just a rough heuristic, seems to work okay
+    prec = Int(round(log(2 * N) * max(N, 20) * log(10) / log(2)))
+    prec = max(128, 2 * prec)
     setprecision(prec)
-    # what is the right size for the moments M ???
-    P, Q = pade(veczeta(1, 2, 3 + 2 * N))
+    # need 3 extra moments to generate continued fraction expansion with
+    # 2N terms, which can be used to generate [N - 1/N] Pade approximant
+    # this is by far the slowest part, a faster implementation of zeta
+    # would be nice
+    N_moments = 3 + 2 * N
+    moments = Vector{BigFloat}(undef, N_moments)
+    for i = 1:N_moments
+        n = BigFloat(b) * BigFloat(i - 1) + BigFloat(a)
+        moments[i] = zeta(n)
+    end
+    P, Q = pade(moments)
     Qp = derivative(Q)
     Qp0 = Qp
-    x_k = zeros(BigFloat, size(Q.coeffs, 1) - 1)
-    # find roots with exact Newton method
-    # first m roots are close to 1, 2, ... m
-    m = Int(floor(size(Q.coeffs, 1) / 2)) - 1
-    max_iter = 20
-    # keep track of initial m roots and divide them out of Q
-    Qr = Polynomial([big"1.0"])
-    for j = 1:size(x_k, 1)
-        # first roots close to 1 ... m
-        # for additional roots, we've divided first m roots out
-        # of polynomial, so just take previous root as an initial guess
-        z = (j <= m || m < 1) ? BigFloat(j) : x_k[j-1]
-        local dz
-        for k = 1:max_iter
-            dz = Q(z) / Qp(z)
-            z -= dz
-            if abs(dz / z) < (big"10.0"^(-err_tol))
-                break
-            end
-        end
-        if abs(dz / z) > (big"10.0"^(-err_tol))
-            println("ERROR: Monien convergence failure. increase precision")
-        end
-        x_k[j] = z
-        Qr *= Polynomial([-z, 1])
-        if j == m
-            # when j == m, divide out all previous roots from polynomial
-            Q = div(Q, Qr)
-            Qp = derivative(Q)
-        elseif j > m
-            # for each additional root, divide it out of the polynomial
-            Q = div(Q, Polynomial([-z, 1]))
-            Qp = derivative(Q)
-        end
+    # use GenericLinearAlgebra and Polynomials to get the real roots
+    x_k = real.(roots(Q))
+    # verify that there are enough abscissae and that they are increasing
+    if size(x_k, 1) != N
+        error("didn't find enough real roots; try increasing precision")
     end
-    # verify that the abscissae are valid
-    for j = 2:size(x_k, 1)
-        if (x_k[j-1] > x_k[j]) || (x_k[j] < 1)
-            println("ERROR: invalid weight. try increase precision")
+    for k = 2:size(x_k, 1)
+        if (x_k[k-1] > x_k[k]) || (x_k[k] < 1)
+            error("invalid roots. check moments and/or try increasing precision")
         end
     end
     w_k = -P.(x_k) ./ Qp0.(x_k)
-    return x_k, w_k
+    # rescale abscissae/weights based on 1/k -> z mapping used to generate moments
+    return x_k .^ (1 / b), w_k .* x_k .^ (a / b - 2)
 end

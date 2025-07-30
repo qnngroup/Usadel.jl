@@ -28,17 +28,12 @@ function theta_jacobian(
             pSolver.N_grid,
             pSolver.pJFNK,
             [maximum(abs.(pSolver.energies))],
-            pSolver.use_spectral,
+            pSolver.use_spectral ? :ultraspherical : :finitedifference,
         )
         Jf_theta = Jacobian_FD(
             (uh_t) -> f_theta_complex(
                 uh_t,
-                split_deltahat(
-                    real.(uhat[slice_delta(pSolver, pStackup)]),
-                    pSolver,
-                    pStackup,
-                    false,
-                ),
+                split_delta(real.(uhat[slice_delta(pSolver, pStackup)]), pSolver, pStackup),
                 1,
                 q,
                 t,
@@ -49,8 +44,13 @@ function theta_jacobian(
             pSolver.pJFNK.Jf_fd,
         )
     else
-        pOneEnergy =
-            SolverParameters(pSolver.N_grid, 1, pSolver.pJFNK, pSolver.use_spectral, false)
+        pOneEnergy = SolverParameters(
+            pSolver.N_grid,
+            1,
+            pSolver.pJFNK,
+            pSolver.use_spectral ? :ultraspherical : :finitedifference,
+            :unitspace,
+        )
         Jf_theta = Jacobian_FD(
             (uh_t) -> f_theta(
                 uh_t,
@@ -104,6 +104,46 @@ function usadel_jacobian(
 end
 
 """
+    function _quad_interpolate(
+        left_bulk::Float64,
+        extremum_bulk::Float64,
+        right_bulk::Float64,
+        width::Float64,
+        x_n::Vector{Float64},
+    )::Vector{Float64}
+
+Generates values of 2nd-order interpolating polynomial that
+takes on the values left (-width) and right (width) and extremum.
+"""
+function _quad_interpolate(
+    left_bulk::Float64,
+    extremum_bulk::Float64,
+    right_bulk::Float64,
+    x_n::Vector{Float64},
+)::Vector{Float64}
+    left = left_bulk
+    right = right_bulk
+    extremum = extremum_bulk
+    b = (right - left) / 2
+    b0 = left + right - 2 * extremum
+    if (abs(extremum - left) < 1e-12) | (abs(extremum - right) < 1e-12)
+        a = b0 / 4
+    else
+        if extremum > max(left, right)
+            a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
+        else
+            a = (b0 + sqrt(b0^2 - 4 * b^2)) / 4
+        end
+    end
+    if a == 0
+        c = extremum
+    else
+        c = extremum + b^2 / (4a)
+    end
+    return a * (x_n .^ 2) .+ b * x_n .+ c
+end
+
+"""
     function generate_uinit(
         t::Float64,
         pSolver::SolverParameters,
@@ -125,14 +165,103 @@ function generate_uinit(
 )::Vector{Float64}
     N_g = pSolver.N_grid
     N_e = pSolver.N_energy
-    delta = 1.764 * tanh(1.74 * sqrt(1 / t - 1)) .* ones(N_g)
-    theta = (pi / 4) .* ones(N_g * N_e)
-    return generate_uhat!(
-        repeat(delta, 1, pStackup.num_S),
-        repeat(theta, 1, pStackup.num_layer),
-        pSolver,
-        pStackup,
-    )
+    N_d = size_delta(pSolver, pStackup)
+    delta = zeros(N_d, pStackup.num_S)
+    delta_bulk = zeros(pStackup.num_layer)
+    theta = zeros(N_g * N_e, pStackup.num_layer)
+    theta_bulk = zeros(N_e, pStackup.num_layer)
+    omega_n = pi * t * (2 * pSolver.energies .- 1)
+    # estimate bulk values for delta
+    for layer = 1:pStackup.num_layer
+        t_eff = t / pStackup.Tr[layer]
+        if pStackup.is_N[layer] || t_eff > 1
+            delta_bulk[layer] = 0
+        else
+            delta_bulk[layer] =
+                1.764 * pStackup.Tr[layer] * tanh(1.74 * sqrt(1 / t_eff - 1))
+        end
+    end
+    x_n = pSolver.use_spectral ? chebyshev_nodes(N_g) : collect(range(-1, 1, N_g))
+    delta_idx = 1
+    theta_intf = zeros(2, N_e)
+    delta_intf = zeros(2)
+    for layer = 1:pStackup.num_layer
+        interface_layers =
+            [[max(layer - 1, 1), layer], [layer, min(layer + 1, pStackup.num_layer)]]
+        # from Martinis
+        for interface = 1:2
+            layers = interface_layers[interface]
+            if pStackup.Tr[layers[1]] > pStackup.Tr[layers[2]]
+                s_layer = layers[1]
+                n_layer = layers[2]
+            else
+                s_layer = layers[2]
+                n_layer = layers[1]
+            end
+            dn_s = pStackup.l[s_layer] * pStackup.Nr[s_layer]
+            dn_n = pStackup.l[n_layer] * pStackup.Nr[n_layer]
+            alpha = dn_n / dn_s
+            if (layer == 1 && interface == 1) ||
+               (layer == pStackup.num_layer && interface == 2)
+                tau = -1
+                delta_intf[interface] = delta_bulk[layer]
+            else
+                gamma_idx = interface == 1 ? layer - 1 : layer
+                delta_intf[interface] =
+                    delta_bulk[s_layer] *
+                    (
+                        pStackup.Nr[s_layer] * pStackup.gamma[gamma_idx] /
+                        pStackup.Nr[layers[1]] / (1.13 * (1 + 1 / alpha))
+                    )^alpha
+                # alternative, heuristic
+                #a = 1 - 1 / (2 + pStackup.gamma[gamma_idx])
+                #delta_intf[interface] = a * delta_bulk[s_layer] + (1 - a) * delta_bulk[n_layer]
+                if delta_intf[interface] == 0
+                    # small offset that will make Theta nonzero, otherwise solver struggles to converge
+                    delta_intf[interface] = 1e-6
+                end
+                tau =
+                    pStackup.Nr[layers[1]] / pStackup.gamma[gamma_idx] *
+                    (1 / dn_s + 1 / dn_n)
+            end
+            for ne = 1:N_e
+                if tau >= 0
+                    theta_intf[interface, ne] = asin(
+                        delta_intf[interface] /
+                        sqrt(delta_intf[interface]^2 + omega_n[ne]^2),
+                    )
+                    (
+                        1 -
+                        pStackup.l[layers[interface]] * pStackup.Nr[layers[interface]] /
+                        (dn_s + dn_n) * 1 / (1 + omega_n[ne] / tau)
+                    )
+                else
+                    theta_intf[interface, ne] =
+                        asin(delta_bulk[layer] / sqrt(delta_bulk[layer]^2 + omega_n[ne]^2))
+                end
+            end
+        end
+        # interpolate theta
+        for ne = 1:N_e
+            theta_middle =
+                asin(delta_bulk[layer] / sqrt(delta_bulk[layer]^2 + omega_n[ne]^2))
+            theta[(ne-1)*N_g+1:ne*N_g, layer] =
+                _quad_interpolate(theta_intf[1, ne], theta_middle, theta_intf[2, ne], x_n)
+        end
+        # interpolate delta 
+        if !pStackup.is_N[layer]
+            delta[:, delta_idx] = _quad_interpolate(
+                delta_intf[1],
+                #0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[1][1]]),
+                delta_bulk[layer],
+                delta_intf[2],
+                #0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[2][2]]),
+                x_n,
+            )
+            delta_idx += 1
+        end
+    end
+    return generate_uhat!(delta, theta, pSolver, pStackup)
 end
 
 """
@@ -159,7 +288,7 @@ function generate_thetainit(
         for (ne, E) in enumerate(pSolver.energies)
             theta_init_slice = (pi / 4) .* ones(pSolver.N_grid) .+ 0.0im
             if (pSolver.use_spectral)
-                chebyshev_coeffs!(theta_init_slice, pSolver.x_dct_plan_theta)
+                chebyshev_coeffs!(theta_init_slice, pSolver.dct_g2c)
             end
             theta_init[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
                 pSolver,
@@ -222,12 +351,10 @@ function solve_usadel_matsubara(
     q_steps = Array{Int}(undef, length(tlist), length(qlist))
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
-    converged = false
-    # Threads.@threads for ti = 1:length(tlist)
-    # local uinit
-    for ti = 1:length(tlist)
+    converged_list = Array{Bool}(undef, length(tlist))
+    Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, Tinv_theta, current_peak
+        local Tinv_usadel, Tinv_theta, current_peak, converged
         current_peak = 0
         # generate initial guess
         uinit = generate_uinit(t, pSolver, pStackup)
@@ -304,9 +431,12 @@ function solve_usadel_matsubara(
             )
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
-                    println("did not converge for t = $(t), q = $(q)")
-                    println("gcr iter = $(gcr_iter[ti, qi])")
-                    println("newton err = $(newton_err[ti, qi])")
+                    error_msg = "did not converge for t = $(t), q = $(q)"
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
+                    error_msg *= "newton err = $(newton_err[ti, qi])"
+                    #error(error_msg)
+                    println(error_msg)
+                    return u, false, q_steps, gcr_iter, newton_err
                 end
                 # finish progress bar so it finishes at 100%
                 for i = qi+1:length(qlist)
@@ -318,13 +448,14 @@ function solve_usadel_matsubara(
                 current_peak = current
             end
         end
+        converged_list[ti] = converged
     end
-    return u, converged, q_steps, gcr_iter, newton_err
+    return u, reduce(&, converged_list), q_steps, gcr_iter, newton_err
 end
 
 """
-    function solve_theta_quasiparticle_energies(
-        deltahat::Array{Float64},
+    function solve_theta_realaxis(
+        delta::Array{Float64},
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
         pSolver::SolverParameters,
@@ -334,7 +465,7 @@ end
 
 Solve Usadel equations in terms of quasiparticle energies specified by
 `pSolver.energies`, over a list of reduced temperatures `tlist` and
-gauge-invariant momenta `qlist`. Requires a solution ``\\hat{\\Delta}(x)`` that
+gauge-invariant momenta `qlist`. Requires a solution ``\\Delta(x)`` that
 gives the spatial dependence of the superconducting gap. This can be determined
 with [`solve_usadel_matsubara`](@ref).
 
@@ -352,8 +483,8 @@ whether or not the solver converged. Also returns, for each `ti`, `qi` pair:
 the number of GCR iterations for each Newton iteration and the relative error
 in `uhat` for each Newton iteration.
 """
-function solve_theta_quasiparticle_energies(
-    deltahat::Array{Float64},
+function solve_theta_realaxis(
+    delta::Array{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
@@ -376,16 +507,16 @@ function solve_theta_quasiparticle_energies(
         Array{Array{Int}}(undef, length(tlist), length(qlist), length(pSolver.energies))
     newton_err =
         Array{Array{Float64}}(undef, length(tlist), length(qlist), length(pSolver.energies))
-    # Threads.@threads for ti = 1:length(tlist)
-    converged = false
-    for ti = 1:length(tlist)
+    # for ti = 1:length(tlist)
+    converged_list = Array{Bool}(undef, length(tlist))
+    Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_theta
+        local Tinv_theta, converged
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             # Use BCS result to generate a preconditioner
             theta_init = generate_thetainit(pSolver, pStackup)
-            uinit = [deltahat[:, ti, 1]; theta_init]
+            uinit = [delta[:, ti, 1]; theta_init]
             Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
             Tinv_theta = lu(Jf_theta)
         else
@@ -393,11 +524,12 @@ function solve_theta_quasiparticle_energies(
         end
         theta_ne = Vector{ComplexF64}(undef, pStackup.num_layer * pSolver.N_grid)
         for (qi, q) in enumerate(qlist)
-            delta = split_deltahat(deltahat[:, ti, qi], pSolver, pStackup, false)
+            converged = false
+            delta_qi = split_delta(delta[:, ti, qi], pSolver, pStackup)
             for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
                 converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
                     (uguess) ->
-                        f_theta_complex(uguess, delta, ne, q, t, pSolver, pStackup),
+                        f_theta_complex(uguess, delta_qi, ne, q, t, pSolver, pStackup),
                     Tinv_theta,
                     theta_init[slice_theta_ne(pSolver, pStackup, ne)],
                     pSolver.pJFNK,
@@ -413,14 +545,16 @@ function solve_theta_quasiparticle_energies(
                     ],
                 )
                 if (!converged)
-                    println("did not converge for E = $(E), ne = $(ne), q = $(q), t = $(t)")
-                    println("gcr iter = $(gcr_iter[ti, qi, ne])")
-                    println("newton err = $(newton_err[ti, qi, ne])")
+                    error_msg = "did not converge for E = $(E), ne = $(ne), q = $(q), t = $(t)"
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne])"
+                    error_msg *= "newton err = $(newton_err[ti, qi, ne])"
+                    error(error_msg)
                 end
             end
         end
+        converged_list[ti] = converged
     end
-    return u, converged, gcr_iter, newton_err
+    return u, reduce(&, converged_list), gcr_iter, newton_err
 end
 
 """
@@ -450,13 +584,14 @@ function calculate_current(
     total = zeros(pSolver.N_grid, pStackup.num_layer)
     thetahat = uhat[slice_theta(pSolver, pStackup)]
     for ne = 1:pSolver.N_energy
+        omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
         for layer = 1:pStackup.num_layer
             theta_layer = thetahat[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
                 pSolver,
                 layer,
             )]]
             if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.x_dct_plan_theta)
+                chebyshev_values!(theta_layer, pSolver.dct_c2g)
             end
             l = pStackup.l[layer] / pStackup.l_tot
             DrNr = pStackup.Dr[layer] * pStackup.Nr[layer]
@@ -483,7 +618,7 @@ function calculate_current(
         # perform integration by transforming to coefficient space and using
         # analytic expression for integral of Chebyshev basis polynomials
         j = q * t * (sum_sin2_theta)
-        chebyshev_coeffs!(j, pSolver.x_dct_plan_delta)
+        chebyshev_coeffs!(j, pSolver.dct_g2c)
         current = sum(pSolver.x_int_Tn .* j) / 2
     else
         current = q * t * trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta)

@@ -4,266 +4,519 @@ using Plots
 using LaTeXStrings
 using JLD2
 
+"""
+    function color_energies(gradient::Symbol, pSolver::SolverParameters)
+
+Generate a color palette for coloring over energies/Matsubara frequencies.
+"""
+function color_energies(gradient::Symbol, pSolver::SolverParameters)
+    N = Int(ceil(pSolver.N_energy * 1.3))
+    return palette(cgrad(gradient), N, rev = true)[(end-pSolver.N_energy):end]
+end
+
+"""
+    function color_coordinates(
+        gradient::Symbol,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )
+
+Generate a color palette for coloring over coordinates.
+"""
+function color_coordinates(
+    gradient::Symbol,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)
+    N = Int(ceil(pSolver.N_grid * pStackup.num_layer * 1.1))
+    return palette(cgrad(gradient), N, rev = true)[(end-pSolver.N_grid*pStackup.num_layer):end]
+end
+
+"""
+    function color_q(gradient::Symbol, N_q::Int)
+
+Generate a color palette for coloring over `N_q` momenta
+"""
+function color_q(gradient::Symbol, N_q::Int)
+    N = Int(ceil(N_q * 1.3))
+    return palette(cgrad(gradient), N, rev = false)[1:N_q]
+end
+
+"""
+    function solve_matsubara(
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        pStackup::StackupParameters,
+        N_grid::Int,
+        discretization::Symbol,
+        quadrature::Symbol,
+    )::Tuple{Array{Float64},SolverParameters}
+
+Given a stackup `pStackup`, configure a solver with `N_grid`
+and solve on the imaginary frequency axis over temperatures given
+by `tlist` and momenta given by `qlist`. Configures solver
+parameters based on `discretization` (`:ultraspherical` or `:finitedifference`)
+and `quadrature` (`:unitspace`, `:monieneven`, `:monien`).
+Returns solution `u` and `pSolver` solver parameters.
+"""
 function solve_matsubara(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     pStackup::StackupParameters,
     N_grid::Int,
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
-    pNewton = IterativeParameters(1e-9, 0, 15)
+    pNewton = IterativeParameters(1e-9, 0, 20)
     pGCR = IterativeParameters(1e-9, 0, 300)
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-8, true)
     # simulation parameters
-    setprecision(4096)
-    #N_energy = use_quadrature ? 16 : 64
     N_energy = 40
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, use_spectral, use_quadrature)
-    u, _, gcr_iter, newton_err =
+    pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
+    u, _, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
+    println("gcr_iter = ", gcr_iter)
+    println("newton_err = ", newton_err)
     return u, pSolver
 end
 
-# solve BCS case
+"""
+    function solve_realaxis(
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        Elist::Vector{Float64},
+        solver::Function,
+        discretization::Symbol,
+        quadrature::Symbol,
+    )::Tuple{Array{ComplexF64},Array{Float64},SolverParameters,StackupParameters}
+
+Solves Usadel equation on the real frequency axis.
+Requires a specific solver (e.g. [solve\\_sn\\_theta](@ref)) `solver`, lists
+of temperatures and momenta `tlist` and `qlist`, a list of real frequencies/energies
+`Elist` normalized to ``k\\_BT\\_{c0}``.
+Also requires choice of `discretization` (`:ultraspherical` or `:finitedifference`)
+and `quadrature` (`:unitspace`, `:monieneven`, `:monien`).
+"""
+function solve_realaxis(
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    Elist::Vector{Float64},
+    solver::Function,
+    discretization::Symbol,
+    quadrature::Symbol,
+)::Tuple{Array{ComplexF64},Array{Float64},SolverParameters,StackupParameters}
+    # first solve on imaginary axis
+    u, pSolver, pStackup = solver(tlist, qlist, discretization, quadrature)
+    current = calculate_current(u, tlist, qlist, pSolver, pStackup)
+    pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, discretization)
+    # solve analytically-continued Usadel equation on the real axis
+    # use self-consistent result for Delta from imaginary axis solution
+    theta, _, _ = solve_theta_realaxis(
+        u[Usadel.slice_delta(pSolver, pStackup), :, :],
+        tlist,
+        qlist,
+        pSolverReAx,
+        pStackup,
+        true,
+    )
+    return theta, current, pSolverReAx, pStackup
+end
+
+"""
+    function solve_equilibrium_theta(
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        discretization::Symbol,
+        quadrature::Symbol,
+    )::Tuple{Array{Float64},SolverParameters,StackupParameters}
+
+Sets up problem for a monolayer and returns imaginary-axis solution
+"""
 function solve_equilibrium_theta(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
+    layer = Material(6.5e28, 4.0e-6, 7e-9, 9.0)
     N_grid = 4
     pStackup = StackupParameters([layer], [0.0])
-    u, pSolver =
-        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
 
-# solve SN case
+"""
+    function solve_sn_theta(
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        discretization::Symbol,
+        quadrature::Symbol,
+    )::Tuple{Array{Float64},SolverParameters,StackupParameters}
+
+Sets up problem for an SN bilayer and returns imaginary-axis solution
+"""
 function solve_sn_theta(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    #s_layer = Material(6.5e28, 4.0e-6, 40e-9, 9.0)
-    #n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
-    s_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
-    #n_layer = Material(6.5e28, 4.0e-6, 30e-9, 9.0*(1-10.0^(-0.00001)))
-    n_layer = Material(6.5e28, 4.0e-6, 30e-9, 0.0)
-    #gamma = 0.1
-    gamma = 0.0
-    N_grid = 32
+    s_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
+    n_layer = Material(5.4e29, 8.0e-8, 10e-9, 0.1)
+    gamma = 1.0
+    N_grid = 128  # decent accuracy
     pStackup = StackupParameters([s_layer, n_layer], [gamma])
-    u, pSolver =
-        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
 
-# solve SNS case
+"""
+    function solve_sns_theta(
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        discretization::Symbol,
+        quadrature::Symbol,
+    )::Tuple{Array{Float64},SolverParameters,StackupParameters}
+
+Sets up problem for an SNS trilayer and returns imaginary-axis solution
+"""
 function solve_sns_theta(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    s1_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-    n_layer = Material(5.4e29, 2.0e-6, 10e-9, 0.0)
-    #s2_layer = Material(2.5e28, 8.0e-6, 100e-9, 7.0)
-    s2_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0 / 1.76)
-    gamma = [10.0, 1.0]
-    pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
-    N_grid = 32
-    u, pSolver =
-        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
+    #s1_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
+    #n_layer = Material(5.4e29, 2.0e-6, 5e-9, 0.0)
+    #s2_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0 / 1.76)
+    s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
+    s1 = Material(6.5e28, 4.0e-6, 4 * s0.xi, 9.0)
+    s2 = Material(5.5e28, 8.0e-6, 3 * s0.xi, 6.0)
+    s1s = Material(6.5e28, 4.0e-6, 1 * s0.xi, 9.0)
+    s2s = Material(5.5e28, 6.0e-6, 1 * s0.xi, 4.0)
+    n = Material(5.4e29, 2.0e-7, 2 * s0.xi, 0.0)
+    #pStackup = StackupParameters([s1, n, s2], [1.0, 2.0])
+    pStackup = StackupParameters([s1s, s2s], [1.0])
+    N_grid = 512
+    u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
 
-# solve SNSNSSNS case
-function solve_heterojunction_theta(
-    tlist::Vector{Float64},
-    qlist::Vector{Float64},
-    use_spectral::Bool,
-    use_quadrature::Bool,
-)::Tuple{Array{Float64},SolverParameters,StackupParameters}
-    # material setup
-    s1 = Material(6.5e28, 4.0e-6, 20e-9, 5.0)
-    s2 = Material(2.5e28, 8.0e-6, 10e-9, 2.0)
-    s3 = Material(2.5e28, 8.0e-6, 20e-9, 1.0)
-    n1 = Material(1.4e30, 1.0e-8, 5e-9, 0.0)
-    n2 = Material(1.4e29, 2.0e-6, 10e-9, 0.0)
-    gamma = [0.2, 0.1, 0.0, 0.1, 0.2, 0.8, 0.0, 0.1, 0.3, 0.1, 0.1, 0.0, 0.4, 0.3]
-    layers = [s1, n1, s1, s2, n2, n1, s3, s1, n2, s3, n1, s2, s1, s1, s3]
-    pStackup = StackupParameters(layers, gamma)
-    N_grid = 32
-    u, pSolver =
-        solve_matsubara(tlist, qlist, pStackup, N_grid, use_spectral, use_quadrature)
-    return u, pSolver, pStackup
-end
+"""
+    function plot_theta(
+        t::Float64,
+        q::Float64,
+        solver::Function,
+        discretization::Symbol,
+        quadrature::Symbol,
+        plot_fn::Function,
+    )::Plots.Plot
 
-function save_matsubara(
-    u::Array{Float64},
-    t::Float64,
-    qlist::Vector{Float64},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)
-    omega_n = pi * t .* (2 * pSolver.energies .- 1)
-    theta_q = zeros(pSolver.N_energy, size(qlist, 1))
-    for qi = 1:size(qlist, 1)
-        sol_theta, _ = split_uhat(u[:, 1, qi], pSolver, pStackup, true)
-        theta_q[:, qi] = sol_theta[1, :, 1]
-    end
-    jldsave("matsubara.jld2"; qlist, omega_n, theta_q)
-end
+Solves for ``\\Theta`` and ``\\Delta`` on the imaginary axis at a specific
+temperature `t` and momentum `q`, using a solver `solver` such as
+[solve\\_sn\\_theta](@ref) with `discretization` (`:ultraspherical` or `:finitedifference`)
+and `quadrature` (`:unitspace`, `:monieneven`, `:monien`).
 
-function save_realaxis(
-    u::Array{ComplexF64},
-    qlist::Vector{Float64},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)
-    Elist = pSolver.energies
-    theta_q = zeros(ComplexF64, pSolver.N_energy, size(qlist, 1))
-    for qi = 1:size(qlist, 1)
-        theta = split_thetahat(u[:, 1, qi], pSolver, pStackup, true)
-        theta_q[:, qi] = theta[1, :, 1]
-    end
-    jldsave("realaxis.jld2"; qlist, Elist, theta_q)
-end
+Plots a function ``f(\\Theta,\\Delta)``, which must be passed as `plot_fn`.
+`plot_fn` should call [Usadel.plot\\_f\\_theta!](@ref) and have the following signature:
 
-
+(Plots.Plot, Array{Float64}, Vector{Float64}, Vector{Float64}, pSolver, pStackup) -> Plots.Plot
+"""
 function plot_theta(
     t::Float64,
     q::Float64,
     solver::Function,
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
     plot_fn::Function,
 )::Plots.Plot
     N_q = 5
     qlist = collect(range(0, q, Int(round(N_q * q + 1))))
-    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
+    u, pSolver, pStackup = solver([t], qlist, discretization, quadrature)
     p = plot()
-    plot_fn(p, u, 1, size(qlist, 1), pSolver, pStackup)
+    plot_fn(p, u, [t], qlist, pSolver, pStackup)
     return p
 end
 
-function plot_dos_vs_E(
-    t::Float64,
-    qlist::Vector{Float64},
-    Elist::Vector{Float64},
-    x_plot::Int,
-    solver::Function,
-    use_spectral::Bool,
-    use_quadrature::Bool,
-)::Plots.Plot
-    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
-    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
-    theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, pStackup), :, :],
-        [t],
-        qlist,
-        pSolverQE,
-        pStackup,
-        true,
-    )
-    p = plot()
-    for (qi, q) in enumerate(qlist)
-        plot_dos!(p, theta, 1, qi, x_plot, pSolverQE, pStackup)
-    end
-    cur_ylim = ylims(p)
-    cur_ylim = (-0.1, cur_ylim[2])
-    cur_xlim = xlims(p)
-    for (qi, q) in enumerate(qlist)
-        plot!(
-            p,
-            -20 .+ zeros(2),
-            ylims = cur_ylim,
-            xlims = cur_xlim,
-            color = qi,
-            markershape = :circle,
-            markersize = 2,
-            label = L"q = %$(round(q, sigdigits=2))",
-            legend = true,
-        )
-    end
-    return p
-end
+"""
+    function plot_iq(
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        solver::Function,
+        discretization::Symbol,
+        quadrature::Symbol,
+    )::Plots.Plot
 
-function plot_dos_vs_x_E(
-    t::Float64,
-    q::Float64,
-    Elist::Vector{Float64},
-    solver::Function,
-    use_spectral::Bool,
-    use_quadrature::Bool,
-)::Plots.Plot
-    N_q = 5
-    qlist = collect(range(0, q, Int(round(N_q * q + 1))))
-    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
-    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
-    theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, pStackup), :, :],
-        [t],
-        [q],
-        pSolverQE,
-        pStackup,
-        true,
-    )
-    p = plot()
-    plot_dos!(p, theta, 1, size(qlist, 1), pSolverQE, pStackup)
-    plot!(legend = false)
-    return p
-end
+Solves for ``\\Theta`` and ``\\Delta`` on the imaginary axis at various
+temperatures and momenta specified in `tlist` and `qlist`, using a solver `solver` such as
+[solve\\_sn\\_theta](@ref) with `discretization` (`:ultraspherical` or `:finitedifference`)
+and `quadrature` (`:unitspace`, `:monieneven`, `:monien`).
 
-function get_qend(qlist::Vector{Float64}, current::Vector{Float64})
-    qend = length(qlist)
-    while current[qend] < current[qend-1]
-        qend -= 1
-    end
-    return qend
-end
-
-function plot_dos_vs_i_E(
-    t::Float64,
-    qlist::Vector{Float64},
-    Elist::Vector{Float64},
-    solver::Function,
-    use_spectral::Bool,
-    use_quadrature::Bool,
-)::Plots.Plot
-    u, pSolver, pStackup = solver([t], qlist, use_spectral, use_quadrature)
-    current = calculate_current(u, [t], qlist, pSolver, pStackup)
-    qend = get_qend(qlist, current[:, 1])
-    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
-    theta, gcr_iter, newton_err = solve_theta_quasiparticle_energies(
-        u[Usadel.slice_delta(pSolver, pStackup), :, :],
-        [t],
-        qlist[1:qend],
-        pSolverQE,
-        pStackup,
-        true,
-    )
-    p = plot()
-    plot_dos!(p, theta, 1, current[1:qend, 1], 1, pSolverQE, pStackup)
-    return p
-end
-
+Plots the resulting current-momentum relation.
+"""
 function plot_iq(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     solver::Function,
-    use_spectral::Bool,
-    use_quadrature::Bool,
+    discretization::Symbol,
+    quadrature::Symbol,
 )::Plots.Plot
-    u, pSolver, pStackup = solver(tlist, qlist, use_spectral, use_quadrature)
+    u, pSolver, pStackup = solver(tlist, qlist, discretization, quadrature)
     p = plot()
     plot_iq!(p, u, tlist, qlist, pSolver, pStackup)
     return p
+end
+
+"""
+    function plot_dos(
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        Elist::Vector{Float64},
+        solver::Function,
+        discretization::Symbol,
+        quadrature::Symbol,
+        plot_fn::Function,
+    )::Plots.Plot
+
+Solves for ``\\Theta`` and ``\\Delta`` on the real frequency axis at a specific
+temperature `t` and momentum `q`, using a solver `solver` such as
+[solve\\_sn\\_theta](@ref) with `discretization` (`:ultraspherical` or `:finitedifference`)
+and `quadrature` (`:unitspace`, `:monieneven`, `:monien`).
+
+Must also supply a plotting function `plot_fn` that should call [Usadel.plot\\_dos!](@ref).
+`plot_fn` should have the following signature:
+
+(Plots.Plot, Array{ComplexF64}, Array{Float64}, Vector{Float64}, Vector{Float64}, pSolver, pStackup) -> Plots.Plot
+"""
+function plot_dos(
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    Elist::Vector{Float64},
+    solver::Function,
+    discretization::Symbol,
+    quadrature::Symbol,
+    plot_fn::Function,
+)::Plots.Plot
+    theta, current, pSolver, pStackup =
+        solve_realaxis(tlist, qlist, Elist, solver, discretization, quadrature)
+    p = plot()
+    plot_fn(p, theta, current, tlist, qlist, pSolver, pStackup)
+    return p
+end
+
+"""
+    function example_theta()
+
+Example usage of [plot\\_theta](@ref), used on an SN bilayer
+to plot the imaginary-axis solution ``\\Theta``.
+"""
+function example_theta()
+    p = plot_theta(
+        0.5,
+        0.0,
+        solve_sns_theta,
+        :ultraspherical,
+        :monienfrac,
+        (p, u, t, q, pSolver, pStackup) -> plot_f!(
+            p,
+            u,
+            t,
+            q,
+            1,
+            pSolver,
+            pStackup,
+            false,
+            false,
+            plot_def_f_theta,
+            L"\Theta",
+            colors = color_energies(:default, pSolver),
+        ),
+    )
+    plot!(p, legend = false, size = (500, 300))
+    return p
+end
+
+"""
+    function example_summand_convergence()
+
+Example usage of [plot\\_theta](@ref), used on an SN bilayer
+to plot the summand of the Matsubara sum in the gap
+self-consistency equation.
+"""
+function example_summand_convergence()
+    p = plot_theta(
+        0.1,
+        0.0,
+        solve_sns_theta,
+        :ultraspherical,
+        :monienfrac,
+        (p, u, t, q, pSolver, pStackup) -> plot_f!(
+            p,
+            u,
+            t,
+            q,
+            1,
+            pSolver,
+            pStackup,
+            true,
+            true,
+            plot_def_f_sc_summand,
+            L"\Delta/\omega_n-\sin\Theta",
+            colors = color_coordinates(:default, pSolver, pStackup),
+        ),
+    )
+    plot!(
+        p,
+        legend = false,
+        size = (300, 500),
+        yticks = 10.0 .^ (-15:1:1),
+        xticks = 10.0 .^ (0:1:10),
+    )
+end
+
+"""
+    function example_current()
+
+Example usage of [plot\\_iq](@ref), used on an SN bilayer
+to plot the current-phase relation of the structure.
+"""
+function example_current()
+    p = plot_iq(
+        [0.1, 0.2, 0.5],
+        collect(range(0, 0.5, 21)),
+        solve_sn_theta,
+        :ultraspherical,
+        :monienfrac,
+    )
+    plot!(p, legend = false)
+end
+
+"""
+    function example_dos_vs_current()
+
+Example usage of [plot\\_dos](@ref), used on an S monolayer
+structure to plot a heatmap of the quasiparticle density of states as a
+function of energy and current.
+"""
+function example_dos_vs_current()
+    plot_dos(
+        [0.1],
+        collect(range(0.0, 1.2, 101)),
+        collect(range(0.001, 3, 31)),
+        solve_equilibrium_theta,
+        :ultraspherical,
+        :monien,
+        (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
+            p,
+            u,
+            current,
+            tlist,
+            qlist,
+            [1],
+            [1],
+            :all,
+            pSolver,
+            pStackup,
+            colors = color_energies(:default, pSolver),
+        ),
+    )
+end
+
+"""
+    function example_dos_vs_position()
+
+Example usage of [plot\\_dos](@ref), used on an SNS trilayer
+structure to plot a heatmap of the quasiparticle density of states as a
+function of energy and position.
+"""
+function example_dos_vs_position()
+    plot_dos(
+        [0.1],
+        [0.0],
+        collect(range(0.001, 3, 101)),
+        solve_sns_theta,
+        :ultraspherical,
+        :monien,
+        (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
+            p,
+            u,
+            current,
+            tlist,
+            qlist,
+            :all,
+            [1],
+            [1],
+            pSolver,
+            pStackup,
+            colors = color_energies(:default, pSolver),
+        ),
+    )
+end
+
+"""
+    function example_dos_vs_temperature()
+
+Example usage of [plot\\_dos](@ref), used on an S monolayer
+structure to plot a heatmap of the quasiparticle density of states as a
+function of energy and temperature at a small bias current
+"""
+function example_dos_vs_temperature()
+    plot_dos(
+        collect(range(0.001, 0.9, 31)),
+        [0.0, 0.1],
+        collect(range(0.001, 3, 31)),
+        solve_equilibrium_theta,
+        :ultraspherical,
+        :monien,
+        (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
+            p,
+            u,
+            current,
+            tlist,
+            qlist,
+            [1],
+            :all,
+            [2],
+            pSolver,
+            pStackup,
+            colors = color_energies(:default, pSolver),
+        ),
+    )
+end
+
+"""
+    function example_dos_multiple_x()
+
+Example usage of [plot\\_dos](@ref), used on an SN bilayer
+structure to plot the quasiparticle density of states as a
+function of energy at various locations for several different
+bias currents.
+"""
+function example_dos_multiple_x()
+    plot_dos(
+        [0.1],
+        collect(range(0.0, 0.3, 5)),
+        collect(range(0.00001, 3, 101)),
+        solve_sn_theta,
+        :ultraspherical,
+        :monien,
+        (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
+            p,
+            u,
+            current,
+            tlist,
+            qlist,
+            [1, 128],
+            [1],
+            :all,
+            pSolver,
+            pStackup,
+            colors = color_q(:default, 5),
+        ),
+    )
+    plot!(legend = false, size = (300, 500))
 end

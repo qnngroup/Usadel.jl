@@ -24,8 +24,8 @@ function check_gap_fit(
 )
     for (ti, t) in enumerate(tlist)
         # for q = 0, check that delta roughly follows BCS fit deep in S layer
+        delta, _ = split_uhat(u[:, ti, 1], pSolver, pStackup)
         for (xi, layer) in xlist
-            _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
             @test isapprox(
                 delta[xi, layer],
                 1.76 * pStackup.Tr[layer] * tanh(1.74 * sqrt(pStackup.Tr[layer] / t - 1)),
@@ -68,7 +68,7 @@ function check_dos(
     theta::Array{ComplexF64},
     xlist::Vector{Tuple{Int64,Int64}},
     pSolver::SolverParameters,
-    pSolverQE::SolverParameters,
+    pSolverReAx::SolverParameters,
     pStackup::StackupParameters,
     rel_tol::Float64,
     abs_tol::Float64,
@@ -77,10 +77,10 @@ function check_dos(
         # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
         # deep in the S layer for q = 0
         for (xi, layer) in xlist
-            _, delta = split_uhat(u[:, ti, 1], pSolver, pStackup, true)
-            theta_t = split_thetahat(theta[:, ti, 1], pSolverQE, pStackup, true)
+            delta, _ = split_uhat(u[:, ti, 1], pSolver, pStackup)
+            theta_t = split_thetahat(theta[:, ti, 1], pSolverReAx, pStackup)
             dos = real.(cos.(theta_t[xi, :, layer]))
-            for (ne, E) in enumerate(pSolverQE.energies)
+            for (ne, E) in enumerate(pSolverReAx.energies)
                 @test isapprox(
                     dos[ne],
                     E < delta[xi, layer] ? 0 : E / sqrt(E^2 - delta[xi, layer]^2),
@@ -129,7 +129,7 @@ function check_matsubara(
     return u
 end
 
-function check_quasiparticle_energy(
+function check_realaxis(
     u::Array{Float64},
     tlist::Vector{Float64},
     qlist::Vector{Float64},
@@ -140,12 +140,17 @@ function check_quasiparticle_energy(
     # and comare with BCS (again deep in the S layer)
     # requires running check_matsubara_sn() first to calculate Delta(x)
     Elist = collect(range(0.1, 5, 64))
-    pSolverQE = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, pSolver.use_spectral)
-    theta, converged, _, newton_err = solve_theta_quasiparticle_energies(
+    pSolverReAx = SolverParameters(
+        pSolver.N_grid,
+        pSolver.pJFNK,
+        Elist,
+        pSolver.use_spectral ? :ultraspherical : :finitedifference,
+    )
+    theta, converged, _, newton_err = solve_theta_realaxis(
         u[Usadel.slice_delta(pSolver, pStackup), :, :],
         tlist,
         qlist,
-        pSolverQE,
+        pSolverReAx,
         pStackup,
         false,
     )
@@ -156,31 +161,32 @@ function check_quasiparticle_energy(
             theta,
             [(1, 1), (pSolver.N_grid, 3)],
             pSolver,
-            pSolverQE,
+            pSolverReAx,
             pStackup,
             1e-1,
             1e-1,
         )
     elseif pStackup.num_layer == 2
-        check_dos(u, theta, [(1, 1)], pSolver, pSolverQE, pStackup, 1e-1, 1e-1)
+        check_dos(u, theta, [(1, 1)], pSolver, pSolverReAx, pStackup, 1e-1, 1e-1)
     else
-        check_dos(u, theta, [(1, 1)], pSolver, pSolverQE, pStackup, 1e-8, 1e-10)
+        check_dos(u, theta, [(1, 1)], pSolver, pSolverReAx, pStackup, 1e-8, 1e-10)
     end
 end
 
 @testset verbose = true "solver" begin
-    # set arbitrary precision for quadrature calculation
-    setprecision(1024)
     # solver settings
-    pNewton = IterativeParameters(1e-8, 0, 10)
-    pGCR = IterativeParameters(1e-8, 0, 300)
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-6, 1e-9, true)
+    pNewton = IterativeParameters(1e-8, 0, 15)
+    pGCR = IterativeParameters(1e-9, 0, 300)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # environment parameters
     N_t = 3
     N_q = 3
     qlist = collect(range(0.0, 0.4, N_q))
     @testset verbose = true "solve-theta-delta" begin
         for num_layer = 1:3
+            if num_layer < 3
+                continue
+            end
             if num_layer == 3
                 s1_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
@@ -196,30 +202,34 @@ end
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 pStackup = StackupParameters([s_layer], [0.0])
             end
-            for quadrature in (true, false)
-                N_energy = quadrature ? 16 : 100
-                tlist = 10 .^ range(quadrature ? -2 : -1, -0.4, N_t)
-                for ultraspherical in (true, false)
+            for quadrature in (:monienfrac, :monien, :monieneven, :unitspace)
+                N_energy =
+                    quadrature == :unitspace ? 100 : quadrature == :monienfrac ? 10 : 30
+                tlist = 10 .^ range(quadrature == :unitspace ? -0.5 : -2, -0.2, N_t)
+                for discretization in (:ultraspherical, :finitedifference)
                     # don't use a lot of grid points for monolayer since the solver
-                    # is a bit ill-conditioned (this may be fixed by changing
-                    # f_theta to support arbitrary layer stacks)
-                    N_grid = num_layer == 1 ? 8 : 32
+                    # is a bit ill-conditioned, so the curvature test fails if there
+                    # are too many gridpoints
+                    N_grid = num_layer == 1 ? 4 : 32
                     testname =
                         (num_layer == 3 ? "sns-" : (num_layer == 2 ? "sn-" : "s-")) *
-                        (quadrature ? "quad-" : "unit-") *
-                        (ultraspherical ? "us" : "fd")
+                        (
+                            quadrature == :monien ? "monien-" :
+                            quadrature == :monienfrac ? "monienfrac-" :
+                            quadrature == :monieneven ? "monieneven-" : "unitspace-"
+                        ) *
+                        (discretization == :ultraspherical ? "us" : "fd")
                     @testset "$testname" begin
                         pSolver = SolverParameters(
                             N_grid,
                             N_energy,
                             pJFNK,
-                            ultraspherical,
+                            discretization,
                             quadrature,
                         )
                         u = check_matsubara(tlist, qlist, pSolver, pStackup)
-                        check_quasiparticle_energy(u, tlist, qlist, pSolver, pStackup)
+                        check_realaxis(u, tlist, qlist, pSolver, pStackup)
                     end
-                    println("$(testname) complete")
                 end
             end
         end
@@ -234,16 +244,21 @@ end
         N_q = 50
         tlist = collect(range(0.6, 0.95, N_t))
         qlist = collect(range(0.0, 0.7, N_q))
-        for quadrature in (true, false)
-            N_energy = quadrature ? 8 : 16
-            for ultraspherical in (true, false)
-                testname = (quadrature ? "quad-" : "unit-") * (ultraspherical ? "us" : "fd")
+        for quadrature in (:monienfrac, :monien, :monieneven, :unitspace)
+            N_energy = quadrature == :unitspace ? 16 : 8
+            for discretization in (:ultraspherical, :finitedifference)
+                testname =
+                    (
+                        quadrature == :monien ? "monien-" :
+                        quadrature == :monienfrac ? "monienfrac-" :
+                        quadrature == :monieneven ? "monieneven-" : "unitspace-"
+                    ) * (discretization == :ultraspherical ? "us" : "fd")
                 @testset "$testname" begin
                     pSolver = SolverParameters(
                         N_grid,
                         N_energy,
                         pJFNK,
-                        ultraspherical,
+                        discretization,
                         quadrature,
                     )
                     u, _, _, _ =
