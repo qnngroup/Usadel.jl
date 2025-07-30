@@ -15,12 +15,12 @@ using Dates
 using Plots.PlotMeasures
 
 function make_stackups()
-    s0 = Material(6.5e28, 4.0e-6, 30e-9, 9.0)
-    s1 = Material(6.5e28, 4.0e-6, 4 * s0.xi, 9.0)
-    s1s = Material(6.5e28, 4.0e-6, 1 * s0.xi, 9.0)
-    s2 = Material(2.5e28, 1.0e-5, 3 * s0.xi, 4.0)
-    s2s = Material(5.5e28, 6.0e-6, 1 * s0.xi, 4.0)
-    n = Material(5.4e29, 4.0e-7, 2 * s0.xi, 0.0)
+    s0 = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
+    s1 = Material(s0.n, s0.rho, 4 * s0.xi, s0.Tc)
+    s1s = Material(s0.n, s0.rho, 1 * s0.xi, s0.Tc)
+    s2 = Material(0.125 * s0.n, 2 * s0.rho, 3 * s0.xi, 0.5 * s0.Tc)
+    s2s = Material(0.125 * s0.n, 2 * s0.rho, 1 * s0.xi, 0.5 * s0.Tc)
+    n = Material(8 * s0.n, 0.25 * s0.rho, 2 * s0.xi, 0.0)
     pStackups = [
         StackupParameters([s1, n, s2], [1.0, 2.0]),
         StackupParameters([s1s, s2s], [1.0]),
@@ -33,7 +33,7 @@ function resize_fig!(p, size)
     dpi = 100 # fixed internal DPI
     cm_to_px = dpi / 2.54
     font_scaling = 0.8333
-    fontsize = 10
+    fontsize = 9
     plot!(p, fontfamily = "Computer Modern")
     plot!(
         p,
@@ -55,10 +55,9 @@ function fig1_setup()
     N_grid = 64
     N_energy = 10
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
-    tlist = [0.09]
+    tlist = [0.1]
     qlist = collect(range(0.0, 0.4, 11))
     # stackup options
-    #
     stackups = make_stackups()
     pStackup = stackups[1]
     println("solving on imaginary axis")
@@ -93,6 +92,7 @@ function fig1a(u, pSolver, pStackup, tlist, qlist)
             [interface; interface],
             [-0.08; 0.08 + pi / 2],
             linestyle = :dash,
+            linewidth = 0.5,
             label = "",
             color = :gray,
         )
@@ -120,6 +120,18 @@ function fig1a(u, pSolver, pStackup, tlist, qlist)
         text(L"i\omega_n\uparrow", pointsize = 8, halign = :hcenter, valign = :bottom),
     )
     quiver!(p, [7.5], [1.2], quiver = ([0.5], [-0.7]), linewidth = 0.5, color = :black)
+    annotate!(
+        p,
+        -1.7,
+        1.7,
+        text(
+            L"\mathbf{a}",
+            pointsize = 10,
+            color = :black,
+            halign = :right,
+            valign = :vcenter,
+        ),
+    )
     plot!(legend = false)
     return p
 end
@@ -132,24 +144,36 @@ function fig1b(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     annotate!(
         p,
         1.5,
-        0.9,
+        1.1,
         text(L"S", pointsize = 9, color = :white, halign = :hcenter, valign = :bottom),
     )
     annotate!(
         p,
         4.7,
-        0.9,
+        1.1,
         text(L"N", pointsize = 9, color = :white, halign = :hcenter, valign = :bottom),
     )
     annotate!(
         p,
         8,
-        0.96,
+        1.15,
         text(
             L"S^{\prime}",
             pointsize = 9,
             color = :white,
             halign = :hcenter,
+            valign = :bottom,
+        ),
+    )
+    annotate!(
+        p,
+        -1.7,
+        2.3,
+        text(
+            L"\mathbf{b}",
+            pointsize = 10,
+            color = :black,
+            halign = :right,
             valign = :bottom,
         ),
     )
@@ -201,7 +225,7 @@ function fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     annotate!(
         p,
         1.6,
-        0.7,
+        0.75,
         text(L"z=9\xi_{c0}", pointsize = 7, halign = :left, valign = :top),
     )
     annotate!(
@@ -210,7 +234,19 @@ function fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
         0.35,
         text(L"z=5\xi_{c0}", pointsize = 7, halign = :left, valign = :top),
     )
-    plot!(p, legend = false, framestyle = :box, ymirror = true)
+    annotate!(
+        p,
+        -1.7,
+        4.5,
+        text(
+            L"\mathbf{c}",
+            pointsize = 10,
+            color = :black,
+            halign = :left,
+            valign = :bottom,
+        ),
+    )
+    plot!(p, legend = false, framestyle = :box, ymirror = false)
     return p
 end
 
@@ -232,7 +268,7 @@ function fig1()
     plot!(pb, title = "", colorbar = false, left_margin = -2mm, bottom_margin = -2mm)
     println("plotting DOS at a few x for different currents")
     pc = fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
-    plot!(pc, ylim = (0, 4.7), bottom_margin = -2mm, right_margin = -2mm)
+    plot!(pc, ylim = (0, 4.7), bottom_margin = -2mm, left_margin = -2mm)
     p = plot(pa, pb, pc, layout = @layout [[a{0.4h}; b{0.6h}] c{0.37w}])
     resize_fig!(p, (6, 8))
     plot!(p, dpi = 600)
@@ -400,10 +436,10 @@ end
 
 function compare_quadrature(pStackups, tlist, qlist, N_grid, discretization, benchmark)
     # energy discretization sweep
-    N_unitspace = unique(Int.(round.(2 .^ range(4.5, 8, 7))))
-    N_monieneven = unique(Int.(round.(2 .^ range(2, 6, 7))))
-    N_monien = unique(Int.(round.(2 .^ range(2, 5, 7))))
-    N_monienfrac = unique(Int.(round.(2 .^ range(1, 5, 7))))
+    N_unitspace = unique(Int.(round.(2 .^ range(1, 9, 7))))
+    N_monieneven = unique(Int.(round.(2 .^ range(1, 6, 7))))
+    N_monien = unique(Int.(round.(2 .^ range(1, 6, 7))))
+    N_monienfrac = unique(Int.(round.(2 .^ range(1, 6, 7))))
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 20)
     pGCR = IterativeParameters(1e-9, 0, 500)
