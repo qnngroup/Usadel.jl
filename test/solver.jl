@@ -56,7 +56,7 @@ function check_zero_curvature(
                 curvature = pSolver.S1S0 \ (pSolver.D2 * theta)
                 @test norm(curvature, 2) < 1e-10
             else
-                curvature = (-2.0 * theta[2:end-1] + theta[1:end-2] + theta[3:end])
+                curvature = (-2.0 * theta[2:(end-1)] + theta[1:(end-2)] + theta[3:end])
                 @test norm(curvature, 2) < 1e-10
             end
         end

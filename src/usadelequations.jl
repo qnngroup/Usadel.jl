@@ -32,7 +32,7 @@ Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::UnitRange{Int64}
-    return 1:size_delta(pSolver, pStackup)*pStackup.num_S
+    return 1:(size_delta(pSolver, pStackup)*pStackup.num_S)
 end
 
 """
@@ -48,7 +48,7 @@ Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::UnitRange{Int64}
-    return (size_delta(pSolver, pStackup)*pStackup.num_S)+1:size_u(pSolver, pStackup)
+    return ((size_delta(pSolver, pStackup)*pStackup.num_S)+1):size_u(pSolver, pStackup)
 end
 
 """
@@ -212,7 +212,7 @@ function generate_uhat!(
     end
     for layer = 1:pStackup.num_layer
         for ne = 1:pSolver.N_energy
-            theta_slice = theta[(ne-1)*pSolver.N_grid+1:ne*pSolver.N_grid, layer]
+            theta_slice = theta[((ne-1)*pSolver.N_grid+1):(ne*pSolver.N_grid), layer]
             if (pSolver.use_spectral)
                 chebyshev_coeffs!(theta_slice, pSolver.dct_g2c)
             end
@@ -349,7 +349,7 @@ difference discretization.
         @views theta = u_theta[slice_theta_layer(pSolver, layer)]
         l = pStackup.l[layer]
         Dr = pStackup.Dr[layer]
-        for nx = 2:pSolver.N_grid-1
+        for nx = 2:(pSolver.N_grid-1)
             f[slice_theta_layer(pSolver, layer)[nx]] =
                 (-2.0 * theta[nx] + theta[nx-1] + theta[nx+1]) *
                 ((pSolver.N_grid - 1.0) / l)^2.0 +

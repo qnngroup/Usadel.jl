@@ -12,7 +12,7 @@ using Test
         d = zeros(N)
         p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
         p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT01, 1, flags = FFTW.ESTIMATE)
-        for m = 0:N-1
+        for m = 0:(N-1)
             d = zeros(N)
             d[m+1] = 1
             Usadel.chebyshev_values!(d, p_c2g)

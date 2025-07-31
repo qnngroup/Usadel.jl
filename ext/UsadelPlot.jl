@@ -231,7 +231,7 @@ function Usadel.plot_f!(
                     yaxis = logscale ? :log : :identity,
                     xaxis = :log,
                     color = ix,
-                    palette = colors[(layer-1)*length(xlist)+1:layer*length(xlist)],
+                    palette = colors[((layer-1)*length(xlist)+1):(layer*length(xlist))],
                     framestyle = :box,
                     markershape = markercycle[layer%4],
                     markersize = 1,

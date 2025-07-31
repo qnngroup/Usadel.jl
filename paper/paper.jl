@@ -437,7 +437,16 @@ function compare_discretization(pStackups, tlist, qlist, N_energy, quadrature, b
     return fname, error, performance
 end
 
-function compare_quadrature(pStackups, tlist, qlist, N_grid, N_energy_max, N_energy_ref, discretization, benchmark)
+function compare_quadrature(
+    pStackups,
+    tlist,
+    qlist,
+    N_grid,
+    N_energy_max,
+    N_energy_ref,
+    discretization,
+    benchmark,
+)
     # energy discretization sweep
     log2_max = log2(N_energy_max)
     N_unitspace = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
@@ -449,13 +458,7 @@ function compare_quadrature(pStackups, tlist, qlist, N_grid, N_energy_max, N_ene
     pGCR = IterativeParameters(1e-9, 0, 1000)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # configurations for reference solutions
-    pSolverRef = SolverParameters(
-        N_grid,
-        N_energy_ref,
-        pJFNK,
-        discretization,
-        :monienfrac,
-    )
+    pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, discretization, :monienfrac)
     # generate solver trials
     pSolverTrials = Array{SolverParameters}(
         undef,
@@ -691,17 +694,19 @@ function fig4()
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
     # solve
-    u, converged, _, _, _ = solve_usadel_matsubara([0.1], [0.0], 20, pSolver, pStackup, false)
+    u, converged, _, _, _ =
+        solve_usadel_matsubara([0.1], [0.0], 20, pSolver, pStackup, false)
     theta = u[Usadel.slice_theta(pSolver, pStackup)]
     p = plot()
-    colors = palette(cgrad(:OrRd), Int(round(1.3 * pSolver.N_energy)), rev = true)[1:pSolver.N_energy]
+    colors =
+        palette(cgrad(:OrRd), Int(round(1.3 * pSolver.N_energy)), rev = true)[1:pSolver.N_energy]
     for ne = pSolver.N_energy:-1:1
         ne_slice = Usadel.slice_theta_ne(pSolver, pStackup, ne)
         # just do first layer
         thetahat = theta[ne_slice[Usadel.slice_theta_layer(pSolver, 1)]]
-        plot!(p, abs.(thetahat ./ thetahat[1]), color=ne, palette=colors, yaxis=:log)
+        plot!(p, abs.(thetahat ./ thetahat[1]), color = ne, palette = colors, yaxis = :log)
     end
     xlabel!(p, L"k")
     ylabel!(p, L"\hat\Theta_k(\omega_n)/\hat\Theta_k(\omega_0)")
-    plot!(p, legend=false, yticks = 10.0 .^ (-20:4:0))
+    plot!(p, legend = false, yticks = 10.0 .^ (-20:4:0))
 end

@@ -64,7 +64,7 @@ Get the points on the interval ``(-1, 1)`` for the Chebyshev roots grid.
 Points are ordered increasing from ``-1`` to ``1``.
 """
 function chebyshev_nodes(N_grid::Int64)::Vector{Float64}
-    x_n = cos.((pi / N_grid) .* ((0:N_grid-1) .+ 0.5))
+    x_n = cos.((pi / N_grid) .* ((0:(N_grid-1)) .+ 0.5))
     reverse!(x_n)
     return x_n
 end

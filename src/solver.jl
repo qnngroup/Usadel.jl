@@ -71,7 +71,7 @@ function theta_jacobian(
             pStackup.num_layer * pSolver.N_grid,
             pStackup.num_layer * pSolver.N_grid,
         )
-    for r = 1:pStackup.num_layer*pSolver.N_grid
+    for r = 1:(pStackup.num_layer*pSolver.N_grid)
         N = norm(Jf_theta[r, :], Inf)
         indices = findall(abs.(Jf_theta[r, :]) .> pSolver.pJFNK.Jf_threshold * N)
         Jf_theta_sparse[r, indices] = Jf_theta[r, indices]
@@ -245,7 +245,7 @@ function generate_uinit(
         for ne = 1:N_e
             theta_middle =
                 asin(delta_bulk[layer] / sqrt(delta_bulk[layer]^2 + omega_n[ne]^2))
-            theta[(ne-1)*N_g+1:ne*N_g, layer] =
+            theta[((ne-1)*N_g+1):(ne*N_g), layer] =
                 _quad_interpolate(theta_intf[1, ne], theta_middle, theta_intf[2, ne], x_n)
         end
         # interpolate delta 
@@ -437,7 +437,7 @@ function solve_usadel_matsubara(
                     error(error_msg)
                 end
                 # finish progress bar so it finishes at 100%
-                for i = qi+1:length(qlist)
+                for i = (qi+1):length(qlist)
                     next!(progress)
                 end
                 break
@@ -606,7 +606,7 @@ function calculate_current(
             end
         end
     end
-    for layer = 1:pStackup.num_layer-1
+    for layer = 1:(pStackup.num_layer-1)
         # divide current at interfaces by 2 so we average contribution of the two overlapping gridpoints
         total[end, layer] /= 2
         total[1, layer+1] /= 2

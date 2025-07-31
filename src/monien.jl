@@ -21,7 +21,7 @@ function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{
         # q^j_1 <- c_(j+1)/c_j
         q[j] = moments[j+1] / moments[j]
     end
-    for i = 1:Int(floor(n / 2))
+    for i = 1:Int(floor(n/2))
         # save diagonal of q-d array into continued fraction c
         # this is just the top element of each column for the
         # current loop iteration with vectors q^j_i and e^j_(i-1)
@@ -40,7 +40,7 @@ function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{
         end
     end
     # reverse the continued fraction
-    c = c[n-1:-1:1]
+    c = c[(n-1):-1:1]
     # construct rational function P/Q from continued fraction c
     P = Polynomial(BigFloat(0))
     Q = Polynomial(BigFloat(1))
