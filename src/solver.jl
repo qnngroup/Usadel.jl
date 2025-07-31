@@ -434,9 +434,7 @@ function solve_usadel_matsubara(
                     error_msg = "did not converge for t = $(t), q = $(q)"
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
                     error_msg *= "newton err = $(newton_err[ti, qi])"
-                    #error(error_msg)
-                    println(error_msg)
-                    return u, false, q_steps, gcr_iter, newton_err
+                    error(error_msg)
                 end
                 # finish progress bar so it finishes at 100%
                 for i = qi+1:length(qlist)

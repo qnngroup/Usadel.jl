@@ -17,14 +17,15 @@ using Plots.PlotMeasures
 function make_stackups()
     s0 = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
     s1 = Material(s0.n, s0.rho, 4 * s0.xi, s0.Tc)
-    s1s = Material(s0.n, s0.rho, 1 * s0.xi, s0.Tc)
     s2 = Material(0.125 * s0.n, 2 * s0.rho, 3 * s0.xi, 0.5 * s0.Tc)
-    s2s = Material(0.125 * s0.n, 2 * s0.rho, 1 * s0.xi, 0.5 * s0.Tc)
     n = Material(8 * s0.n, 0.25 * s0.rho, 2 * s0.xi, 0.0)
+    s1s = Material(s1.n, s1.rho, s0.xi, s1.Tc)
+    s2s = Material(s2.n, s2.rho, s0.xi, s2.Tc)
     pStackups = [
         StackupParameters([s1, n, s2], [1.0, 2.0]),
         StackupParameters([s1s, s2s], [1.0]),
         StackupParameters([s0], [0.0]),
+        StackupParameters([s1, n], [1.0]),
     ]
     return pStackups
 end
@@ -317,6 +318,8 @@ function run_benchmark(
     for (istack, pStackup) in enumerate(pStackups)
         # compute reference solution
         println("computing benchmark for stackup $(istack)/$(length(pStackups))")
+        println(pSolverRef.N_grid)
+        println(pSolverRef.N_energy)
         u_ref, converged, _, _, _ =
             solve_usadel_matsubara(tlist, qlist, 20, pSolverRef, pStackup, false)
         if !converged
@@ -434,20 +437,21 @@ function compare_discretization(pStackups, tlist, qlist, N_energy, quadrature, b
     return fname, error, performance
 end
 
-function compare_quadrature(pStackups, tlist, qlist, N_grid, discretization, benchmark)
+function compare_quadrature(pStackups, tlist, qlist, N_grid, N_energy_max, N_energy_ref, discretization, benchmark)
     # energy discretization sweep
-    N_unitspace = unique(Int.(round.(2 .^ range(1, 9, 7))))
-    N_monieneven = unique(Int.(round.(2 .^ range(1, 6, 7))))
-    N_monien = unique(Int.(round.(2 .^ range(1, 6, 7))))
-    N_monienfrac = unique(Int.(round.(2 .^ range(1, 6, 7))))
+    log2_max = log2(N_energy_max)
+    N_unitspace = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
+    N_monieneven = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
+    N_monien = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
+    N_monienfrac = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
     # solver options
     pNewton = IterativeParameters(1e-9, 0, 20)
-    pGCR = IterativeParameters(1e-9, 0, 500)
+    pGCR = IterativeParameters(1e-9, 0, 1000)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # configurations for reference solutions
     pSolverRef = SolverParameters(
         N_grid,
-        Int(N_monienfrac[end] + 8),
+        N_energy_ref,
         pJFNK,
         discretization,
         :monienfrac,
@@ -627,19 +631,6 @@ function fig2_gendata(benchmark = true)
     )
 end
 
-function fig3_gendata(benchmark = true)
-    N_grid = 512
-    discretization = :ultraspherical
-    compare_quadrature(
-        [make_stackups()[2]],
-        [0.001, 0.01, 0.1, 0.5],
-        collect(range(0, 0.1, 10)),
-        N_grid,
-        discretization,
-        benchmark,
-    )
-end
-
 function fig2()
     # compare discretization (ultraspherical spectral vs finite difference)
     p = plot_benchmark("data/error_discretization_2025-06-22T14:43:09.069.jld2", true, true)
@@ -647,4 +638,70 @@ function fig2()
     #plot!(p, dpi = 600)
     #savefig("images/fig2.pdf")
     return p
+end
+
+function fig3_gendata(benchmark = true)
+    discretization = :ultraspherical
+    # larger N_grid doesn't work, presumably since it needs larger Matsubara
+    # frequency to see roll-off near interface
+    N_grid = 128
+    compare_quadrature(
+        [make_stackups()[1]],
+        [0.001, 0.01, 0.1, 0.5],
+        [0.0],
+        N_grid,
+        20,
+        24,
+        discretization,
+        benchmark,
+    )
+    # can do up to 512
+    N_grid = 512
+    compare_quadrature(
+        [make_stackups()[2]],
+        [0.001, 0.01, 0.1, 0.5],
+        [0.0],
+        N_grid,
+        32,
+        40,
+        discretization,
+        benchmark,
+    )
+    N_grid = 4
+    compare_quadrature(
+        [make_stackups()[3]],
+        [0.001, 0.01, 0.1, 0.5],
+        [0.0],
+        N_grid,
+        40,
+        50,
+        discretization,
+        benchmark,
+    )
+end
+
+function fig4()
+    # stackup config
+    pStackup = make_stackups()[4]
+    # solver config
+    N_grid = 64
+    N_energy = 5
+    pNewton = IterativeParameters(1e-9, 0, 20)
+    pGCR = IterativeParameters(1e-9, 0, 500)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
+    pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
+    # solve
+    u, converged, _, _, _ = solve_usadel_matsubara([0.1], [0.0], 20, pSolver, pStackup, false)
+    theta = u[Usadel.slice_theta(pSolver, pStackup)]
+    p = plot()
+    colors = palette(cgrad(:OrRd), Int(round(1.3 * pSolver.N_energy)), rev = true)[1:pSolver.N_energy]
+    for ne = pSolver.N_energy:-1:1
+        ne_slice = Usadel.slice_theta_ne(pSolver, pStackup, ne)
+        # just do first layer
+        thetahat = theta[ne_slice[Usadel.slice_theta_layer(pSolver, 1)]]
+        plot!(p, abs.(thetahat ./ thetahat[1]), color=ne, palette=colors, yaxis=:log)
+    end
+    xlabel!(p, L"k")
+    ylabel!(p, L"\hat\Theta_k(\omega_n)/\hat\Theta_k(\omega_0)")
+    plot!(p, legend=false, yticks = 10.0 .^ (-20:4:0))
 end
