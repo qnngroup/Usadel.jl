@@ -16,16 +16,17 @@ using Plots.PlotMeasures
 
 function make_stackups()
     s0 = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
-    s1 = Material(s0.n, s0.rho, 4 * s0.xi, s0.Tc)
-    s2 = Material(0.125 * s0.n, 2 * s0.rho, 3 * s0.xi, 0.5 * s0.Tc)
+    s1 = Material(s0.n, s0.rho, 2 * s0.xi, s0.Tc)
+    s2 = Material(0.125 * s0.n, 2 * s0.rho, 2 * s0.xi, 0.5 * s0.Tc)
     n = Material(8 * s0.n, 0.25 * s0.rho, 2 * s0.xi, 0.0)
     s1s = Material(s1.n, s1.rho, s0.xi, s1.Tc)
     s2s = Material(s2.n, s2.rho, s0.xi, s2.Tc)
+    ns = Material(n.n, n.rho, s0.xi, n.Tc)
     pStackups = [
         StackupParameters([s1, n, s2], [1.0, 2.0]),
         StackupParameters([s1s, s2s], [1.0]),
         StackupParameters([s0], [0.0]),
-        StackupParameters([s1, n], [1.0]),
+        StackupParameters([s1s, ns], [1.0]),
     ]
     return pStackups
 end
@@ -625,9 +626,39 @@ function fig2_gendata(benchmark = true)
     N_energy = 5
     quadrature = :monienfrac
     compare_discretization(
+        [make_stackups()[1]],
+        [0.001, 0.01, 0.1, 0.5],
+        [0.0],
+        N_energy,
+        quadrature,
+        benchmark,
+    )
+    N_energy = 20
+    quadrature = :monienfrac
+    compare_discretization(
+        [make_stackups()[1]],
+        [0.001, 0.01, 0.1, 0.5],
+        [0.0],
+        N_energy,
+        quadrature,
+        benchmark,
+    )
+    N_energy = 5
+    quadrature = :monienfrac
+    compare_discretization(
+        [make_stackups()[2]],
+        [0.001, 0.01, 0.1, 0.5],
+        [0.0],
+        N_energy,
+        quadrature,
+        benchmark,
+    )
+    N_energy = 32
+    quadrature = :monienfrac
+    compare_discretization(
         [make_stackups()[2]],
         [0.01, 0.1, 0.5],
-        collect(range(0, 0.1, 10)),
+        [0.0],
         N_energy,
         quadrature,
         benchmark,
