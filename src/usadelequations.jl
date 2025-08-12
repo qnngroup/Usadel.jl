@@ -284,13 +284,14 @@ discretization.
             temp2[end-1] = pSolver.neumann[1]' * temp1
         else
             # Neumann current conservation BC
-            dtheta_right = pSolver.neumann[1]' * temp1 # layer = layer
+            dtheta_right = pSolver.neumann[1]' * temp1 # slice_theta_layer(pSolver, layer)
             dtheta_left =
                 pSolver.neumann[2]' * uhat_theta[slice_theta_layer(pSolver, layer - 1)]
             temp2[end-1] =
-                (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) * dtheta_right
-            -(pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]) *
-            dtheta_left
+                (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
+                dtheta_right -
+                (pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]) *
+                dtheta_left
         end
         if layer == pStackup.num_layer
             # Neumann BC with vacuum
