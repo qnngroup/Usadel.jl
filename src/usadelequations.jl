@@ -284,32 +284,29 @@ discretization.
             temp2[end-1] = pSolver.neumann[1]' * temp1
         else
             # Neumann current conservation BC
+            dtheta_right = pSolver.neumann[1]' * temp1 # layer = layer
+            dtheta_left =
+                pSolver.neumann[2]' * uhat_theta[slice_theta_layer(pSolver, layer - 1)]
             temp2[end-1] =
-                (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
-                pSolver.neumann[1]' *
-                uhat_theta[slice_theta_layer(pSolver, layer)] -
-                (pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]) *
-                pSolver.neumann[2]' *
-                uhat_theta[slice_theta_layer(pSolver, layer - 1)]
+                (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) * dtheta_right
+            -(pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]) *
+            dtheta_left
         end
         if layer == pStackup.num_layer
             # Neumann BC with vacuum
             temp2[end] = pSolver.neumann[2]' * temp1
         else
             # Neumann/Dirichlet current continuity BC
+            dtheta_right =
+                pSolver.neumann[1]' * uhat_theta[slice_theta_layer(pSolver, layer + 1)]
+            theta_left =
+                pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)]
+            theta_right =
+                pSolver.dirichlet[1]' * uhat_theta[slice_theta_layer(pSolver, layer + 1)]
+            gamma_l = pStackup.gamma[layer] * 2 / pStackup.l[layer+1]
+            temp2[end] = gamma_l * dtheta_right + sin(theta_left - theta_right)
             # scale by E (omega_n or -i*omega) to improve condition number
-            temp2[end] =
-                (
-                    abs(E) * pStackup.gamma[layer] * 2 / pStackup.l[layer+1] * (
-                        pSolver.neumann[1]' *
-                        uhat_theta[slice_theta_layer(pSolver, layer + 1)]
-                    )
-                ) +
-                abs(E) * sin(
-                    pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)] -
-                    pSolver.dirichlet[1]' *
-                    uhat_theta[slice_theta_layer(pSolver, layer + 1)],
-                )
+            temp2[end] *= abs(E)
         end
         f[slice_theta_layer(pSolver, layer)] = temp2
     end
@@ -365,40 +362,38 @@ difference discretization.
                 -3 * theta[1] + 4 * theta[2] - theta[3]
         else
             # Neumann current conservation BC (1/N^2 accuracy)
+            dtheta_right =
+                -3 * u_theta[slice_theta_layer(pSolver, layer)[1]] +
+                4 * u_theta[slice_theta_layer(pSolver, layer)[2]] -
+                u_theta[slice_theta_layer(pSolver, layer)[3]]
+            dtheta_left =
+                3 * u_theta[slice_theta_layer(pSolver, layer - 1)[end]] -
+                4 * u_theta[slice_theta_layer(pSolver, layer - 1)[end-1]] +
+                u_theta[slice_theta_layer(pSolver, layer - 1)[end-2]]
             f[slice_theta_layer(pSolver, layer)[1]] =
                 (
                     pStackup.l[layer-1] / pStackup.l[layer] * pStackup.Dr[layer] /
                     pStackup.Dr[layer-1] * pStackup.Nr[layer] / pStackup.Nr[layer-1]
-                ) * (
-                    -3 * u_theta[slice_theta_layer(pSolver, layer)[1]] +
-                    4 * u_theta[slice_theta_layer(pSolver, layer)[2]] -
-                    u_theta[slice_theta_layer(pSolver, layer)[3]]
-                ) - (
-                    3 * u_theta[slice_theta_layer(pSolver, layer - 1)[end]] -
-                    4 * u_theta[slice_theta_layer(pSolver, layer - 1)[end-1]] +
-                    u_theta[slice_theta_layer(pSolver, layer - 1)[end-2]]
-                )
+                ) * dtheta_right - dtheta_left
         end
         if layer == pStackup.num_layer
             # Neumann BC with vacuum (forward/backward difference, 1/N^2 accuracy)
             # https://en.wikipedia.org/wiki/Finite_difference_coefficient
-            f[slice_theta_layer(pSolver, layer)[end]] =
-                3 * theta[end] - 4 * theta[end-1] + theta[end-2]
+            dtheta = 3 * theta[end] - 4 * theta[end-1] + theta[end-2]
+            f[slice_theta_layer(pSolver, layer)[end]] = dtheta
         else
             # Neumann/Dirichlet current continuity BC (1/N^2 accuracy)
-            # scale by E (omega_n or -i*omega) to improve condition number
+            dtheta_right =
+                -1.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[1]] +
+                2 * u_theta[slice_theta_layer(pSolver, layer + 1)[2]] -
+                0.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[3]]
+            theta_left = u_theta[slice_theta_layer(pSolver, layer)[end]]
+            theta_right = u_theta[slice_theta_layer(pSolver, layer + 1)[1]]
+            gamma_l = pStackup.gamma[layer] * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]
             f[slice_theta_layer(pSolver, layer)[end]] =
-                abs(E) *
-                (pStackup.gamma[layer] * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]) *
-                (
-                    -1.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[1]] +
-                    2 * u_theta[slice_theta_layer(pSolver, layer + 1)[2]] -
-                    0.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[3]]
-                ) +
-                abs(E) * sin(
-                    u_theta[slice_theta_layer(pSolver, layer)[end]] -
-                    u_theta[slice_theta_layer(pSolver, layer + 1)[1]],
-                )
+                gamma_l * dtheta_right + sin(theta_left - theta_right)
+            # scale by E (omega_n or -i*omega) to improve condition number
+            f[slice_theta_layer(pSolver, layer)[end]] *= abs(E)
         end
     end
     nothing
