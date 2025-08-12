@@ -47,6 +47,7 @@ function theta_jacobian(
         pOneEnergy = SolverParameters(
             pSolver.N_grid,
             1,
+            pSolver.N_angle,
             pSolver.pJFNK,
             pSolver.use_spectral ? :ultraspherical : :finitedifference,
             :unitspace,

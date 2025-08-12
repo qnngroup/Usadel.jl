@@ -46,7 +46,8 @@ struct StackupParameters
     Nr::Vector{Float64} # dimensionless ratio of single-spin electron DOS at fermi level in normal state for each layer
     Tr::Vector{Float64} # dimensionless ratio of critical temperatures for each layer
     layers::Vector{Material}
-    gamma::Vector{Float64}
+    gamma::Vector{Float64} # For Tanaka-Nazarov: L/xi * R_d / R_b
+    Z::Vector{Float64} # Blonder-Tinkham-Klapwijk parameter for transparency of NS interface
     is_N::Vector{Bool}
     num_N::Int
     num_S::Int
@@ -62,7 +63,11 @@ struct StackupParameters
     transparent boundary, and as `gamma` approaches infinity, the boundary
     becomes more insulating (weakend proximity effect).
     """
-    function StackupParameters(layers::Vector{Material}, gamma::Vector{Float64})
+    function StackupParameters(
+        layers::Vector{Material},
+        gamma::Vector{Float64},
+        Z::Vector{Float64},
+    )
         ref_layer = layers[argmax(layer.Tc for layer in layers)]
         l = Vector{Float64}(undef, size(layers, 1))
         l_tot = 0.0
@@ -82,7 +87,20 @@ struct StackupParameters
             num_N += layer.Tc == 0
             num_S += layer.Tc != 0
         end
-        return new(l, l_tot, Dr, Nr, Tr, layers, gamma, is_N, num_N, num_S, size(layers, 1))
+        return new(
+            l,
+            l_tot,
+            Dr,
+            Nr,
+            Tr,
+            layers,
+            gamma,
+            Z,
+            is_N,
+            num_N,
+            num_S,
+            size(layers, 1),
+        )
     end
 end
 
@@ -92,6 +110,7 @@ Struct for configuring solver options
 struct SolverParameters
     N_grid::Int # number of gridpoints
     N_energy::Int # total number of energies to solve at
+    N_angle::Int # number of angles to use for Tanaka Nazarov boundary condition
     use_spectral::Bool # if true, use spectral representation for spatial dimension
 
     pJFNK::JFNKParameters # parameters for matrix free newton solver
@@ -116,6 +135,7 @@ struct SolverParameters
     @doc """
         function SolverParameters(
             N_grid::Int,
+            N_angle::Int,
             pJFNK::JFNKParameters,
             energies::Vector{Float64},
             discretization::Symbol,
@@ -132,6 +152,7 @@ struct SolverParameters
     """
     function SolverParameters(
         N_grid::Int,
+        N_angle::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         discretization::Symbol,
@@ -139,6 +160,7 @@ struct SolverParameters
         return SolverParameters(
             N_grid,
             length(energies),
+            N_angle,
             pJFNK,
             energies,
             [0.0],
@@ -151,6 +173,7 @@ struct SolverParameters
         function SolverParameters(
             N_grid::Int,
             N_energy::Int,
+            N_angle::Int,
             pJFNK::JFNKParameters,
             discretization::Symbol,
             quadrature::Symbol,
@@ -173,6 +196,7 @@ struct SolverParameters
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
+        N_angle::Int,
         pJFNK::JFNKParameters,
         discretization::Symbol,
         quadrature::Symbol,
@@ -196,6 +220,7 @@ struct SolverParameters
         return SolverParameters(
             N_grid,
             N_energy,
+            N_angle,
             pJFNK,
             energies,
             matsubara_weights,
@@ -208,6 +233,7 @@ struct SolverParameters
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
+        N_angle::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         matsubara_weights::Vector{Float64},
@@ -230,6 +256,7 @@ struct SolverParameters
         return new(
             N_grid,
             N_energy,
+            N_angle,
             use_spectral,
             pJFNK,
             complex_theta,

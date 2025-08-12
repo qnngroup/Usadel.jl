@@ -72,8 +72,9 @@ function solve_matsubara(
     pGCR = IterativeParameters(1e-9, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-8, true)
     # simulation parameters
-    N_energy = 40
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
+    N_energy = 15
+    N_angle = 10
+    pSolver = SolverParameters(N_grid, N_energy, N_angle, pJFNK, discretization, quadrature)
     u, _, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
     println("gcr_iter = ", gcr_iter)
@@ -109,7 +110,13 @@ function solve_realaxis(
     # first solve on imaginary axis
     u, pSolver, pStackup = solver(tlist, qlist, discretization, quadrature)
     current = calculate_current(u, tlist, qlist, pSolver, pStackup)
-    pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, discretization)
+    pSolverReAx = SolverParameters(
+        pSolver.N_grid,
+        pSolver.N_angle,
+        pSolver.pJFNK,
+        Elist,
+        discretization,
+    )
     # solve analytically-continued Usadel equation on the real axis
     # use self-consistent result for Delta from imaginary axis solution
     theta, _, _ = solve_theta_realaxis(
@@ -142,7 +149,7 @@ function solve_equilibrium_theta(
     # material setup
     layer = Material(6.5e28, 4.0e-6, 7e-9, 9.0)
     N_grid = 4
-    pStackup = StackupParameters([layer], [0.0])
+    pStackup = StackupParameters([layer], [0.0], [0.0])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
@@ -167,8 +174,8 @@ function solve_sn_theta(
     s_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
     n_layer = Material(5.4e29, 8.0e-8, 10e-9, 0.1)
     gamma = 1.0
-    N_grid = 128  # decent accuracy
-    pStackup = StackupParameters([s_layer, n_layer], [gamma])
+    N_grid = 32  # decent accuracy
+    pStackup = StackupParameters([s_layer, n_layer], [gamma], [0.0])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
@@ -200,8 +207,8 @@ function solve_sns_theta(
     s2s = Material(5.5e28, 6.0e-6, 1 * s0.xi, 4.0)
     n = Material(5.4e29, 2.0e-7, 2 * s0.xi, 0.0)
     #pStackup = StackupParameters([s1, n, s2], [1.0, 2.0])
-    pStackup = StackupParameters([s1s, s2s], [1.0])
-    N_grid = 512
+    pStackup = StackupParameters([s1s, s2s], [1.0], [0.0])
+    N_grid = 32
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
@@ -316,7 +323,7 @@ to plot the imaginary-axis solution ``\\Theta``.
 """
 function example_theta()
     p = plot_theta(
-        0.5,
+        0.45,
         0.0,
         solve_sns_theta,
         :ultraspherical,

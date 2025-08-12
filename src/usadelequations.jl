@@ -304,8 +304,29 @@ discretization.
                 pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)]
             theta_right =
                 pSolver.dirichlet[1]' * uhat_theta[slice_theta_layer(pSolver, layer + 1)]
+            # first compute denominator
+            sigma_avg = 0
+            # because endpoints are zero, trapezoidal rule is same as just weighted sum of all terms
+            for phi_i = 1:pSolver.N_angle
+                sin_phi = sin((phi_i - 1) * pi / (pSolver.N_angle - 1))
+                if sin_phi != 0
+                    sigma_avg += sin_phi^3 / (sin_phi^2 + pStackup.Z[layer]^2)
+                end
+            end
+            sigma_avg /= pSolver.N_angle
+            I_avg = 0
+            for phi_i = 1:pSolver.N_angle
+                sin_phi = sin((phi_i - 1) * pi / (pSolver.N_angle - 1))
+                if sin_phi != 0
+                    sigma_phi = sin_phi^2 / (sin_phi^2 + pStackup.Z[layer]^2)
+                    I_avg +=
+                        sin_phi * 2 * sigma_phi * sin(theta_left - theta_right) /
+                        (2 - sigma_phi * (1 - cos(theta_left - theta_right)))
+                end
+            end
+            I_avg /= pSolver.N_angle * sigma_avg
             gamma_l = pStackup.gamma[layer] * 2 / pStackup.l[layer+1]
-            temp2[end] = gamma_l * dtheta_right + sin(theta_left - theta_right)
+            temp2[end] = gamma_l * dtheta_right + I_avg#sin(theta_left - theta_right)
             # scale by E (omega_n or -i*omega) to improve condition number
             temp2[end] *= abs(E)
         end
