@@ -226,6 +226,53 @@ function generate_uhat!(
 end
 
 """
+    @inline function _tanaka_nazarov_I_avg(
+        theta_left::Float64,
+        theta_right::Float64,
+        Z::Float64,
+        N_angle::Int,
+    )::Float64
+
+Computes angle-averaged current for Tanaka Nazarov boundary conditions.
+
+"""
+@inline function _tanaka_nazarov_I_avg(
+    theta_left::Float64,
+    theta_right::Float64,
+    Z::Float64,
+    N_angle::Int,
+)::Float64
+    # First compute denominator (average of transmission sigma_N(phi))
+    sigma_avg = 0
+    # Because integrand is periodic, trapezoidal rule is same
+    # as a weighted sum of all terms
+    # Original presentation of TN boundary conditions uses cos(phi) for phi
+    # from -pi/2 to pi/2. Here we do change of variables resulting in sin(phi)
+    # for phi from 0 to pi.
+    for phi_i = 1:N_angle
+        sin_phi = sin((phi_i - 1) * pi / (N_angle - 1))
+        if sin_phi != 0
+            sigma_avg += sin_phi^3 / (sin_phi^2 + Z^2)
+        end
+    end
+    sigma_avg /= N_angle
+    # now compute numerator (weigthed average of current)
+    I_avg = 0
+    for phi_i = 1:N_angle
+        sin_phi = sin((phi_i - 1) * pi / (N_angle - 1))
+        if sin_phi != 0
+            sigma_phi = sin_phi^2 / (sin_phi^2 + Z^2)
+            I_avg +=
+                sin_phi * 2 * sigma_phi * sin(theta_left - theta_right) /
+                (2 - sigma_phi * (1 - cos(theta_left - theta_right)))
+        end
+    end
+    # divide out by denominator
+    I_avg /= N_angle * sigma_avg
+    return I_avg
+end
+
+"""
     @inline function f_theta_ultraspherical!(
         uhat_theta::AbstractVector{<:Number},
         delta::Array{Float64},
@@ -297,37 +344,22 @@ discretization.
             # Neumann BC with vacuum
             temp2[end] = pSolver.neumann[2]' * temp1
         else
-            # Neumann/Dirichlet current continuity BC
+            # Neumann/Dirichlet current continuity BC (Tanaka Nazarov)
             dtheta_right =
                 pSolver.neumann[1]' * uhat_theta[slice_theta_layer(pSolver, layer + 1)]
             theta_left =
                 pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)]
             theta_right =
                 pSolver.dirichlet[1]' * uhat_theta[slice_theta_layer(pSolver, layer + 1)]
-            # first compute denominator
-            sigma_avg = 0
-            # because endpoints are zero, trapezoidal rule is same as just weighted sum of all terms
-            for phi_i = 1:pSolver.N_angle
-                sin_phi = sin((phi_i - 1) * pi / (pSolver.N_angle - 1))
-                if sin_phi != 0
-                    sigma_avg += sin_phi^3 / (sin_phi^2 + pStackup.Z[layer]^2)
-                end
-            end
-            sigma_avg /= pSolver.N_angle
-            I_avg = 0
-            for phi_i = 1:pSolver.N_angle
-                sin_phi = sin((phi_i - 1) * pi / (pSolver.N_angle - 1))
-                if sin_phi != 0
-                    sigma_phi = sin_phi^2 / (sin_phi^2 + pStackup.Z[layer]^2)
-                    I_avg +=
-                        sin_phi * 2 * sigma_phi * sin(theta_left - theta_right) /
-                        (2 - sigma_phi * (1 - cos(theta_left - theta_right)))
-                end
-            end
-            I_avg /= pSolver.N_angle * sigma_avg
-            gamma_l = pStackup.gamma[layer] * 2 / pStackup.l[layer+1]
-            temp2[end] = gamma_l * dtheta_right + I_avg#sin(theta_left - theta_right)
+            gamma_l = (pStackup.gamma[layer] / 2) * 2 / pStackup.l[layer+1]
             # scale by E (omega_n or -i*omega) to improve condition number
+            temp2[end] = _tanaka_nazarov_I_avg(
+                theta_left,
+                theta_right,
+                pStackup.Z[layer],
+                pSolver.N_angle,
+            )
+            temp2[end] += gamma_l * dtheta_right
             temp2[end] *= abs(E)
         end
         f[slice_theta_layer(pSolver, layer)] = temp2
@@ -411,9 +443,15 @@ difference discretization.
                 0.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[3]]
             theta_left = u_theta[slice_theta_layer(pSolver, layer)[end]]
             theta_right = u_theta[slice_theta_layer(pSolver, layer + 1)[1]]
-            gamma_l = pStackup.gamma[layer] * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]
+            gamma_l =
+                (pStackup.gamma[layer] / 2) * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]
             f[slice_theta_layer(pSolver, layer)[end]] =
-                gamma_l * dtheta_right + sin(theta_left - theta_right)
+                _tanaka_nazarov_I_avg(
+                    theta_left,
+                    theta_right,
+                    pStackup.Z[layer],
+                    pSolver.N_angle,
+                ) + gamma_l * dtheta_right
             # scale by E (omega_n or -i*omega) to improve condition number
             f[slice_theta_layer(pSolver, layer)[end]] *= abs(E)
         end
