@@ -73,7 +73,7 @@ function solve_matsubara(
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-8, true)
     # simulation parameters
     N_energy = 15
-    N_angle = 10
+    N_angle = 100
     pSolver = SolverParameters(N_grid, N_energy, N_angle, pJFNK, discretization, quadrature)
     u, _, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
@@ -206,9 +206,9 @@ function solve_sns_theta(
     s1s = Material(6.5e28, 4.0e-6, 1 * s0.xi, 9.0)
     s2s = Material(5.5e28, 6.0e-6, 1 * s0.xi, 4.0)
     n = Material(5.4e29, 2.0e-7, 1 * s0.xi, 0.0)
-    pStackup = StackupParameters([s1, n, s2], [1.0, 2.0], [0.0, 0.0])
+    pStackup = StackupParameters([s1, n, s2], [0.5, 0.01], [0.0, 0.0])
     #pStackup = StackupParameters([s1s, n], [1e6], [0.0])
-    N_grid = 32
+    N_grid = 64
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end

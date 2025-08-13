@@ -142,6 +142,7 @@ function check_realaxis(
     Elist = collect(range(0.1, 5, 64))
     pSolverReAx = SolverParameters(
         pSolver.N_grid,
+        pSolver.N_angle,
         pSolver.pJFNK,
         Elist,
         pSolver.use_spectral ? :ultraspherical : :finitedifference,
@@ -181,6 +182,7 @@ end
     # environment parameters
     N_t = 3
     N_q = 3
+    N_angle = 10
     qlist = collect(range(0.0, 0.4, N_q))
     @testset verbose = true "solve-theta-delta" begin
         for num_layer = 1:3
@@ -192,15 +194,17 @@ end
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
                 s2_layer = Material(9.0e28, 2.0e-6, 100e-9, 7.0)
                 gamma = [10.0, 1.0]
-                pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma)
+                Z = [0.0, 0.0]
+                pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma, Z)
             elseif num_layer == 2
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
                 gamma = [0.1]
-                pStackup = StackupParameters([s_layer, n_layer], gamma)
+                Z = [0.0]
+                pStackup = StackupParameters([s_layer, n_layer], gamma, Z)
             else
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-                pStackup = StackupParameters([s_layer], [0.0])
+                pStackup = StackupParameters([s_layer], [0.0], [0.0])
             end
             for quadrature in (:monienfrac, :monien, :monieneven, :unitspace)
                 N_energy =
@@ -223,6 +227,7 @@ end
                         pSolver = SolverParameters(
                             N_grid,
                             N_energy,
+                            N_angle,
                             pJFNK,
                             discretization,
                             quadrature,
@@ -238,8 +243,9 @@ end
         # solve equilibrium, get depairing current as a function of temperature
         # check that it fits
         s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-        pStackup = StackupParameters([s_layer], [0.0])
+        pStackup = StackupParameters([s_layer], [0.0], [0.0])
         N_grid = 8
+        N_angle = 10
         N_t = 10
         N_q = 50
         tlist = collect(range(0.6, 0.95, N_t))
@@ -257,6 +263,7 @@ end
                     pSolver = SolverParameters(
                         N_grid,
                         N_energy,
+                        N_angle,
                         pJFNK,
                         discretization,
                         quadrature,

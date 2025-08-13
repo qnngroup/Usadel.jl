@@ -26,7 +26,7 @@ function make_stackups()
         StackupParameters([s1, n, s2], [1.0, 2.0], [1.0]),
         StackupParameters([s1s, s2s], [1.0], [1.0]),
         StackupParameters([s0], [0.0], [1.0]),
-        StackupParameters([s1s, ns], [1e2], [0.0]),
+        StackupParameters([s1, ns], [1.0], [0.0]),
     ]
     return pStackups
 end
@@ -749,7 +749,7 @@ function fig4()
     # solver config
     N_grid = 128
     N_energy = 15
-    N_angle = 5
+    N_angle = 10
     pNewton = IterativeParameters(1e-9, 0, 20)
     pGCR = IterativeParameters(1e-9, 0, 500)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
@@ -765,7 +765,7 @@ function fig4()
     for ne = pSolver.N_energy:-1:1
         ne_slice = Usadel.slice_theta_ne(pSolver, pStackup, ne)
         # just do first layer
-        thetahat = theta[ne_slice[Usadel.slice_theta_layer(pSolver, 1)]]
+        thetahat = theta[ne_slice[Usadel.slice_theta_layer(pSolver, 2)]]
         plot!(p, abs.(thetahat ./ thetahat[1]), color = ne, palette = colors, yaxis = :log)
     end
     xlabel!(p, L"k")

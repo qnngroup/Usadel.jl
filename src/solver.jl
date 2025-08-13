@@ -26,6 +26,7 @@ function theta_jacobian(
     if pSolver.complex_theta
         pOneEnergy = SolverParameters(
             pSolver.N_grid,
+            pSolver.N_angle,
             pSolver.pJFNK,
             [maximum(abs.(pSolver.energies))],
             pSolver.use_spectral ? :ultraspherical : :finitedifference,
