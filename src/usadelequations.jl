@@ -353,13 +353,15 @@ discretization.
                 pSolver.dirichlet[1]' * uhat_theta[slice_theta_layer(pSolver, layer + 1)]
             gamma_l = (pStackup.gamma[layer] / 2) * 2 / pStackup.l[layer+1]
             # scale by E (omega_n or -i*omega) to improve condition number
-            temp2[end] = _tanaka_nazarov_I_avg(
-                theta_left,
-                theta_right,
-                pStackup.Z[layer],
-                pSolver.N_angle,
-            )
-            temp2[end] += gamma_l * dtheta_right
+            # scale by 1/sqrt(gamma) to improve condition number
+            temp2[end] =
+                _tanaka_nazarov_I_avg(
+                    theta_left,
+                    theta_right,
+                    pStackup.Z[layer],
+                    pSolver.N_angle,
+                ) / sqrt(gamma_l)
+            temp2[end] += sqrt(gamma_l) * dtheta_right
             temp2[end] *= abs(E)
         end
         f[slice_theta_layer(pSolver, layer)] = temp2
@@ -445,13 +447,14 @@ difference discretization.
             theta_right = u_theta[slice_theta_layer(pSolver, layer + 1)[1]]
             gamma_l =
                 (pStackup.gamma[layer] / 2) * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]
+            # scale by 1/sqrt(gamma_l) to improve condition number
             f[slice_theta_layer(pSolver, layer)[end]] =
                 _tanaka_nazarov_I_avg(
                     theta_left,
                     theta_right,
                     pStackup.Z[layer],
                     pSolver.N_angle,
-                ) + gamma_l * dtheta_right
+                ) / sqrt(gamma_l) + sqrt(gamma_l) * dtheta_right
             # scale by E (omega_n or -i*omega) to improve condition number
             f[slice_theta_layer(pSolver, layer)[end]] *= abs(E)
         end

@@ -26,7 +26,7 @@ function make_stackups()
         StackupParameters([s1, n, s2], [1.0, 2.0], [1.0]),
         StackupParameters([s1s, s2s], [1.0], [1.0]),
         StackupParameters([s0], [0.0], [1.0]),
-        StackupParameters([s1s, ns], [50.0], [0.0]),
+        StackupParameters([s1s, ns], [1e2], [0.0]),
     ]
     return pStackups
 end
