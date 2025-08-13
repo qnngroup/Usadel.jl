@@ -208,12 +208,14 @@ function generate_uinit(
                 delta_intf[interface] = delta_bulk[layer]
             else
                 gamma_idx = interface == 1 ? layer - 1 : layer
-                delta_intf[interface] =
-                    delta_bulk[s_layer] *
+                # modified to do a sort of softmax of delta_bulk[s_layer]
+                # by computing a harmonic mean of the suppression
+                a =
                     (
                         pStackup.Nr[s_layer] * pStackup.gamma[gamma_idx] /
                         pStackup.Nr[layers[1]] / (1.13 * (1 + 1 / alpha))
                     )^alpha
+                delta_intf[interface] = delta_bulk[s_layer] * a / (1 + a)
                 # alternative, heuristic
                 #a = 1 - 1 / (2 + pStackup.gamma[gamma_idx])
                 #delta_intf[interface] = a * delta_bulk[s_layer] + (1 - a) * delta_bulk[n_layer]

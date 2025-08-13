@@ -205,10 +205,10 @@ function solve_sns_theta(
     s2 = Material(5.5e28, 8.0e-6, 3 * s0.xi, 6.0)
     s1s = Material(6.5e28, 4.0e-6, 1 * s0.xi, 9.0)
     s2s = Material(5.5e28, 6.0e-6, 1 * s0.xi, 4.0)
-    n = Material(5.4e29, 2.0e-7, 2 * s0.xi, 0.0)
+    n = Material(5.4e29, 2.0e-7, 1 * s0.xi, 0.0)
     pStackup = StackupParameters([s1, n, s2], [1.0, 2.0], [0.0, 0.0])
-    #pStackup = StackupParameters([s1s, s2s], [0.1], [0.0])
-    N_grid = 8
+    #pStackup = StackupParameters([s1s, n], [1e6], [0.0])
+    N_grid = 32
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end
@@ -323,7 +323,7 @@ to plot the imaginary-axis solution ``\\Theta``.
 """
 function example_theta()
     p = plot_theta(
-        0.45,
+        0.1,
         0.0,
         solve_sns_theta,
         :ultraspherical,
