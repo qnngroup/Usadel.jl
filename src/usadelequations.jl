@@ -227,21 +227,21 @@ end
 
 """
     @inline function _tanaka_nazarov_I_avg(
-        theta_left::Float64,
-        theta_right::Float64,
+        theta_left::Number
+        theta_right::Number,
         Z::Float64,
         N_angle::Int,
-    )::Float64
+    )::Number
 
 Computes angle-averaged current for Tanaka Nazarov boundary conditions.
 
 """
 @inline function _tanaka_nazarov_I_avg(
-    theta_left::Float64,
-    theta_right::Float64,
+    theta_left::Number,
+    theta_right::Number,
     Z::Float64,
     N_angle::Int,
-)::Float64
+)::Number
     # First compute denominator (average of transmission sigma_N(phi))
     sigma_avg = 0
     # Because integrand is periodic, trapezoidal rule is same
