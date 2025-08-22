@@ -172,10 +172,10 @@ function solve_sn_theta(
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
     s_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
-    n_layer = Material(5.4e29, 8.0e-8, 10e-9, 0.1)
-    gamma = 1.0
-    N_grid = 32  # decent accuracy
-    pStackup = StackupParameters([s_layer, n_layer], [gamma], [0.0])
+    n_layer = Material(6.5e28, 4.0e-6, 10e-9, 8.1)
+    gamma = 0.1
+    N_grid = 256  # decent accuracy
+    pStackup = StackupParameters([s_layer, n_layer], [gamma], [1.0])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
 end

@@ -218,8 +218,9 @@ function generate_uinit(
                     )^alpha
                 delta_intf[interface] = delta_bulk[s_layer] * a / (1 + a)
                 # alternative, heuristic
-                #a = 1 - 1 / (2 + pStackup.gamma[gamma_idx])
-                #delta_intf[interface] = a * delta_bulk[s_layer] + (1 - a) * delta_bulk[n_layer]
+                a = 1 - 1 / (2 + pStackup.gamma[gamma_idx])
+                delta_intf[interface] =
+                    a * delta_bulk[s_layer] + (1 - a) * delta_bulk[n_layer]
                 if delta_intf[interface] == 0
                     # small offset that will make Theta nonzero, otherwise solver struggles to converge
                     delta_intf[interface] = 1e-6
