@@ -145,8 +145,9 @@ function Usadel.plot_def_f_sc_summand(
         return temp
     end
     for nx = 1:pSolver.N_grid
-        temp[nx] = weight * (delta[nx] / omega_n - sin.(theta[nx]))
-        #temp[nx] = delta[nx] - omega_n * sin.(theta[nx])
+        #temp[nx] = weight * (delta[nx] / omega_n - sin.(theta[nx]))
+        #temp[nx] = (delta[nx] / omega_n - sin.(theta[nx]))
+        temp[nx] = delta[nx] - omega_n * sin.(theta[nx])
     end
     return temp
 end
@@ -206,7 +207,7 @@ function Usadel.plot_f!(
     markercycle = [:circle, :rect, :diamond, :utriangle]
     for layer = 1:pStackup.num_layer
         xlist = (pStackup.l[layer] / 2) .* (x_n .+ 1) .+ xoffset
-        xoffset = xlist[end]
+        xoffset += pStackup.l[layer]
         for ie = 1:pSolver.N_energy
             plot_qty[:, ie, layer] = f(
                 sol_delta[:, layer],

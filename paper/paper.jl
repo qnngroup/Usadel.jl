@@ -16,17 +16,18 @@ using Plots.PlotMeasures
 
 function make_stackups()
     s0 = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
-    s1 = Material(s0.n, s0.rho, 2 * s0.xi, s0.Tc)
+    s1 = Material(s0.n, s0.rho, 3 * s0.xi, s0.Tc)
     s2 = Material(0.125 * s0.n, 2 * s0.rho, 2 * s0.xi, 0.5 * s0.Tc)
     n = Material(8 * s0.n, 0.25 * s0.rho, 2 * s0.xi, 0.0)
     s1s = Material(s1.n, s1.rho, s0.xi, s1.Tc)
     s2s = Material(s2.n, s2.rho, s0.xi, s2.Tc)
-    ns = Material(n.n, n.rho, s0.xi, n.Tc)
+    ns = Material(s0.n, s0.rho, 2 * s0.xi, 0.1 * s0.Tc)
     pStackups = [
-        StackupParameters([s1, n, s2], [1.0, 2.0]),
-        StackupParameters([s1s, s2s], [1.0]),
-        StackupParameters([s0], [0.0]),
-        StackupParameters([s1s, ns], [1.0]),
+        StackupParameters([s1, n, s2], [1.0, 2.0], [1.0]),
+        StackupParameters([s1s, s2s], [1.0], [1.0]),
+        StackupParameters([s0], [0.0], [1.0]),
+        StackupParameters([s1, ns], [1.0], [0.1]),
+        #StackupParameters([s1], [0.0], [0.0]),
     ]
     return pStackups
 end
@@ -56,7 +57,9 @@ function fig1_setup()
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     N_grid = 64
     N_energy = 10
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
+    N_angle = 10
+    pSolver =
+        SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
     tlist = [0.1]
     qlist = collect(range(0.0, 0.4, 11))
     # stackup options
@@ -74,7 +77,13 @@ function fig1_setup()
         range(2.5, 5, 50)
     ]
     println("solving on real axis")
-    pSolverReAx = SolverParameters(pSolver.N_grid, pSolver.pJFNK, Elist, :ultraspherical)
+    pSolverReAx = SolverParameters(
+        pSolver.N_grid,
+        pSolver.N_angle,
+        pSolver.pJFNK,
+        Elist,
+        :ultraspherical,
+    )
     theta, _, _ = solve_theta_realaxis(
         u[Usadel.slice_delta(pSolver, pStackup), :, :],
         tlist,
@@ -408,7 +417,15 @@ function run_benchmark(
     return err, performance
 end
 
-function compare_discretization(pStackups, tlist, qlist, N_energy, quadrature, benchmark)
+function compare_discretization(
+    pStackups,
+    tlist,
+    qlist,
+    N_energy,
+    N_angle,
+    quadrature,
+    benchmark,
+)
     # grid discretization sweep
     N_grid_US = 2 .^ (2:1:7)
     N_grid_FD = 2 .^ (3:1:9)
@@ -417,18 +434,25 @@ function compare_discretization(pStackups, tlist, qlist, N_energy, quadrature, b
     pGCR = IterativeParameters(1e-9, 0, 150)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # configurations for reference solutions
-    pSolverRef =
-        SolverParameters(2 * N_grid_US[end], N_energy, pJFNK, :ultraspherical, quadrature)
+    pSolverRef = SolverParameters(
+        2 * N_grid_US[end],
+        N_energy,
+        N_angle,
+        pJFNK,
+        :ultraspherical,
+        quadrature,
+    )
     # generate solver trials
     pSolverTrials = Array{SolverParameters}(undef, length(N_grid_US) + length(N_grid_FD))
     n = 1
     for N in N_grid_US
-        pSolverTrials[n] = SolverParameters(N, N_energy, pJFNK, :ultraspherical, quadrature)
+        pSolverTrials[n] =
+            SolverParameters(N, N_energy, N_angle, pJFNK, :ultraspherical, quadrature)
         n += 1
     end
     for N in N_grid_FD
         pSolverTrials[n] =
-            SolverParameters(N, N_energy, pJFNK, :finitedifference, quadrature)
+            SolverParameters(N, N_energy, N_angle, pJFNK, :finitedifference, quadrature)
         n += 1
     end
     error, performance =
@@ -445,6 +469,7 @@ function compare_quadrature(
     N_grid,
     N_energy_max,
     N_energy_ref,
+    N_angle,
     discretization,
     benchmark,
 )
@@ -459,7 +484,8 @@ function compare_quadrature(
     pGCR = IterativeParameters(1e-9, 0, 1000)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # configurations for reference solutions
-    pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, discretization, :monienfrac)
+    pSolverRef =
+        SolverParameters(N_grid, N_energy_ref, N_angle, pJFNK, discretization, :monienfrac)
     # generate solver trials
     pSolverTrials = Array{SolverParameters}(
         undef,
@@ -470,19 +496,23 @@ function compare_quadrature(
     )
     n = 1
     for N in N_monienfrac
-        pSolverTrials[n] = SolverParameters(N_grid, N, pJFNK, discretization, :monienfrac)
+        pSolverTrials[n] =
+            SolverParameters(N_grid, N, N_angle, pJFNK, discretization, :monienfrac)
         n += 1
     end
     for N in N_monien
-        pSolverTrials[n] = SolverParameters(N_grid, N, pJFNK, discretization, :monien)
+        pSolverTrials[n] =
+            SolverParameters(N_grid, N, N_angle, pJFNK, discretization, :monien)
         n += 1
     end
     for N in N_monieneven
-        pSolverTrials[n] = SolverParameters(N_grid, N, pJFNK, discretization, :monieneven)
+        pSolverTrials[n] =
+            SolverParameters(N_grid, N, N_angle, pJFNK, discretization, :monieneven)
         n += 1
     end
     for N in N_unitspace
-        pSolverTrials[n] = SolverParameters(N_grid, N, pJFNK, discretization, :unitspace)
+        pSolverTrials[n] =
+            SolverParameters(N_grid, N, N_angle, pJFNK, discretization, :unitspace)
         n += 1
     end
     error, performance =
@@ -718,19 +748,21 @@ function fig4()
     # stackup config
     pStackup = make_stackups()[4]
     # solver config
-    N_grid = 64
-    N_energy = 5
+    N_grid = 256
+    N_energy = 10
+    N_angle = 10
     pNewton = IterativeParameters(1e-9, 0, 20)
     pGCR = IterativeParameters(1e-9, 0, 500)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
+    pSolver =
+        SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
     # solve
     u, converged, _, _, _ =
-        solve_usadel_matsubara([0.1], [0.0], 20, pSolver, pStackup, false)
+        solve_usadel_matsubara([0.9], [0.0], 20, pSolver, pStackup, false)
     theta = u[Usadel.slice_theta(pSolver, pStackup)]
     p = plot()
-    colors =
-        palette(cgrad(:OrRd), Int(round(1.3 * pSolver.N_energy)), rev = true)[1:pSolver.N_energy]
+    N = Int(ceil(pSolver.N_energy * 1.2))
+    colors = palette(cgrad(:default), N, rev = true)[end-pSolver.N_energy:end]
     for ne = pSolver.N_energy:-1:1
         ne_slice = Usadel.slice_theta_ne(pSolver, pStackup, ne)
         # just do first layer
@@ -739,5 +771,22 @@ function fig4()
     end
     xlabel!(p, L"k")
     ylabel!(p, L"\hat\Theta_k(\omega_n)/\hat\Theta_k(\omega_0)")
-    plot!(p, legend = false, yticks = 10.0 .^ (-20:4:0))
+    plot!(p, legend = false, yticks = 10.0 .^ (-20:4:0), ylim = (1e-21, 1e1))
+    p2 = plot()
+    plot_f!(
+        p2,
+        u,
+        [0.1],
+        [0.0],
+        1,
+        pSolver,
+        pStackup,
+        false,
+        false,
+        plot_def_f_theta,
+        L"\Theta(x,\omega_n)",
+        colors = colors,
+    )
+    plot!(p2, legend = false)
+    plot(p, p2)
 end
