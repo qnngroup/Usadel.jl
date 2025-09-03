@@ -12,9 +12,16 @@
         default = (pkgs.buildFHSEnv {
           name = "julia-shell";
           targetPkgs =
-            pkgs:
-            #(with pkgs; [ qt5.full pre-commit ]);
-            (with pkgs; [ pre-commit patchelf ]);
+            pkgs: (
+              with pkgs; [
+                julia
+                pre-commit
+                # from here: https://discourse.julialang.org/t/nixos-julia/128896
+                # gcc13
+                # libffi
+                # zlib
+              ]
+            );
           profile = ''
             export QT_QPA_PLATFORM=wayland
           '';
@@ -24,7 +31,6 @@
           #   fi
           runScript = ''
             bash -c 'export PS1_PREFIX="(julia)"; export QT_QPA_PLATFORM=wayland; bash -i'
-            patchelf --replace-needed libquadmath.so.0 $(nix path-info nixpkgs#julia)/lib/julia/libquadmath.so.0 libopenspecfun.so.2.1
           '';
         }).env;
       };
