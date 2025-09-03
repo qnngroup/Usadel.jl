@@ -68,12 +68,12 @@ function solve_matsubara(
     quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters}
     # solver options
-    pNewton = IterativeParameters(1e-9, 0, 20)
-    pGCR = IterativeParameters(1e-9, 0, 300)
+    pNewton = IterativeParameters(1e-8, 0, 20)
+    pGCR = IterativeParameters(1e-8, 0, 300)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-8, true)
     # simulation parameters
     N_energy = 15
-    N_angle = 100
+    N_angle = 10
     pSolver = SolverParameters(N_grid, N_energy, N_angle, pJFNK, discretization, quadrature)
     u, _, _, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, true)
@@ -171,10 +171,10 @@ function solve_sn_theta(
     quadrature::Symbol,
 )::Tuple{Array{Float64},SolverParameters,StackupParameters}
     # material setup
-    s_layer = Material(6.5e28, 4.0e-6, 10e-9, 9.0)
-    n_layer = Material(6.5e28, 4.0e-6, 10e-9, 8.1)
-    gamma = 0.1
-    N_grid = 256  # decent accuracy
+    s_layer = Material(6.5e28, 8.0e-6, 10e-9, 12.0)
+    n_layer = Material(1.5e29, 5.0e-7, 10e-9, 1.0)
+    gamma = 0.01
+    N_grid = 32 # decent accuracy
     pStackup = StackupParameters([s_layer, n_layer], [gamma], [1.0])
     u, pSolver = solve_matsubara(tlist, qlist, pStackup, N_grid, discretization, quadrature)
     return u, pSolver, pStackup
@@ -372,7 +372,7 @@ function example_summand_convergence()
             true,
             true,
             plot_def_f_sc_summand,
-            L"\Delta/\omega_n-\sin\Theta",
+            L"\Delta - \omega_n\sin\Theta",
             colors = color_coordinates(:default, pSolver, pStackup),
         ),
     )
@@ -399,7 +399,6 @@ function example_current()
         :ultraspherical,
         :monienfrac,
     )
-    plot!(p, legend = false)
 end
 
 """
@@ -413,10 +412,10 @@ function example_dos_vs_current()
     plot_dos(
         [0.1],
         collect(range(0.0, 1.2, 101)),
-        collect(range(0.001, 3, 31)),
+        collect(range(0.001, 3, 51)),
         solve_equilibrium_theta,
         :ultraspherical,
-        :monien,
+        :monienfrac,
         (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
             p,
             u,
@@ -428,7 +427,7 @@ function example_dos_vs_current()
             :all,
             pSolver,
             pStackup,
-            colors = color_energies(:default, pSolver),
+            colors = palette(cgrad(:default), 51),
         ),
     )
 end
@@ -444,10 +443,10 @@ function example_dos_vs_position()
     plot_dos(
         [0.1],
         [0.0],
-        collect(range(0.001, 3, 101)),
+        collect(range(0.001, 3, 51)),
         solve_sns_theta,
         :ultraspherical,
-        :monien,
+        :monienfrac,
         (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
             p,
             u,
@@ -459,7 +458,7 @@ function example_dos_vs_position()
             [1],
             pSolver,
             pStackup,
-            colors = color_energies(:default, pSolver),
+            colors = palette(cgrad(:default), 51),
         ),
     )
 end
@@ -478,7 +477,7 @@ function example_dos_vs_temperature()
         collect(range(0.001, 3, 31)),
         solve_equilibrium_theta,
         :ultraspherical,
-        :monien,
+        :monienfrac,
         (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
             p,
             u,
@@ -490,7 +489,7 @@ function example_dos_vs_temperature()
             [2],
             pSolver,
             pStackup,
-            colors = color_energies(:default, pSolver),
+            colors = palette(cgrad(:default), 31),
         ),
     )
 end
@@ -510,14 +509,14 @@ function example_dos_multiple_x()
         collect(range(0.00001, 3, 101)),
         solve_sn_theta,
         :ultraspherical,
-        :monien,
+        :monienfrac,
         (p, u, current, tlist, qlist, pSolver, pStackup) -> plot_dos!(
             p,
             u,
             current,
             tlist,
             qlist,
-            [1, 128],
+            [1, 64],
             [1],
             :all,
             pSolver,

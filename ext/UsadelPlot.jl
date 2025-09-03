@@ -145,8 +145,6 @@ function Usadel.plot_def_f_sc_summand(
         return temp
     end
     for nx = 1:pSolver.N_grid
-        #temp[nx] = weight * (delta[nx] / omega_n - sin.(theta[nx]))
-        #temp[nx] = (delta[nx] / omega_n - sin.(theta[nx]))
         temp[nx] = delta[nx] - omega_n * sin.(theta[nx])
     end
     return temp

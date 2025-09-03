@@ -23,7 +23,7 @@ function make_stackups()
     s2s = Material(s2.n, s2.rho, s0.xi, s2.Tc)
     ns = Material(s0.n, s0.rho, 2 * s0.xi, 0.1 * s0.Tc)
     pStackups = [
-        StackupParameters([s1, n, s2], [1.0, 2.0], [1.0]),
+        StackupParameters([s1, n, s2], [1.0, 2.0], [1.0, 1.0]),
         StackupParameters([s1s, s2s], [1.0], [1.0]),
         StackupParameters([s0], [0.0], [1.0]),
         StackupParameters([s1, ns], [1.0], [0.1]),
@@ -762,7 +762,7 @@ function fig4()
     theta = u[Usadel.slice_theta(pSolver, pStackup)]
     p = plot()
     N = Int(ceil(pSolver.N_energy * 1.2))
-    colors = palette(cgrad(:default), N, rev = true)[end-pSolver.N_energy:end]
+    colors = palette(cgrad(:default), N, rev = true)[(end-pSolver.N_energy):end]
     for ne = pSolver.N_energy:-1:1
         ne_slice = Usadel.slice_theta_ne(pSolver, pStackup, ne)
         # just do first layer
