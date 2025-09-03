@@ -58,11 +58,14 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
 end
 
 """
-    function diff_rc(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
+    function mult(ahat::Vector{Float64}, m::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
 
-Rational Chebyshev differentiation matrix ``D_{\\lambda}`` of size ``N \\times N`` and order `lambda`.
+Multiplication matrix ``M_{\\lambda}[a]`` of size ``N \\times N`` and order `lambda` using
+Chebyshev ``T`` coefficients given by `ahat` where ``N`` is the number of elements in `ahat`.
+`m` allows the user to bandlimit the coefficients of `ahat`.
 """
-function diff_rc(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
+function mult(ahat::Vector{Float64}, m::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
+    N = length(ahat)
     # example usage
     #   N = 16
     #   x_n = Usadel.chebyshev_nodes(N)
@@ -71,43 +74,64 @@ function diff_rc(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     #   L = 1
     #   z_n = L * (1 .+ x_n) ./ (1 .- x_n)
     #   d = tanh.(z_n)
+    #   ahat = (x_n .- 1).^2 / (2 * L)
     #   Usadel.chebyshev_coeffs!(d, pDCTg2c)
-    #   d = Usadel.sconv(N, 0) \ (Usadel.diff_rc(N, 1) * d) * (2 / L)
+    #   Usadel.chebyshev_coeffs!(ahat, pDCTg2c)
+    #   d = Usadel.sconv(N, 0) \ (Usadel.mult(ahat, 3, 1) * Usadel.diff(N, 1) * d)
     #   Usadel.chebyshev_values!(d, pDCTc2g)
     #   plot(z_n, d, xaxis=:log)
     #   plot!(z_n, sech.(z_n).^2, xaxis=:log)
+    # compare errors with:
+    #   d = tanh.(z_n)
+    #   Usadel.chebyshev_coeffs!(d, pDCTg2c)
+    #   s = sech.(z_n).^2
+    #   Usadel.chebyshev_coeffs!(s, pDCTg2c)
+    #   diff = Usadel.mult(ahat, 3, 1) * Usadel.diff(N, 1) * d .- Usadel.sconv(N, 0) * s
+    #   plot(abs.(diff) .+ 1e-60, yaxis=:log, ylim=(1e-20, 1e0))
     M = spzeros(N, N)
-    x_n = chebyshev_nodes(N)
-    a = 0.25*(x_n .- 1) .^ 2
-    pDCTg2c = FFTW.plan_r2r!(a, FFTW.REDFT10, 1)
-    chebyshev_coeffs!(a, pDCTg2c)
     if lambda > 0
-        a = sconv(N, lambda - 1) * a
+        a = sconv(N, lambda - 1) * ahat
+    else
+        a = ahat[:]
     end
+    #M0 = sparse(1.0I, N, N)
+    #lower = vcat([1], 2 * ones(N-2)) ./ (2 * collect(lambda:(lambda+N-2)))
+    #upper = (2*lambda .+ collect(0:(N-2))) ./ (2 * collect((lambda+1):(lambda+N-1)))
+    #M1 = 2 * lambda * spdiagm(-1 => lower, 1 => upper)
+    #Mj = M0
+    #Mjj = M0
+    #for j = 0:(N-1)
+    #    M += a[j + 1] * Mj
+    #    if j == 0
+    #        Mj = M1
+    #        Mjj = M0
+    #    else
+    #        Mt = Mj
+    #        Mj = 2 * (j + lambda) / (j + 1) * M1 * Mj - (j + 2 * lambda - 1)/(j + 1) * Mjj
+    #        Mjj = Mt
+    #    end
+    #end
     for j = 0:(N-1)
         for k = 0:(N-1)
             M[j+1, k+1] = 0
-            # construct linearlization coefficients from 3.9 in Olver/Townsend
             s0 = max(0, k-j)
-            #cjk = _c(lambda, s0, k, 2*s0 + j - k)
-            #cjk = 1
+            # construct linearlization coefficients from 3.9 in Olver/Townsend
+            cjk = _c(lambda, s0, k, 2*s0 + j - k)
             for s = s0:k
-                cjk = _c(lambda, s, k, 2*s + j - k)
-                if (2 * s + j - k + 1 <= N) & (2 * s + j - k + 1 >= 1)
+                if (2 * s + j - k > m - 1)
+                    break
+                end
+                if (2 * s + j - k >= 0)
+                    #println(cjk)
                     M[j+1, k+1] += a[2*s+j-k+1]*cjk
                 end
-                # use recurrence relation to generate subsequent cjk
-                #cjk *= (j + k + lambda - s)/(j + k + lambda - s + 1)
-                #cjk *= (lambda + s)/(s + 1)
-                #cjk *= (j - s)/(lambda + j - s - 1)
-                #cjk *= (2 * lambda + j + k - s)/(lambda + j + k - s)
-                #cjk *= (k - s + lambda)/(k - s + 1)
+                cjk = _cnext(cjk, lambda, s, k, 2s + j - k)
             end
         end
     end
-    # generate multiplication matrix
-    D = diff(N, lambda)
-    return sparse(M * D)
+    droptol!(M, 1e-15)
+    #M[abs.(M) .< 1e-12] .= 0
+    return sparse(M)
 end
 
 function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
@@ -121,6 +145,30 @@ function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
         c *= (k - s + 1 + t)/(k - s + lambda + t)
     end
     return c
+end
+
+function _MC(N::Int64, lambda::Int64, j::Int64)::SparseMatrixCSC{Float64,Int}
+    if j == 0
+        return sparse(1.0I, N, N)
+    elseif j == 1
+        lower = vcat([1], 2 * ones(N-2)) ./ (2 * collect(lambda:(lambda+N-2)))
+        upper = (2*lambda .+ collect(0:(N-2))) ./ (2 * collect((lambda+1):(lambda+N-1)))
+        println(lower)
+        println(upper)
+        return (2 * lambda) .* spdiagm(-1 => lower, 1 => upper)
+    else
+        return 2 * (j - 1 + lambda) / j * _MC(N, lambda, 1) * _MC(N, lambda, j - 1) -
+               (j + 2 * lambda - 2) / j * _MC(N, lambda, j - 2)
+    end
+end
+
+function _cnext(c::Float64, lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
+    cn = c * (j + k + lambda - s)/(j + k + lambda - s + 1)
+    cn *= (lambda + s) / (1 + s)
+    cn *= (j - s) / (lambda + j - s - 1)
+    cn *= (2lambda + j + k - s)/(lambda + j + k - s)
+    cn *= (k - s + lambda) / (k - s + 1)
+    return cn
 end
 
 """
