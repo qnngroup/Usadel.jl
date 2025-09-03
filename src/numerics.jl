@@ -58,6 +58,72 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
 end
 
 """
+    function diff_rc(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
+
+Rational Chebyshev differentiation matrix ``D_{\\lambda}`` of size ``N \\times N`` and order `lambda`.
+"""
+function diff_rc(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
+    # example usage
+    #   N = 16
+    #   x_n = Usadel.chebyshev_nodes(N)
+    #   pDCTg2c = FFTW.plan_r2r!(x_n, FFTW.REDFT10, 1)
+    #   pDCTc2g = FFTW.plan_r2r!(x_n, FFTW.REDFT01, 1)
+    #   L = 1
+    #   z_n = L * (1 .+ x_n) ./ (1 .- x_n)
+    #   d = tanh.(z_n)
+    #   Usadel.chebyshev_coeffs!(d, pDCTg2c)
+    #   d = Usadel.sconv(N, 0) \ (Usadel.diff_rc(N, 1) * d) * (2 / L)
+    #   Usadel.chebyshev_values!(d, pDCTc2g)
+    #   plot(z_n, d, xaxis=:log)
+    #   plot!(z_n, sech.(z_n).^2, xaxis=:log)
+    M = spzeros(N, N)
+    x_n = chebyshev_nodes(N)
+    a = 0.25*(x_n .- 1) .^ 2
+    pDCTg2c = FFTW.plan_r2r!(a, FFTW.REDFT10, 1)
+    chebyshev_coeffs!(a, pDCTg2c)
+    if lambda > 0
+        a = sconv(N, lambda - 1) * a
+    end
+    for j = 0:(N-1)
+        for k = 0:(N-1)
+            M[j+1, k+1] = 0
+            # construct linearlization coefficients from 3.9 in Olver/Townsend
+            s0 = max(0, k-j)
+            #cjk = _c(lambda, s0, k, 2*s0 + j - k)
+            #cjk = 1
+            for s = s0:k
+                cjk = _c(lambda, s, k, 2*s + j - k)
+                if (2 * s + j - k + 1 <= N) & (2 * s + j - k + 1 >= 1)
+                    M[j+1, k+1] += a[2*s+j-k+1]*cjk
+                end
+                # use recurrence relation to generate subsequent cjk
+                #cjk *= (j + k + lambda - s)/(j + k + lambda - s + 1)
+                #cjk *= (lambda + s)/(s + 1)
+                #cjk *= (j - s)/(lambda + j - s - 1)
+                #cjk *= (2 * lambda + j + k - s)/(lambda + j + k - s)
+                #cjk *= (k - s + lambda)/(k - s + 1)
+            end
+        end
+    end
+    # generate multiplication matrix
+    D = diff(N, lambda)
+    return sparse(M * D)
+end
+
+function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
+    c = (j + k + lambda - 2 * s)/(j + k + lambda - s)
+    for t = 0:(s-1)
+        c *= (lambda + t)/(1 + t)
+        c *= (2 * lambda + j + k - 2s + t)/(lambda + j + k - 2*s + t)
+    end
+    for t = 0:(j-s-1)
+        c *= (lambda + t)/(1 + t)
+        c *= (k - s + 1 + t)/(k - s + lambda + t)
+    end
+    return c
+end
+
+"""
     function chebyshev_nodes(N_grid::Int64)::Vector{Float64}
 
 Get the points on the interval ``(-1, 1)`` for the Chebyshev roots grid.
