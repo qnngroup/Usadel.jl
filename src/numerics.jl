@@ -66,63 +66,24 @@ Chebyshev ``T`` coefficients given by `ahat` where ``N`` is the number of elemen
 """
 function mult(ahat::Vector{Float64}, m::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     N = length(ahat)
-    # example usage
-    #   N = 16
-    #   x_n = Usadel.chebyshev_nodes(N)
-    #   pDCTg2c = FFTW.plan_r2r!(x_n, FFTW.REDFT10, 1)
-    #   pDCTc2g = FFTW.plan_r2r!(x_n, FFTW.REDFT01, 1)
-    #   L = 1
-    #   z_n = L * (1 .+ x_n) ./ (1 .- x_n)
-    #   d = tanh.(z_n)
-    #   ahat = (x_n .- 1).^2 / (2 * L)
-    #   Usadel.chebyshev_coeffs!(d, pDCTg2c)
-    #   Usadel.chebyshev_coeffs!(ahat, pDCTg2c)
-    #   d = Usadel.sconv(N, 0) \ (Usadel.mult(ahat, 3, 1) * Usadel.diff(N, 1) * d)
-    #   Usadel.chebyshev_values!(d, pDCTc2g)
-    #   plot(z_n, d, xaxis=:log)
-    #   plot!(z_n, sech.(z_n).^2, xaxis=:log)
-    # compare errors with:
-    #   d = tanh.(z_n)
-    #   Usadel.chebyshev_coeffs!(d, pDCTg2c)
-    #   s = sech.(z_n).^2
-    #   Usadel.chebyshev_coeffs!(s, pDCTg2c)
-    #   diff = Usadel.mult(ahat, 3, 1) * Usadel.diff(N, 1) * d .- Usadel.sconv(N, 0) * s
-    #   plot(abs.(diff) .+ 1e-60, yaxis=:log, ylim=(1e-20, 1e0))
     M = spzeros(N, N)
-    if lambda > 0
-        a = sconv(N, lambda - 1) * ahat
-    else
-        a = ahat[:]
+    a = ahat[:]
+    for k = 0:(lambda-1)
+        a = sconv(N, k) * a
     end
-    #M0 = sparse(1.0I, N, N)
-    #lower = vcat([1], 2 * ones(N-2)) ./ (2 * collect(lambda:(lambda+N-2)))
-    #upper = (2*lambda .+ collect(0:(N-2))) ./ (2 * collect((lambda+1):(lambda+N-1)))
-    #M1 = 2 * lambda * spdiagm(-1 => lower, 1 => upper)
-    #Mj = M0
-    #Mjj = M0
-    #for j = 0:(N-1)
-    #    M += a[j + 1] * Mj
-    #    if j == 0
-    #        Mj = M1
-    #        Mjj = M0
-    #    else
-    #        Mt = Mj
-    #        Mj = 2 * (j + lambda) / (j + 1) * M1 * Mj - (j + 2 * lambda - 1)/(j + 1) * Mjj
-    #        Mjj = Mt
-    #    end
-    #end
     for j = 0:(N-1)
         for k = 0:(N-1)
             M[j+1, k+1] = 0
             s0 = max(0, k-j)
-            # construct linearlization coefficients from 3.9 in Olver/Townsend
+            # construct linearization coefficients from 3.9 in Olver/Townsend
             cjk = _c(lambda, s0, k, 2*s0 + j - k)
             for s = s0:k
-                if (2 * s + j - k > m - 1)
+                # bounds check for a
+                if (2 * s + j - k > min(m, N) - 1)
                     break
                 end
+                # bounds check for a
                 if (2 * s + j - k >= 0)
-                    #println(cjk)
                     M[j+1, k+1] += a[2*s+j-k+1]*cjk
                 end
                 cjk = _cnext(cjk, lambda, s, k, 2s + j - k)
@@ -130,10 +91,16 @@ function mult(ahat::Vector{Float64}, m::Int64, lambda::Int64)::SparseMatrixCSC{F
         end
     end
     droptol!(M, 1e-15)
-    #M[abs.(M) .< 1e-12] .= 0
     return sparse(M)
 end
 
+"""
+    function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
+
+Helper function for [mult](@ref), generates linearization coefficients from eq 3.9
+in Olver/Townsend 2014.
+Outputs ``c_s^{\\lambda}(j, k)``
+"""
 function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
     c = (j + k + lambda - 2 * s)/(j + k + lambda - s)
     for t = 0:(s-1)
@@ -147,21 +114,14 @@ function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
     return c
 end
 
-function _MC(N::Int64, lambda::Int64, j::Int64)::SparseMatrixCSC{Float64,Int}
-    if j == 0
-        return sparse(1.0I, N, N)
-    elseif j == 1
-        lower = vcat([1], 2 * ones(N-2)) ./ (2 * collect(lambda:(lambda+N-2)))
-        upper = (2*lambda .+ collect(0:(N-2))) ./ (2 * collect((lambda+1):(lambda+N-1)))
-        println(lower)
-        println(upper)
-        return (2 * lambda) .* spdiagm(-1 => lower, 1 => upper)
-    else
-        return 2 * (j - 1 + lambda) / j * _MC(N, lambda, 1) * _MC(N, lambda, j - 1) -
-               (j + 2 * lambda - 2) / j * _MC(N, lambda, j - 2)
-    end
-end
+"""
+    function _cnext(c::Float64, lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
 
+Helper function for [mult](@ref), generates linearization coefficients from eq 3.9
+in Olver/Townsend 2014.
+Unlike [_c](@ref), outputs ``c_{s+1}^{\\lambda}(j, k+2)`` using recurrence relation
+with previous input ``c_s^{\\lambda}(j, k)``.
+"""
 function _cnext(c::Float64, lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
     cn = c * (j + k + lambda - s)/(j + k + lambda - s + 1)
     cn *= (lambda + s) / (1 + s)
