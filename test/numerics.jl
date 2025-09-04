@@ -1,6 +1,8 @@
 using Usadel
 using FFTW
 using SpecialFunctions
+using SparseArrays
+using LinearAlgebra
 using Test
 
 @testset verbose = true "numerics" begin
@@ -13,8 +15,7 @@ using Test
         p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
         p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT01, 1, flags = FFTW.ESTIMATE)
         for m = 0:(N-1)
-            d = zeros(N)
-            d[m+1] = 1
+            d = [zeros(m); 1; zeros(N - 1 - m)]
             Usadel.chebyshev_values!(d, p_c2g)
             # make sure the reverse transform gives the polynomials when
             # passed a delta function
@@ -26,22 +27,39 @@ using Test
     end
     # check ultraspherical differentiation/conversion matrices
     @testset "ultraspherical" begin
-        N = 16
+        N = 32
         x_n = Usadel.chebyshev_nodes(N)
         # check derivative of e^x is e^x
         y_n = exp.(x_n)
         p_g2c = FFTW.plan_r2r!(x_n, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
         Usadel.chebyshev_coeffs!(y_n, p_g2c)
-        local S
-        for i = 1:5
-            if i == 1
-                S = Usadel.sconv(N, i - 1)
-            else
-                S = Usadel.sconv(N, i - 1) * S
-            end
-            @test isapprox(S \ (Usadel.diff(N, i) * y_n), y_n)
-        end
+        S = sparse(1.0I, N, N)
         # check d^n of e^x is e^x
+        for i = 1:5
+            S = Usadel.sconv(N, i - 1) * S
+            @test isapprox(Usadel.diff(N, i) * y_n, S * y_n)
+        end
+        # generate random polynomial to multiply y_n by
+        y_n = 1 ./ (1 .+ x_n .^ 2)
+        yhat = y_n[:]
+        Usadel.chebyshev_coeffs!(yhat, p_g2c)
+        for m = 1:8
+            a_mon = rand(m)
+            a_n = zeros(N)
+            for i = 0:m-1
+                a_n += a_mon[i+1] * (x_n .^ i)
+            end
+            ahat = a_n[:]
+            phat = y_n .* a_n
+            Usadel.chebyshev_coeffs!(ahat, p_g2c)
+            Usadel.chebyshev_coeffs!(phat, p_g2c)
+            S = sparse(1.0I, N, N)
+            for lambda = 1:5
+                M = Usadel.mult(ahat, m, lambda)
+                S = Usadel.sconv(N, lambda - 1) * S
+                @test isapprox(M * S * yhat, S * phat)
+            end
+        end
     end
     @testset "monien-general" begin
         for b in [0.5, 1.0, 2.0]
