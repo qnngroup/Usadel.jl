@@ -20,7 +20,9 @@ The output of the docgen should be under `docs/build`. The docgen is configured 
 # References
 <a name="us"></a>
 [1] Olver, Townsend, "A Fast and Well-Conditioned Spectral Method", SIAM REVIEW vol. 55 (3), 2013, p 462-489, [10.1137/120865458](https://doi.org/10.1137/120865458)
+
 <a name="monien-even"></a>
-[2] Monien, “Gaussian quadrature for sums: a rapidly convergent summation scheme”, Mathematics of Computation vol. 79 (270), 2010, p 857–869, [10.1090/S0025-5718-09-02289-3](https://doi.org/10.1090/S0025-5718-09-02289-3),
+[2] Monien, “Gaussian quadrature for sums: a rapidly convergent summation scheme”, Mathematics of Computation vol. 79 (270), 2010, p 857–869, [10.1090/S0025-5718-09-02289-3](https://doi.org/10.1090/S0025-5718-09-02289-3)
+
 <a name="monien-general"></a>
 [3] Monien, "Gaussian summation", Explicit Methods in Number Theory, Oberwolfach Rep. vol. 12 (3), 2016, p 1809-1866, [10.14760/OWR-2015-32](https://doi.org/10.14760/OWR-2015-32)
