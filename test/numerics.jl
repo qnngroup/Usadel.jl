@@ -25,7 +25,7 @@ using Test
             @test isapprox(d, [zeros(m); 1; zeros(N - 1 - m)])
         end
     end
-    # check ultraspherical differentiation/conversion matrices
+    # check ultraspherical differentiation, conversion, and multiplication matrices
     @testset "ultraspherical" begin
         N = 32
         x_n = Usadel.chebyshev_nodes(N)
@@ -55,6 +55,7 @@ using Test
             Usadel.chebyshev_coeffs!(phat, p_g2c)
             S = sparse(1.0I, N, N)
             for lambda = 1:5
+                # should only need order m
                 M = Usadel.mult(ahat, m, lambda)
                 S = Usadel.sconv(N, lambda - 1) * S
                 @test isapprox(M * S * yhat, S * phat)
