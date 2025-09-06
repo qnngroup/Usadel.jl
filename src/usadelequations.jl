@@ -1,21 +1,27 @@
 """
-    @inline function size_delta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
+    @inline function size_order_param(pSolver::SolverParameters, pStackup::StackupParameters)::Int
 
-Function to determine size of `Delta` unknown vector with configuration `pSolver` and
-`pStackup`.
+Function to determine combined size of ``\\Delta`` and ``\\varphi`` unknown vectors with
+configuration `pSolver` and `pStackup`.
 """
-@inline function size_delta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid
+@inline function size_order_param(
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Int
+    return 2 * pSolver.N_grid
 end
 
 """
-    @inline function size_theta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
+    @inline function size_greens_func(pSolver::SolverParameters, pStackup::StackupParameters)::Int
 
-Function to determine size of `Theta` unknown vector with configuration `pSolver` and
-`pStackup`.
+Function to determine combined size of ``\\Theta`` and ``\\chi`` unknown vectors with
+configuration `pSolver` and `pStackup`.
 """
-@inline function size_theta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid * pSolver.N_energy
+@inline function size_greens_func(
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Int
+    return 2 * pSolver.N_grid * pSolver.N_energy
 end
 
 """
@@ -25,8 +31,8 @@ Function to determine size of unknown vector with configuration `pSolver` and
 `pStackup`.
 """
 @inline function size_u(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return size_delta(pSolver, pStackup) * pStackup.num_S * 2 +
-           size_theta(pSolver, pStackup) * pStackup.num_layer * 2
+    return size_order_param(pSolver, pStackup) * pStackup.num_S +
+           size_greens_func(pSolver, pStackup) * pStackup.num_layer
 end
 
 """
@@ -35,14 +41,14 @@ end
         pStackup::StackupParameters,
     )::StepRange{Int64, Int64}
 
-Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
+Get indices for ``|\\Delta|``, to index into an unknown vector ``u`` or
 ``\\hat{u}``.
 """
 @inline function slice_delta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::StepRange{Int64,Int64}
-    return 1:2:(2*size_delta(pSolver, pStackup)*pStackup.num_S)
+    return 1:2:(size_order_param(pSolver, pStackup)*pStackup.num_S)
 end
 
 """
@@ -58,7 +64,7 @@ Get indices for ``\\varphi``, to index into an unknown vector ``u`` or
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::StepRange{Int64,Int64}
-    return 2:2:(2*size_delta(pSolver, pStackup)*pStackup.num_S)
+    return 2:2:(size_order_param(pSolver, pStackup)*pStackup.num_S)
 end
 
 """
@@ -74,7 +80,10 @@ Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::StepRange{Int64,Int64}
-    return (2*(size_delta(pSolver, pStackup)*pStackup.num_S)+1):2:size_u(pSolver, pStackup)
+    return (size_order_param(pSolver, pStackup)*pStackup.num_S+1):2:size_u(
+        pSolver,
+        pStackup,
+    )
 end
 
 """
@@ -90,55 +99,43 @@ Get indices for ``\\chi``, to index into an unknown vector ``u`` or
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::StepRange{Int64,Int64}
-    return (2*(size_delta(pSolver, pStackup)*pStackup.num_S)+2):2:size_u(pSolver, pStackup)
+    return (size_order_param(pSolver, pStackup)*pStackup.num_S+2):2:size_u(
+        pSolver,
+        pStackup,
+    )
 end
 
 """
-    @inline function slice_delta_layer(
+    @inline function slice_order_param_layer(
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         layer::Int64
-    )::StepRange{Int64, Int64}
+    )::UnitRange{Int64}
 
-Get indices for selecting a specific layer of a ``\\Delta`` vector
+Get indices for selecting a specific layer of a ``\\Delta`` or ``\\varphi`` vector
 """
-@inline function slice_delta_layer(
+@inline function slice_order_param_layer(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     layer::Int64,
 )::UnitRange{Int64}
-    offset = (sum(1 .- pStackup.is_N[1:layer]) - 1) * size_delta(pSolver, pStackup) + 1
-    return offset:(offset-1+size_delta(pSolver, pStackup))
+    offset =
+        (sum(1 .- pStackup.is_N[1:layer]) - 1) *
+        div(size_order_param(pSolver, pStackup), 2) + 1
+    return offset:(offset-1+div(size_order_param(pSolver, pStackup), 2))
 end
 
 """
-    @inline function slice_phi_layer(
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-        layer::Int64
-    )::StepRange{Int64, Int64}
-
-Get indices for selecting a specific layer of a ``\\varphi`` vector
-"""
-@inline function slice_phi_layer(
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-    layer::Int64,
-)::UnitRange{Int64}
-    offset = (sum(1 .- pStackup.is_N[1:layer]) - 1) * size_delta(pSolver, pStackup) + 1
-    return offset:(offset-1+size_delta(pSolver, pStackup))
-end
-
-"""
-    @inline function slice_theta_ne(
+    @inline function slice_greens_func_energy(
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         ne::Int64
-    )::StepRange{Int64, Int64}
+    )::UnitRange{Int64}
 
-Get indices for selecting a specific ``\\Theta_e`` out of a ``\\Theta`` vector
+Get indices for selecting a specific ``\\Theta_e`` or ``\\chi_e`` out of a
+``\\Theta`` or ``\\chi`` vector.
 """
-@inline function slice_theta_ne(
+@inline function slice_greens_func_energy(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     ne::Int64,
@@ -148,187 +145,66 @@ Get indices for selecting a specific ``\\Theta_e`` out of a ``\\Theta`` vector
 end
 
 """
-    @inline function slice_theta_layer(
+    @inline function slice_greens_func_layer(
         pSolver::SolverParameters,
         layer::Int64
     )::StepRange{Int64, Int64}
 
-Get indices for selecting a specific layer of a ``\\Theta_e`` vector
+Get indices for selecting a specific layer of a
+``\\Theta_e`` or ``\\chi_e`` vector.
 """
-@inline function slice_theta_layer(
+@inline function slice_greens_func_layer(
     pSolver::SolverParameters,
     layer::Int64,
-)::StepRange{Int64,Int64}
+)::UnitRange{Int64}
     offset = (layer - 1) * pSolver.N_grid + 1
     return offset:(offset-1+pSolver.N_grid)
 end
 
 """
-    function split_thetahat(
-        thetahat::Vector{<:Number},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Array{<:Number}
-
-Convert vector ``\\hat{\\Theta}`` into an array of ``\\Theta`` (a vector for
-each layer).
-"""
-function split_thetahat(
-    thetahat::Vector{<:Number},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Array{<:Number}
-    theta =
-        Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
-    theta_layer = Vector{eltype(thetahat)}(undef, pSolver.N_grid)
-    for ne = 1:pSolver.N_energy
-        ne_slice = slice_theta_ne(pSolver, pStackup, ne)
-        for layer = 1:pStackup.num_layer
-            theta_layer = thetahat[ne_slice[slice_theta_layer(pSolver, layer)]]
-            if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.dct_c2g)
-            end
-            theta[:, ne, layer] = theta_layer
-        end
-    end
-    return theta
-end
-
-"""
-    function split_delta(
-        delta::Vector{Float64},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Array{Float64}
-
-Convert vector ``\\hat{\\Delta}`` into an array of ``\\Delta`` (a vector for
-each layer).
-"""
-function split_delta(
-    delta::Vector{Float64},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Array{Float64}
-    delta_arr = Array{Float64}(undef, size_delta(pSolver, pStackup), pStackup.num_layer)
-    delta_layer = Vector{Float64}(undef, size_delta(pSolver, pStackup))
-    for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            delta_layer = zeros(size_delta(pSolver, pStackup))
-        else
-            delta_layer = delta[slice_delta_layer(pSolver, pStackup, layer)]
-        end
-        delta_arr[:, layer] = delta_layer
-    end
-    return delta_arr
-end
-
-"""
-    function split_uhat(
-        uhat::Vector{<:Number},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Tuple{Array{Float64},Array{<:Number}}
-
-Convert unknown vector ``\\hat{u}`` into arrays of ``\\Delta`` and ``\\Theta``.
-"""
-function split_uhat(
-    uhat::Vector{<:Number},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Tuple{Array{Float64},Array{<:Number}}
-    delta = split_delta(uhat[slice_delta(pSolver, pStackup)], pSolver, pStackup)
-    theta = split_thetahat(uhat[slice_theta(pSolver, pStackup)], pSolver, pStackup)
-    return delta, theta
-end
-
-"""
-    function generate_uhat!(
-        delta::Array{<:Number},
-        theta::Array{<:Number},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Vector{<:Number}
-
-Use arrays of ``\\Theta(x)`` and ``\\Delta(x)`` to construct an unknown vector
-``\\hat{u}``. Spatial discretization must be on a Chebyshev extrema grid if
-`pSolver.use_spectral` is `true`.
-"""
-function generate_uhat!(
-    delta::Array{<:Number},
-    theta::Array{<:Number},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Vector{<:Number}
-    uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pStackup))
-    layer_index = 0
-    for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            continue
-        end
-        layer_index += 1
-        delta_slice = delta[:, layer_index]
-        uhat[slice_delta(pSolver, pStackup)[slice_delta_layer(pSolver, pStackup, layer)]] =
-            delta_slice
-    end
-    for layer = 1:pStackup.num_layer
-        for ne = 1:pSolver.N_energy
-            theta_slice = theta[((ne-1)*pSolver.N_grid+1):(ne*pSolver.N_grid), layer]
-            if (pSolver.use_spectral)
-                chebyshev_coeffs!(theta_slice, pSolver.dct_g2c)
-            end
-            uhat[slice_theta(pSolver, pStackup)[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
-                pSolver,
-                layer,
-            )]]] = theta_slice
-        end
-    end
-    return uhat
-end
-
-"""
-    @inline function _tanaka_nazarov_I_avg(
+    @inline function tanaka_nazarov_I_avg(
         theta_left::Number
         theta_right::Number,
+        chi_left::Number,
+        chi_right::Number,
         Z::Float64,
+        pSolver::SolverParameters,
         N_angle::Int,
     )::Number
 
-Computes angle-averaged current for Tanaka Nazarov boundary conditions.
-
+Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
 """
-@inline function _tanaka_nazarov_I_avg(
+@inline function tanaka_nazarov_I_avg(
     theta_left::Number,
     theta_right::Number,
+    chi_left::Number,
+    chi_right::Number,
     Z::Float64,
-    N_angle::Int,
+    pSolver::SolverParameters,
 )::Number
     # First compute denominator (average of transmission sigma_N(phi))
+    sigma(phi) = cos(phi)^2/(cos(phi)^2+Z^2)
     sigma_avg = 0
-    # Because integrand is periodic, trapezoidal rule is same
-    # as a weighted sum of all terms
-    # Original presentation of TN boundary conditions uses cos(phi) for phi
-    # from -pi/2 to pi/2. Here we do change of variables resulting in sin(phi)
-    # for phi from 0 to pi.
-    for phi_i = 1:N_angle
-        sin_phi = sin((phi_i - 1) * pi / (N_angle - 1))
-        if sin_phi != 0
-            sigma_avg += sin_phi^3 / (sin_phi^2 + Z^2)
-        end
+    for i = 1:pSolver.N_angle
+        sigma_phi = sigma(pSolver.tn_angles[i])
+        sigma_avg += pSolver.tn_weights[i] * sigma_phi * cos(pSolver.tn_angles[i])
     end
-    sigma_avg /= N_angle
+    println(sigma_avg)
     # now compute numerator (weigthed average of current)
+    sigma_scaling =
+        1 +
+        cos(theta_left) * cos(theta_right) +
+        cos(chi_left - chi_right) * sin(theta_left) * sin(theta_right)
+    sigma_scaling *= 2
     I_avg = 0
-    for phi_i = 1:N_angle
-        sin_phi = sin((phi_i - 1) * pi / (N_angle - 1))
-        if sin_phi != 0
-            sigma_phi = sin_phi^2 / (sin_phi^2 + Z^2)
-            I_avg +=
-                sin_phi * 2 * sigma_phi * sin(theta_left - theta_right) /
-                (2 - sigma_phi * (1 - cos(theta_left - theta_right)))
-        end
+    for i = 1:pSolver.N_angle
+        sigma_phi = sigma(pSolver.tn_angles[i])
+        I_avg +=
+            pSolver.tn_weights[i] * 2 * sigma_phi * cos(pSolver.tn_angles[i]) /
+            (4 - sigma_phi * sigma_scaling)
     end
     # divide out by denominator
-    I_avg /= N_angle * sigma_avg
+    I_avg /= sigma_avg
     return I_avg
 end
 
@@ -413,7 +289,7 @@ discretization.
                 pSolver.dirichlet[1]' * uhat_theta[slice_theta_layer(pSolver, layer + 1)]
             gamma_l = (pStackup.gamma[layer] / 2) * 2 / pStackup.l[layer+1]
             if gamma_l == 0
-                temp2[end] = _tanaka_nazarov_I_avg(
+                temp2[end] = tanaka_nazarov_I_avg(
                     theta_left,
                     theta_right,
                     pStackup.Z[layer],
@@ -422,7 +298,7 @@ discretization.
             else
                 # scale by 1/sqrt(gamma) to improve condition number
                 temp2[end] =
-                    _tanaka_nazarov_I_avg(
+                    tanaka_nazarov_I_avg(
                         theta_left,
                         theta_right,
                         pStackup.Z[layer],
@@ -516,7 +392,7 @@ difference discretization.
             gamma_l =
                 (pStackup.gamma[layer] / 2) * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]
             if gamma_l == 0
-                f[slice_theta_layer(pSolver, layer)[end]] = _tanaka_nazarov_I_avg(
+                f[slice_theta_layer(pSolver, layer)[end]] = tanaka_nazarov_I_avg(
                     theta_left,
                     theta_right,
                     pStackup.Z[layer],
@@ -525,7 +401,7 @@ difference discretization.
             else
                 # scale by 1/sqrt(gamma) to improve condition number
                 f[slice_theta_layer(pSolver, layer)[end]] =
-                    _tanaka_nazarov_I_avg(
+                    tanaka_nazarov_I_avg(
                         theta_left,
                         theta_right,
                         pStackup.Z[layer],

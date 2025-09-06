@@ -120,6 +120,10 @@ struct SolverParameters
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
     sum_type::Symbol # :monien, :monieneven, :monienfrac, or :unitspace
 
+    # tanaka nazarov boundary conditions
+    tn_weights::Vector{Float64} # clenshaw-curtis weights
+    tn_angles::Vector{Float64} # clenshaw curtis abscissae, mapped from [-1,1] to [0, pi]
+
     neumann::Array{Vector{Float64}} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
     dirichlet::Array{Vector{Float64}} # evaluation of nth Chebyshev T polynomial at endpoints (N_grid)
 
@@ -253,6 +257,9 @@ struct SolverParameters
         # boundary conditions
         neumann = [(-1) .^ (1:N_grid) .* (0:(N_grid-1)) .^ 2, (0:(N_grid-1)) .^ 2]
         dirichlet = [(-1) .^ (0:(N_grid-1)), ones(N_grid)]
+        tn_angles, tn_weights = clenshaw_curtis(N_angle, :interior)
+        tn_angles = tn_angles * (pi / 2)
+        tn_weights *= pi / 2
         return new(
             N_grid,
             N_energy,
@@ -263,6 +270,8 @@ struct SolverParameters
             energies,
             matsubara_weights,
             sum_type,
+            tn_weights,
+            tn_angles,
             neumann,
             dirichlet,
             int_ChebyTn(N_grid),

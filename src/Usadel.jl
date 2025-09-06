@@ -21,6 +21,7 @@ include("numerics.jl")
 include("monien.jl")
 include("configuration.jl")
 include("usadelequations.jl")
+include("solverutil.jl")
 include("solver.jl")
 
 export Material
