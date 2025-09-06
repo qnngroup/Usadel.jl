@@ -7,6 +7,20 @@ using Test
 
 @testset verbose = true "numerics" begin
     # TODO add tests
+    # check Clenshaw-Curtis quadrature
+    @testset "clenshaw-curtis" begin
+        for m = 4:4:32
+            xi, wi = Usadel.clenshaw_curtis(m - 1, :interior)
+            xe, we = Usadel.clenshaw_curtis(m - 1, :exterior)
+            # generate random polynomial of degree m
+            a_mon = rand(m)
+            f(x) = sum(a_mon .* (x .^ (0:(m-1))))
+            I = sum(a_mon .* (1 .+ (-1) .^ (0:(m-1))) ./ (1:m))
+            println(I - wi' * f.(xi), ", ", I - we' * f.(xe))
+            @test abs(I - wi' * f.(xi)) < 1e-14
+            @test abs(I - we' * f.(xe)) < 1e-14
+        end
+    end
     # check Chebyshev roots grid<->coeff transforms
     @testset "chebyshev-extrema" begin
         N = 16
@@ -46,7 +60,7 @@ using Test
         for m = 1:8
             a_mon = rand(m)
             a_n = zeros(N)
-            for i = 0:m-1
+            for i = 0:(m-1)
                 a_n += a_mon[i+1] * (x_n .^ i)
             end
             ahat = a_n[:]
