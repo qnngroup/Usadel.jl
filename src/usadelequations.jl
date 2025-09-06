@@ -9,21 +9,31 @@ Function to determine size of `Delta` unknown vector with configuration `pSolver
 end
 
 """
+    @inline function size_theta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
+
+Function to determine size of `Theta` unknown vector with configuration `pSolver` and
+`pStackup`.
+"""
+@inline function size_theta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
+    return pSolver.N_grid * pSolver.N_energy
+end
+
+"""
     @inline function size_u(pSolver::SolverParameters, pStackup::StackupParameters)::Int
 
 Function to determine size of unknown vector with configuration `pSolver` and
 `pStackup`.
 """
 @inline function size_u(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid * (pStackup.num_layer * pSolver.N_energy) +
-           size_delta(pSolver, pStackup) * pStackup.num_S
+    return size_delta(pSolver, pStackup) * pStackup.num_S * 2 +
+           size_theta(pSolver, pStackup) * pStackup.num_layer * 2
 end
 
 """
     @inline function slice_delta(
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::UnitRange{Int64}
+    )::StepRange{Int64, Int64}
 
 Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
 ``\\hat{u}``.
@@ -31,15 +41,31 @@ Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
 @inline function slice_delta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::UnitRange{Int64}
-    return 1:(size_delta(pSolver, pStackup)*pStackup.num_S)
+)::StepRange{Int64,Int64}
+    return 1:2:(2*size_delta(pSolver, pStackup)*pStackup.num_S)
+end
+
+"""
+    @inline function slice_phi(
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::StepRange{Int64, Int64}
+
+Get indices for ``\\varphi``, to index into an unknown vector ``u`` or
+``\\hat{u}``.
+"""
+@inline function slice_phi(
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::StepRange{Int64,Int64}
+    return 2:2:(2*size_delta(pSolver, pStackup)*pStackup.num_S)
 end
 
 """
     @inline function slice_theta(
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::UnitRange{Int64}
+    )::StepRange{Int64, Int64}
 
 Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
 ``\\hat{u}``.
@@ -47,8 +73,24 @@ Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
 @inline function slice_theta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::UnitRange{Int64}
-    return ((size_delta(pSolver, pStackup)*pStackup.num_S)+1):size_u(pSolver, pStackup)
+)::StepRange{Int64,Int64}
+    return (2*(size_delta(pSolver, pStackup)*pStackup.num_S)+1):2:size_u(pSolver, pStackup)
+end
+
+"""
+    @inline function slice_chi(
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::StepRange{Int64, Int64}
+
+Get indices for ``\\chi``, to index into an unknown vector ``u`` or
+``\\hat{u}``.
+"""
+@inline function slice_chi(
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::StepRange{Int64,Int64}
+    return (2*(size_delta(pSolver, pStackup)*pStackup.num_S)+2):2:size_u(pSolver, pStackup)
 end
 
 """
@@ -56,7 +98,7 @@ end
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         layer::Int64
-    )::UnitRange{Int64}
+    )::StepRange{Int64, Int64}
 
 Get indices for selecting a specific layer of a ``\\Delta`` vector
 """
@@ -70,11 +112,29 @@ Get indices for selecting a specific layer of a ``\\Delta`` vector
 end
 
 """
+    @inline function slice_phi_layer(
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+        layer::Int64
+    )::StepRange{Int64, Int64}
+
+Get indices for selecting a specific layer of a ``\\varphi`` vector
+"""
+@inline function slice_phi_layer(
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+    layer::Int64,
+)::UnitRange{Int64}
+    offset = (sum(1 .- pStackup.is_N[1:layer]) - 1) * size_delta(pSolver, pStackup) + 1
+    return offset:(offset-1+size_delta(pSolver, pStackup))
+end
+
+"""
     @inline function slice_theta_ne(
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         ne::Int64
-    )::UnitRange{Int64}
+    )::StepRange{Int64, Int64}
 
 Get indices for selecting a specific ``\\Theta_e`` out of a ``\\Theta`` vector
 """
@@ -91,14 +151,14 @@ end
     @inline function slice_theta_layer(
         pSolver::SolverParameters,
         layer::Int64
-    )::UnitRange{Int64}
+    )::StepRange{Int64, Int64}
 
 Get indices for selecting a specific layer of a ``\\Theta_e`` vector
 """
 @inline function slice_theta_layer(
     pSolver::SolverParameters,
     layer::Int64,
-)::UnitRange{Int64}
+)::StepRange{Int64,Int64}
     offset = (layer - 1) * pSolver.N_grid + 1
     return offset:(offset-1+pSolver.N_grid)
 end
