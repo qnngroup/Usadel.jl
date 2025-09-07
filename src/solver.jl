@@ -115,9 +115,7 @@ function solve_usadel_matsubara(
                 end
             end
             # get current
-            current = abs(
-                calculate_current(u[:, ti, qi], q, t, pSolver, pStackup) / (1 - t^2)^1.5,
-            )
+            current = abs(calculate_current(u[:, ti, qi], q, t, pSolver, pStackup))
             next!(
                 progress;
                 showvalues = [

@@ -475,7 +475,7 @@ function Usadel.plot_iq!(
         )
     end
     xlabel!(p, L"q\xi_c")
-    ylabel!(p, L"I/I_{\rm dep}(t=0)")
+    ylabel!(p, L"I/I_0")
     nothing
 end
 

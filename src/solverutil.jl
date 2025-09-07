@@ -491,8 +491,13 @@ function calculate_current(
     else
         current = q * t * trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta)
     end
+    current *= 4 * pi
     # scale by zero-temperature depairing current
-    current *= 4 * pi / (1.765^1.5) / 1.491
+    # see:
+    #   Clem, Kogan (PRB 2012)
+    #   Kupriyanov, Lukichev (LowTempPhys 1980)
+    #   Maki (ProgTheorPhys 1963,1964)
+    current /= (1.765^1.5) * 1.491
     return current
 end
 

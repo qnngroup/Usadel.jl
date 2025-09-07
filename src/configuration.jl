@@ -139,9 +139,12 @@ struct SolverParameters
 
     x_int_Tn::Array{Float64} # integral of nth Chebyshev T polynomial from [-1,1] for N_grid points
     D1::SparseMatrixCSC{Float64,Int} # Ultraspherical differentiation matrix
-    D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian (D1*D1)
+    D1rc::SparseMatrixCSC{Float64,Int} # D1 with chain rule for Rational Chebyshev coordinate remapping
+    D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian
+    D2rc::SparseMatrixCSC{Float64,Int} # D2 with chain rule for Rational Chebyshev coordinate remapping
     S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (U0) -> Ultraspherical 2 (U2) conversion matrix
     luS1S0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S1S0
+    luS0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S0
     # separate DCT plans for grid<->coeff transforms. They're identical on extrema grid,
     # but for roots grid it's necessary to distinguish them.
     dct_g2c::FFTW.Plan # FFT plan for DCT-II on spatial coordinates (length N_grid)
@@ -270,6 +273,13 @@ struct SolverParameters
         tn_angles, tn_weights = clenshaw_curtis(N_angle, :interior)
         tn_angles = tn_angles * (pi / 2)
         tn_weights *= pi / 2
+        x_n = chebyshev_nodes(N_grid)
+        md4 = 0.25(x_n .- 1) .^ 4
+        md3 = 0.5(x_n .- 1) .^ 3
+        md2 = 0.5(x_n .- 1) .^ 2
+        chebyshev_coeffs!(md4, pDCTg2c)
+        chebyshev_coeffs!(md3, pDCTg2c)
+        chebyshev_coeffs!(md2, pDCTg2c)
         return new(
             N_grid,
             N_energy,
@@ -286,9 +296,13 @@ struct SolverParameters
             dirichlet,
             int_ChebyTn(N_grid),
             diff(N_grid, 1),
+            mult(md2, 3, 1) * diff(N_grid, 1),
             diff(N_grid, 2),
+            mult(md4, 5, 2) * diff(N_grid, 2) +
+            sconv(N_grid, 1) * mult(md3, 4, 1) * diff(N_grid, 1),
             sconv(N_grid, 1) * sconv(N_grid, 0),
             lu(sconv(N_grid, 1) * sconv(N_grid, 0)),
+            lu(sconv(N_grid, 0)),
             pDCTg2c,
             pDCTc2g,
         )
