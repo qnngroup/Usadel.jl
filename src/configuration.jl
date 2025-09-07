@@ -52,21 +52,30 @@ struct StackupParameters
     num_N::Int
     num_S::Int
     num_layer::Int
+    jdir::Symbol
     @doc """
         function StackupParameters(
             layers::Vector{Material},
             gamma::Vector{Float64},
+            Z::Vector{Float64},
+            jdir::Symbol,
         )::StackupParameters
 
     Creates a new instance with materials in `layers` vector with interfacial
     transparency specified by `gamma` vector. `gamma = 0` is a perfectly
     transparent boundary, and as `gamma` approaches infinity, the boundary
-    becomes more insulating (weakend proximity effect).
+    becomes more insulating (weakend proximity effect). Uses `Z` to control
+    effect of boundary anisotropy (`Z` and `gamma` should change together:
+    small `Z` corresponds to high transparency, and large `Z` corresponds to
+    tunneling limit). `jdir` sets the direction of current flow relative
+    to the interfaces between layers, either `:inplane` (for a bilayer) or
+    `:normal` (for a junction).
     """
     function StackupParameters(
         layers::Vector{Material},
         gamma::Vector{Float64},
         Z::Vector{Float64},
+        jdir::Symbol,
     )
         ref_layer = layers[argmax(layer.Tc for layer in layers)]
         l = Vector{Float64}(undef, size(layers, 1))
@@ -100,6 +109,7 @@ struct StackupParameters
             num_N,
             num_S,
             size(layers, 1),
+            jdir,
         )
     end
 end

@@ -43,12 +43,11 @@ function split_order_param(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    N = div(size_order_param(pSolver, pStackup), 2)
-    d = Array{Float64}(undef, N, pStackup.num_layer)
-    d_layer = Vector{Float64}(undef, N)
+    d = Array{Float64}(undef, pSolver.N_grid, pStackup.num_layer)
+    d_layer = Vector{Float64}(undef, pSolver.N_grid)
     for layer = 1:pStackup.num_layer
         if pStackup.is_N[layer]
-            d_layer = zeros(N)
+            d_layer = zeros(pSolver.N_grid)
         else
             d_layer = d[slice_order_param_layer(pSolver, pStackup, layer)]
         end
