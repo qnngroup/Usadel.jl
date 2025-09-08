@@ -87,6 +87,16 @@ struct StackupParameters
         num_N = 0
         num_S = 0
         for (li, layer) in enumerate(layers)
+            if isinf(layer.d) & (li != 1) & (li != size(layers, 1))
+                error("infinite-thickness layer only allowed at ends of structure")
+            end
+            if ((li == 1) | (li == size(layers, 1))) & jdir == :normal
+                if !isinf(l[li])
+                    println("""WARNING: end layer thickness is finite,
+                            but current direction is normal. Boundary
+                            conditions will introduce some error.""")
+                end
+            end
             l[li] = layer.d / ref_layer.xi
             l_tot += l[li]
             Dr[li] = layer.D / ref_layer.D

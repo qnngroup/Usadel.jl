@@ -186,7 +186,7 @@ Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
     pSolver::SolverParameters,
 )::Number
     # First compute denominator (average of transmission sigma_N(phi))
-    sigma(phi) = cos(phi)^2/(cos(phi)^2+Z^2)
+    sigma(phi) = cos(phi)^2 / (cos(phi)^2 + Z^2)
     sigma_avg = 0
     for i = 1:pSolver.N_angle
         sigma_phi = sigma(pSolver.tn_angles[i])
@@ -243,9 +243,33 @@ Applies ``\\hat{\\Theta}`` differential equation
     temp_chi::Vector{<:Number},
     temp_dchi::Vector{<:Number},
 )::Nothing
-    # energy term
+    # slices
     s_delta = slice_delta(pSolver, pStackup)
     s_phi = slice_phi(pSolver, pStackup)
+    # determine bulk phase evolution rate (qtilde) to conserve current
+    qtilde = zeros(2)
+    if pStackup.jdir == :normal
+        qtilde[1] = q
+        sum_top = 0
+        sum_bot = 0
+        s_theta = slice_theta(pSolver, pStackup)
+        for ne = 1:pSolver.N_energy
+            # slices
+            s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+            s_theta_top = s_theta_energy[slice_greens_func_layer(pSolver, 1)]
+            s_theta_bot =
+                s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
+            w = pSolver.matsubara_weights[ne]
+            sum_top += w * sin(pSolver.dirichlet[1]' * uhat_greens_func[s_theta_top])^2
+            if isinf(pStackup.l[end])
+                sum_bot += w * sin(pSolver.dirichlet[1]' * uhat_greens_func[s_theta_bot])^2
+            else
+                sum_bot += w * sin(pSolver.dirichlet[2]' * uhat_greens_func[s_theta_bot])^2
+            end
+        end
+        qtilde[2] = q * pStackup.Nr[1] * pStackup.Dr[1] * sum_top
+        qtilde[2] /= pStackup.Nr[end] * pStackup.Dr[end] * sum_bot
+    end
     for ne = 1:pSolver.N_energy
         omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
         E = pSolver.complex_theta ? -1im * pSolver.energies[ne] : omega_n
@@ -266,10 +290,11 @@ Applies ``\\hat{\\Theta}`` differential equation
             # finite contacts -> use standard affine coordinate remapping
             D2 = isinf(l) ? pSolver.D2rc : (2 / l)^2 * pSolver.D2
             D1 = isinf(l) ? pSolver.D1rc : (2 / l) * pSolver.D1
-            # prep variables
+            # get variables on the grid for evaluating nonlinear terms
             temp_theta = uhat_greens_func[s_theta_layer]
             chebyshev_values!(temp_theta, pSolver.dct_c2g)
             if pStackup.jdir == :normal
+                # get chi and d/dz chi
                 temp_chi = uhat_greens_func[s_chi_layer]
                 temp_dchi = pSolver.luS0 \ (D1 * temp_chi)
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
@@ -277,16 +302,21 @@ Applies ``\\hat{\\Theta}`` differential equation
             end
             # nonlinear term
             for nx = 1:pSolver.N_grid
+                # inplane
+                # 2 * |Delta| * cos(Theta) - sin(Theta)*(2 * E + D * q^2 * cos(Theta))
+                # normal
+                # 2 * |Delta| * cos(Theta) * cos(phi - chi) - sin(Theta)*(2 * E + D * (d/dz chi)^2 * cos(Theta))
                 temp_f[nx] = 2 * order_param[s_delta_layer[nx]] * cos(temp_theta[nx])
+                qx = q
                 if pStackup.jdir == :normal
                     temp_f[nx] *= cos(order_param[s_phi_layer[nx]] - temp_chi)
-                    temp_f[nx] -=
-                        sin(temp_theta[nx]) *
-                        (2 * E + (Dr * temp_dchi[nx]^2) * cos(temp_theta[nx]))
-                elseif pStackup.jdir == :inplane
-                    temp_f[nx] -=
-                        sin(temp_theta[nx]) * (2 * E + (Dr * q^2) * cos(temp_theta[nx]))
+                    qx = temp_dchi[nx]
+                    if (layer == 1) | (layer == pStackup.num_layer)
+                        qx += qtilde[layer == 1 ? 1 : 2]
+                    end
                 end
+                temp_f[nx] -=
+                    sin(temp_theta[nx]) * (2 * E + (Dr * qx^2) * cos(temp_theta[nx]))
             end
             # convert to ultraspherical coefficients
             chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
@@ -295,15 +325,19 @@ Applies ``\\hat{\\Theta}`` differential equation
             # add diffusive term
             temp_f += Dr * (D2 * temp_theta)
             f[s_theta_layer[1:(end-1)]] = temp_f
-            # equation for chi
+            # equation for chi (only for current flowing normal to interface)
             if pStackup.jdir == :normal
                 # nonlinear diffusive term first
                 chebyshev_values!(temp_theta, pSolver.dct_c2g)
                 for nx = 1:pSolver.N_grid
-                    temp_f[nx] = sin(temp_theta[nx])^2 * temp_dchi[nx]
+                    qx = temp_dchi[nx]
+                    if (layer == 1) | (layer == pStackup.num_layer)
+                        qx += qtilde[layer == 1 ? 1 : 2]
+                    end
+                    temp_f[nx] = sin(temp_theta[nx])^2 * qx
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                f[s_chi_layer[1:(end-2)]] = Dr * (D1 * temp_f)
+                f[s_chi_layer[1:(end-1)]] = Dr * (D1 * temp_f)
                 # nonlinear term
                 for nx = 1:pSolver.N_grid
                     temp_f[nx] =
@@ -313,16 +347,46 @@ Applies ``\\hat{\\Theta}`` differential equation
                         sin(temp_theta[nx])
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                temp_f = pSolver.S1S0 * temp_f
-                f[s_chi_layer[1:(end-2)]] += temp_f
-                # restore temp_theta for use in boundary conditions
-                temp_theta = uhat_greens_func[theta_slice]
+                temp_f = pSolver.S0 * temp_f
+                f[s_chi_layer[1:(end-1)]] += temp_f
             end
             # vacuum boundary conditions
+            # restore temp_theta for use in boundary conditions
+            temp_theta = uhat_greens_func[theta_slice]
+            temp_chi = uhat_greens_func[s_chi_layer]
             if layer == 1
-                # Neumann BC with vacuum
-                temp_f[end-1] = pSolver.neumann[1]' * temp_theta
-            else
+                # left Neumann BC with vacuum
+                if !isinf(l)
+                    # note that we overwrite [end-1] here, but if !isinf(l) is true,
+                    # then this row of the matrix would actually only correspond to
+                    # nonlinear terms; the effect of the derivative is zero.
+                    f[s_theta_layer[end-1]] = pSolver.neumann[1]' * temp_theta
+                    if pStackup.jdir == :normal
+                        f[s_chi_layer[end-1]] = pSolver.neumann[1]' * temp_chi
+                    end
+                end
+                # enforce first Tanaka Nazarov boundary condition
+                f[s_theta_layer[end]] = foo
+                if pStackup.jdir == :normal
+                    f[s_chi_layer[end]] = foo
+                end
+            end
+            if layer == pStackup.num_layer
+                # right Neumann BC with vacuum
+                if !isinf(l)
+                    f[s_theta_layer[end-1]] = pSolver.neumann[2]' * temp_theta
+                    if pStackup.jdir == :normal
+                        f[s_chi_layer[end-1]] = pSolver.neumann[2]' * temp_chi
+                    end
+                end
+                # enforce second Tanaka Nazarov boundary condition
+                f[s_theta_layer[end]] = bar
+                if pStackup.jdir == :normal
+                    f[s_chi_layer[end]] = bar
+                end
+            end
+            # interior boundary conditions
+            if layer > 1
                 scale_r = Dr * pStackup.Nr[layer] / l
                 scale_l = pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]
                 # Neumann current conservation BC
