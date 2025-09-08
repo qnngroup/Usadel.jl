@@ -16,7 +16,6 @@ using Test
             a_mon = rand(m)
             f(x) = sum(a_mon .* (x .^ (0:(m-1))))
             I = sum(a_mon .* (1 .+ (-1) .^ (0:(m-1))) ./ (1:m))
-            println(I - wi' * f.(xi), ", ", I - we' * f.(xe))
             @test abs(I - wi' * f.(xi)) < 1e-14
             @test abs(I - we' * f.(xe)) < 1e-14
         end
