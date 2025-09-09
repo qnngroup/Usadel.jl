@@ -47,7 +47,7 @@ function resize_fig!(p, size)
         legendfontsize = round(fontsize * font_scaling),
     )
     plot!(p, size = (size[1] * cm_to_px, size[2] * cm_to_px))
-    plot!(p, margin = 0mm)
+    return plot!(p, margin = 0mm)
 end
 
 function fig1_setup()
@@ -286,7 +286,6 @@ function fig1()
     savefig("images/fig1.pdf")
     return p
 end
-
 
 function theta_to_coeffs!(
     theta::AbstractArray{Float64},
@@ -685,7 +684,7 @@ function fig2_gendata(benchmark = true)
     )
     N_energy = 32
     quadrature = :monienfrac
-    compare_discretization(
+    return compare_discretization(
         [make_stackups()[2]],
         [0.01, 0.1, 0.5],
         [0.0],
@@ -732,7 +731,7 @@ function fig3_gendata(benchmark = true)
         benchmark,
     )
     N_grid = 4
-    compare_quadrature(
+    return compare_quadrature(
         [make_stackups()[3]],
         [0.001, 0.01, 0.1, 0.5],
         [0.0],
@@ -788,5 +787,5 @@ function fig4()
         colors = colors,
     )
     plot!(p2, legend = false)
-    plot(p, p2)
+    return plot(p, p2)
 end

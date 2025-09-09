@@ -376,7 +376,7 @@ function example_summand_convergence()
             colors = color_coordinates(:default, pSolver, pStackup),
         ),
     )
-    plot!(
+    return plot!(
         p,
         legend = false,
         size = (300, 500),
@@ -392,7 +392,7 @@ Example usage of [plot\\_iq](@ref), used on an SN bilayer
 to plot the current-phase relation of the structure.
 """
 function example_current()
-    p = plot_iq(
+    return p = plot_iq(
         [0.1, 0.2, 0.5],
         collect(range(0, 0.5, 21)),
         solve_sn_theta,
@@ -409,7 +409,7 @@ structure to plot a heatmap of the quasiparticle density of states as a
 function of energy and current.
 """
 function example_dos_vs_current()
-    plot_dos(
+    return plot_dos(
         [0.1],
         collect(range(0.0, 1.2, 101)),
         collect(range(0.001, 3, 51)),
@@ -440,7 +440,7 @@ structure to plot a heatmap of the quasiparticle density of states as a
 function of energy and position.
 """
 function example_dos_vs_position()
-    plot_dos(
+    return plot_dos(
         [0.1],
         [0.0],
         collect(range(0.001, 3, 51)),
@@ -471,7 +471,7 @@ structure to plot a heatmap of the quasiparticle density of states as a
 function of energy and temperature at a small bias current
 """
 function example_dos_vs_temperature()
-    plot_dos(
+    return plot_dos(
         collect(range(0.001, 0.9, 31)),
         [0.0, 0.1],
         collect(range(0.001, 3, 31)),
@@ -524,5 +524,5 @@ function example_dos_multiple_x()
             colors = color_q(:default, 5),
         ),
     )
-    plot!(legend = false, size = (300, 500))
+    return plot!(legend = false, size = (300, 500))
 end

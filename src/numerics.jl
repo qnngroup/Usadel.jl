@@ -156,7 +156,7 @@ function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT2::FFTW.Plan)
     u_n ./= length(u_n)
     # c_0 = 1/2, c_k = 1 otherwise
     u_n[1] /= 2.0
-    nothing
+    return nothing
 end
 
 """
@@ -171,7 +171,7 @@ function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
     pDCT3 * uhat_k
     uhat_k ./= 2.0
     reverse!(uhat_k)
-    nothing
+    return nothing
 end
 
 """
@@ -181,7 +181,7 @@ Overloaded definition of [chebyshev_coeffs!](@ref) for use with finite differenc
 solver. Does nothing since there's no transform for finite difference.
 """
 function chebyshev_coeffs!(u_n::Vector{<:Number}, scale::SparseMatrixCSC{<:Number,Int})
-    nothing
+    return nothing
 end
 
 """
@@ -191,7 +191,7 @@ Overloaded definition of [chebyshev_values!](@ref) for use with finite differenc
 solver. Does nothing since there's no transform for finite difference.
 """
 function chebyshev_values!(uhat_k::Vector{<:Number}, scale::SparseMatrixCSC{<:Number,Int})
-    nothing
+    return nothing
 end
 
 """

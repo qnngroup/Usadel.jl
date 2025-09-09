@@ -1,0 +1,5 @@
+remove_extra_newlines = true
+always_use_return = true
+format_docstrings = true
+format_markdown = true
+verbose = true

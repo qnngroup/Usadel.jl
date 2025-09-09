@@ -256,7 +256,7 @@ function Usadel.plot_f!(
     end
     xlabel!(p, vs_energy ? L"n" : L"x/\xi_{c0}")
     ylabel!(p, custom_ylabel)
-    nothing
+    return nothing
 end
 
 """
@@ -438,7 +438,7 @@ function Usadel.plot_dos!(
             subplot = 2,
         )
     end
-    nothing
+    return nothing
 end
 
 """
@@ -476,7 +476,7 @@ function Usadel.plot_iq!(
     end
     xlabel!(p, L"q\xi_c")
     ylabel!(p, L"I/I_0")
-    nothing
+    return nothing
 end
 
 end
