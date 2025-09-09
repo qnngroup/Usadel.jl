@@ -6,7 +6,7 @@
     )::Array{<:Number}
 
 Convert vector ``\\hat{\\Theta}`` or ``\\hat{\\chi}`` into an array of ``\\Theta``
-or ``\\chi`` (a vector for each layer).
+or ``\\chi`` (a vector for each energy and layer).
 """
 function split_greens_func(
     ghat::Vector{<:Number},
@@ -35,8 +35,8 @@ end
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Convert vector ``\\hat{\\Delta}`` into an array of ``\\Delta`` (a vector for
-each layer).
+Convert vector ``\\hat{\\Delta}`` or ``\\hat{\\varphi}`` into an array of ``\\Delta`` or ``\\varphi``
+(a vector for each layer).
 """
 function split_order_param(
     d::Vector{Float64},
@@ -235,8 +235,9 @@ end
         x_n::Vector{Float64},
     )::Vector{Float64}
 
-Generates values of 2nd-order interpolating polynomial that
-takes on the values left (-width) and right (width) and extremum.
+Helper for [generate_uinit](@ref) used to smoothly interpolate variables between
+estimated bulk and interfacial values. Generates values of 2nd-order interpolating
+polynomial that takes on the values left (-width) and right (width) and extremum.
 """
 function _quad_interpolate(
     left_bulk::Float64,

@@ -98,7 +98,7 @@ end
     function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
 
 Helper function for [mult](@ref), generates linearization coefficients from eq 3.9
-in Olver/Townsend 2014.
+in [Olver/Townsend 2013](https://doi.org/10.1137/120865458).
 Outputs ``c_s^{\\lambda}(j, k)``
 """
 function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
@@ -118,7 +118,7 @@ end
     function _cnext(c::Float64, lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
 
 Helper function for [mult](@ref), generates linearization coefficients from eq 3.9
-in Olver/Townsend 2014.
+in [Olver/Townsend 2013](https://doi.org/10.1137/120865458).
 Unlike [_c](@ref), outputs ``c_{s+1}^{\\lambda}(j, k+2)`` using recurrence relation
 with previous input ``c_s^{\\lambda}(j, k)``.
 """

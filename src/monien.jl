@@ -7,7 +7,8 @@ Computes polynomials ``P(z)`` and ``Q(z)`` of Pade rational approximation ``[M-1
 a moment-generating function with moments given by `moments`. First computes
 continued fraction expansion with quotient-difference algorithm, then builds Pade rational
 approximation by evaluating the truncated fraction expansion. See equations (3)-(5)
-of doi.org/10.1090/S0025-5718-1983-0701633-3 for details on quotient-difference algorithm
+of [McCabe 1983](https://doi.org/10.1090/S0025-5718-1983-0701633-3) for details on
+quotient-difference algorithm.
 """
 function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{BigFloat}}
     # first apply q-d algorithm to get continued fraction
@@ -59,7 +60,7 @@ end
 """
     function monien_general(N::Int64, a::Float64, b::Float64)::Tuple{Vector{Float64},Vector{Float64}}
 
-Using Monien's method (2016: https://ems.press/doi/10.4171/owr/2015/32),
+Using [Monien 2016](https://ems.press/doi/10.4171/owr/2015/32),
 returns vectors ``x_k``, ``w_k`` (of length `N`),
 the abscissae and weights that approximate the infinite series:
 
@@ -74,8 +75,8 @@ continued fraction expansion of moment generating function for the scalar produc
 
 The weights are calculated as ``P(z)/Q'(z)`` at the abscissae.
 Root-finding of denominator ``Q(z)`` is done with `GenericLinearAlgebra`+`Polynomials`.
-Use `b=1`, `a=2` for Monien 2016, `b=2`, `a=2` for Monien 2009
-(https://arxiv.org/abs/math/0611057).
+Use `b=1`, `a=2` for Monien 2016, `b=2`, `a=2` for
+[Monien 2009](https://arxiv.org/abs/math/0611057).
 """
 function monien_general(
     N::Int64,
