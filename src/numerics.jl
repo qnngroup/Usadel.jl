@@ -74,9 +74,9 @@ function mult(ahat::Vector{Float64}, m::Int64, lambda::Int64)::SparseMatrixCSC{F
     for j = 0:(N-1)
         for k = 0:(N-1)
             M[j+1, k+1] = 0
-            s0 = max(0, k-j)
+            s0 = max(0, k - j)
             # construct linearization coefficients from 3.9 in Olver/Townsend
-            cjk = _c(lambda, s0, k, 2*s0 + j - k)
+            cjk = _c(lambda, s0, k, 2 * s0 + j - k)
             for s = s0:k
                 # bounds check for a
                 if (2 * s + j - k > min(m, N) - 1)
@@ -84,7 +84,7 @@ function mult(ahat::Vector{Float64}, m::Int64, lambda::Int64)::SparseMatrixCSC{F
                 end
                 # bounds check for a
                 if (2 * s + j - k >= 0)
-                    M[j+1, k+1] += a[2*s+j-k+1]*cjk
+                    M[j+1, k+1] += a[2*s+j-k+1] * cjk
                 end
                 cjk = _cnext(cjk, lambda, s, k, 2s + j - k)
             end
@@ -102,14 +102,14 @@ in Olver/Townsend 2014.
 Outputs ``c_s^{\\lambda}(j, k)``
 """
 function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
-    c = (j + k + lambda - 2 * s)/(j + k + lambda - s)
+    c = (j + k + lambda - 2 * s) / (j + k + lambda - s)
     for t = 0:(s-1)
-        c *= (lambda + t)/(1 + t)
-        c *= (2 * lambda + j + k - 2s + t)/(lambda + j + k - 2*s + t)
+        c *= (lambda + t) / (1 + t)
+        c *= (2 * lambda + j + k - 2s + t) / (lambda + j + k - 2 * s + t)
     end
     for t = 0:(j-s-1)
-        c *= (lambda + t)/(1 + t)
-        c *= (k - s + 1 + t)/(k - s + lambda + t)
+        c *= (lambda + t) / (1 + t)
+        c *= (k - s + 1 + t) / (k - s + lambda + t)
     end
     return c
 end
@@ -123,10 +123,10 @@ Unlike [_c](@ref), outputs ``c_{s+1}^{\\lambda}(j, k+2)`` using recurrence relat
 with previous input ``c_s^{\\lambda}(j, k)``.
 """
 function _cnext(c::Float64, lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
-    cn = c * (j + k + lambda - s)/(j + k + lambda - s + 1)
+    cn = c * (j + k + lambda - s) / (j + k + lambda - s + 1)
     cn *= (lambda + s) / (1 + s)
     cn *= (j - s) / (lambda + j - s - 1)
-    cn *= (2lambda + j + k - s)/(lambda + j + k - s)
+    cn *= (2lambda + j + k - s) / (lambda + j + k - s)
     cn *= (k - s + lambda) / (k - s + 1)
     return cn
 end
@@ -171,6 +171,26 @@ function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
     pDCT3 * uhat_k
     uhat_k ./= 2.0
     reverse!(uhat_k)
+    nothing
+end
+
+"""
+    function chebyshev_coeffs!(u_n::Vector{<:Number}, scale::SparseMatrixCSC{<:Number, Int})
+
+Overloaded definition of [chebyshev_coeffs!](@ref) for use with finite difference
+solver. Does nothing since there's no transform for finite difference.
+"""
+function chebyshev_coeffs!(u_n::Vector{<:Number}, scale::SparseMatrixCSC{<:Number,Int})
+    nothing
+end
+
+"""
+    function chebyshev_values!(uhat_k::Vector{<:Number}, scale::SparseMatrixCSC{<:Number, Int})
+
+Overloaded definition of [chebyshev_values!](@ref) for use with finite difference
+solver. Does nothing since there's no transform for finite difference.
+"""
+function chebyshev_values!(uhat_k::Vector{<:Number}, scale::SparseMatrixCSC{<:Number,Int})
     nothing
 end
 
@@ -362,12 +382,12 @@ using either `:interior` Chebyshev "roots" grid or `:exterior` Chebyshev extrema
 function clenshaw_curtis(N::Int, grid::Symbol)::Tuple{Vector{Float64},Vector{Float64}}
     if grid == :interior
         m = (1 .- (-1) .^ (1:N)) ./ (1:N)
-        t = pi/(N+1) .* (1:N)
-        w = sin.(t)/(N+1) .* FFTW.r2r(m, FFTW.RODFT00)
+        t = pi / (N + 1) .* (1:N)
+        w = sin.(t) / (N + 1) .* FFTW.r2r(m, FFTW.RODFT00)
     elseif grid == :exterior
         m = int_ChebyTn(N)
-        t = pi/(N-1) .* (0:(N-1))
-        w = 1/(N-1) * FFTW.r2r(m, FFTW.REDFT00)
+        t = pi / (N - 1) .* (0:(N-1))
+        w = 1 / (N - 1) * FFTW.r2r(m, FFTW.REDFT00)
         w[1] /= 2.0
         w[end] /= 2.0
     end

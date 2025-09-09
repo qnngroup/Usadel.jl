@@ -185,7 +185,8 @@ Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
     sigma(phi) = cos(phi)^2 / (cos(phi)^2 + Z^2)
     sigma_avg = 0
     for i = 1:pSolver.N_angle
-        sigma_avg += pSolver.tn_weights[i] * sigma(pSolver.tn_angles[i]) * cos(pSolver.tn_angles[i])
+        sigma_avg +=
+            pSolver.tn_weights[i] * sigma(pSolver.tn_angles[i]) * cos(pSolver.tn_angles[i])
     end
     println(sigma_avg)
     # now compute numerator (weigthed average of current)
@@ -224,9 +225,15 @@ Computes current conservation boundary condition.
     chi::Vector{Float64},
 )::Vector{<:Number}
     result = zeros(2)
-    for i=1:2
-        result[1] += (-1)^i * sigma[i] * (cos(chi[i])*dtheta[i] - 0.5*sin(chi[i])*sin(2*theta[i])*dchi[i])
-        result[2] += (-1)^i * sigma[i] * (sin(chi[i])*dtheta[i] + 0.5*cos(chi[i])*sin(2*theta[i])*dchi[i])
+    for i = 1:2
+        result[1] +=
+            (-1)^i *
+            sigma[i] *
+            (cos(chi[i]) * dtheta[i] - 0.5 * sin(chi[i]) * sin(2 * theta[i]) * dchi[i])
+        result[2] +=
+            (-1)^i *
+            sigma[i] *
+            (sin(chi[i]) * dtheta[i] + 0.5 * cos(chi[i]) * sin(2 * theta[i]) * dchi[i])
     end
     return result
 end
@@ -256,9 +263,10 @@ across finite-transparency boundary.
 )::Vector{<:Number}
     result = zeros(2)
     Iavg = tanaka_nazarov_I_avg(theta, chi, Z, pSolver)
-    result[1] = cos(diff(chi)[1])*sin(theta[2])*cos(theta[1])-cos(theta[2])*sin(theta[1])
+    result[1] =
+        cos(diff(chi)[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
     result[1] = result[1] * Iavg - gamma * dtheta[1]
-    result[2] = gamma * sin(theta[1]) * dchi[1] - sin(diff(chi)[1])*sin(theta[2])*Iavg
+    result[2] = gamma * sin(theta[1]) * dchi[1] - sin(diff(chi)[1]) * sin(theta[2]) * Iavg
     return result
 end
 
@@ -281,8 +289,7 @@ end
 Applies ``\\hat{\\Theta}`` differential equation
 """
 @inline function f_diffusion!(
-    uhat_greens_func::Vector{<:Number},
-    order_param::Vector{Float64},
+    uhat::Vector{Float64},
     ne::Int,
     q::Float64,
     t::Float64,
@@ -311,11 +318,11 @@ Applies ``\\hat{\\Theta}`` differential equation
             s_theta_bot =
                 s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
             w = pSolver.matsubara_weights[ne]
-            sum_top += w * sin(pSolver.dirichlet[1]' * uhat_greens_func[s_theta_top])^2
+            sum_top += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_top])^2
             if isinf(pStackup.l[end])
-                sum_bot += w * sin(pSolver.dirichlet[1]' * uhat_greens_func[s_theta_bot])^2
+                sum_bot += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_bot])^2
             else
-                sum_bot += w * sin(pSolver.dirichlet[2]' * uhat_greens_func[s_theta_bot])^2
+                sum_bot += w * sin(pSolver.dirichlet[2]' * uhat[s_theta_bot])^2
             end
         end
         qtilde[2] = q * pStackup.Nr[1] * pStackup.Dr[1] * sum_top
@@ -342,11 +349,11 @@ Applies ``\\hat{\\Theta}`` differential equation
             D2 = isinf(l) ? pSolver.D2rc : (2 / l)^2 * pSolver.D2
             D1 = isinf(l) ? pSolver.D1rc : (2 / l) * pSolver.D1
             # get variables on the grid for evaluating nonlinear terms
-            temp_theta = uhat_greens_func[s_theta_layer]
+            temp_theta = uhat[s_theta_layer]
             chebyshev_values!(temp_theta, pSolver.dct_c2g)
             if pStackup.jdir == :normal
                 # get chi and d/dz chi
-                temp_chi = uhat_greens_func[s_chi_layer]
+                temp_chi = uhat[s_chi_layer]
                 temp_dchi = pSolver.luS0 \ (D1 * temp_chi)
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
                 chebyshev_values!(temp_dchi, pSolver.dct_c2g)
@@ -357,10 +364,10 @@ Applies ``\\hat{\\Theta}`` differential equation
                 # 2 * |Delta| * cos(Theta) - sin(Theta)*(2 * E + D * q^2 * cos(Theta))
                 # normal
                 # 2 * |Delta| * cos(Theta) * cos(phi - chi) - sin(Theta)*(2 * E + D * (d/dz chi)^2 * cos(Theta))
-                temp_f[nx] = 2 * order_param[s_delta_layer[nx]] * cos(temp_theta[nx])
+                temp_f[nx] = 2 * uhat[s_delta_layer[nx]] * cos(temp_theta[nx])
                 qx = q
                 if pStackup.jdir == :normal
-                    temp_f[nx] *= cos(order_param[s_phi_layer[nx]] - temp_chi)
+                    temp_f[nx] *= cos(uhat[s_phi_layer[nx]] - temp_chi)
                     qx = temp_dchi[nx]
                     if (layer == 1) | (layer == pStackup.num_layer)
                         qx += qtilde[layer == 1 ? 1 : 2]
@@ -372,7 +379,7 @@ Applies ``\\hat{\\Theta}`` differential equation
             # convert to ultraspherical coefficients
             chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
             temp_f = pSolver.S1S0 * temp_f
-            temp_theta = uhat_greens_func[s_theta_layer]
+            temp_theta = uhat[s_theta_layer]
             # add diffusive term
             temp_f += Dr * (D2 * temp_theta)
             f[s_theta_layer[1:(end-1)]] = temp_f
@@ -393,18 +400,20 @@ Applies ``\\hat{\\Theta}`` differential equation
                 for nx = 1:pSolver.N_grid
                     temp_f[nx] =
                         2 *
-                        order_param[s_delta_layer[nx]] *
-                        sin(order_param[s_phi_layer[nx]] - temp_chi) *
+                        uhat[s_delta_layer[nx]] *
+                        sin(uhat[s_phi_layer[nx]] - temp_chi) *
                         sin(temp_theta[nx])
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
                 temp_f = pSolver.S0 * temp_f
                 f[s_chi_layer[1:(end-1)]] += temp_f
             end
+            ##############################
             # vacuum boundary conditions
+            ##############################
             # restore temp_theta for use in boundary conditions
-            temp_theta = uhat_greens_func[s_theta_layer]
-            temp_chi = uhat_greens_func[s_chi_layer]
+            temp_theta = uhat[s_theta_layer]
+            temp_chi = uhat[s_chi_layer]
             if layer == 1
                 # left Neumann BC with vacuum
                 if !isinf(l)
@@ -416,55 +425,70 @@ Applies ``\\hat{\\Theta}`` differential equation
                         f[s_chi_layer[end-1]] = pSolver.neumann[1]' * temp_chi
                     end
                 end
+                # if layer is infinite-thickness, no vacuum boundary condition
             end
             if layer == pStackup.num_layer
                 # right Neumann BC with vacuum
                 if !isinf(l)
                     # if stackup is just a single layer, then use the final row(s)
                     # for the Neumann condition(s)
-                    f[s_theta_layer[end-(layer == 1 ? 0 : 1)]] = pSolver.neumann[2]' * temp_theta
+                    f[s_theta_layer[end-(pStackup.num_layer == 1 ? 0 : 1)]] =
+                        pSolver.neumann[2]' * temp_theta
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[end-(layer == 1 ? 0 : 1)]] = pSolver.neumann[2]' * temp_chi
+                        f[s_chi_layer[end-(pStackup.num_layer == 1 ? 0 : 1)]] =
+                            pSolver.neumann[2]' * temp_chi
                     end
                 end
+                # if layer is infinite-thickness, no vacuum boundary condition
             end
-            # interior boundary conditions (current conservation, Tanaka Nazarov)
+            #########################################
+            # interior boundary conditions
+            # current continuity, Tanaka Nazarov
+            #########################################
             # remember to scale dtheta and dchi accordingly
             # also remember to add qtilde for dchi
             if pStackup.num_layer > 1
-                if layer % 2 == 1
-                    # enforce current conservation
+                if layer < pStackup.num_layer
+                    # enforce current continuity
                     bc = current_conservation_bc(
-                        # sigma, dtheta, theta, dchi, chi
-                        [pStackup.Nr[layer]*pStackup.Dr[layer], pStackup.Nr[layer + 1]*pStackup.Dr[layer + 1]],
-                        # ...
+                    # sigma, dtheta, theta, dchi, chi
+                        [
+                        pStackup.Nr[layer] * pStackup.Dr[layer],
+                        pStackup.Nr[layer+1] * pStackup.Dr[layer+1],
+                    ],
+                    # ...
                     )
                     f[s_theta_layer[end]] = bc[1]
                     if pStackup.jdir == :normal
                         f[s_chi_layer[end]] = bc[2]
                     end
-                else
+                end
+                if layer > 1
                     # enforce Tanaka Nazarov transparency condition
                     bc = transparency_bc(
                         # gamma, dtheta, theta, dchi, chi, Z, pSolver
                         pStackup.gamma[layer-1],
                         # ...
-                        pStackup.Z[layer - 1],
+                        pStackup.Z[layer-1],
                         pSolver,
                     )
                     # scale by 1/sqrt(gamma) to improve condition number
                     if pStackup.gamma[layer-1] != 0
-                        bc ./ = sqrt(pStackup.gamma[layer-1])
+                        bc ./= sqrt(pStackup.gamma[layer-1])
                     end
                     # scale by E (omega_n or -i*omega) to improve condition number
                     bc .*= abs(E)
-                    f[s_theta_layer[end]] = bc[1]
+                    # normally, we put the transparency condition on the second to last row,
+                    # but for the final layer, we put the vacuum condition on the second-to-last
+                    # row in case it's not required (e.g. in the case of Rational Chebyshev basis
+                    # for the semi-infinite interval).
+                    f[s_theta_layer[end-(layer == pStackup.num_layer ? 0 : 1)]] = bc[1]
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[end]] = bc[2]
+                        f[s_chi_layer[end-(layer == pStackup.num_layer ? 0 : 1)]] = bc[2]
                     end
                 end
             end
-            # old
+            # old code
             if layer > 1
                 scale_r = Dr * pStackup.Nr[layer] / l
                 scale_l = pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]
