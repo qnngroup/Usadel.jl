@@ -319,8 +319,8 @@ end
     @inline function f_diffusion!(
         f::Vector{<:Number},
         uhat::Vector{Float64},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         temp_f::Vector{<:Number},
@@ -334,8 +334,8 @@ Applies ``\\hat{\\Theta}`` differential equation
 @inline function f_diffusion!(
     f::Vector{Float64},
     uhat::Vector{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     temp_f::Vector{Float64},
@@ -445,8 +445,8 @@ end
     @inline function f_boundary_conditions!(
         f::Vector{<:Number},
         uhat::Vector{Float64},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         temp_f::Vector{<:Number},
@@ -462,8 +462,8 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
 @inline function f_boundary_conditions!(
     f::Vector{Float64},
     uhat::Vector{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     temp_f::Vector{Float64},
@@ -633,8 +633,8 @@ end
     function f_self_consistency!(
         f::Vector{Float64},
         uhat::Vector{Float64},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         temp_f::Vector{Float64},
@@ -651,8 +651,8 @@ Applies Matsubara gap self-consistency equation, using discretization set by
 function f_self_consistency!(
     f::Vector{Float64},
     uhat::Vector{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     temp_f::Vector{Float64},
@@ -731,8 +731,8 @@ end
 """
     function f_usadel(
         uhat::Vector{Float64},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Vector{<:Number}
@@ -745,19 +745,19 @@ and [f\\_self\\_consistency!](@ref).
 """
 function f_usadel(
     uhat::Vector{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Vector{<:Number}
     # evaluate both theta and delta to simultaneously solve
-    f = similar(uhat)
+    f = zeros(size(uhat))
     temp_f = Vector{Float64}(undef, pSolver.N_grid)
     temp_1 = similar(temp_f)
     temp_2 = similar(temp_f)
     temp_3 = similar(temp_f)
-    f_diffusion!(f, uhat, q, t, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    f_boundary_conditions!(f, uhat, q, t, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    f_self_consistency!(f, uhat, q, t, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    #f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    #f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     return f
 end

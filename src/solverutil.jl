@@ -178,8 +178,8 @@ end
 
 """
     function generate_uinit(
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Vector{Float64}
@@ -193,8 +193,8 @@ to estimate their interfacial values.
 For now, just initializes ``\\varphi = \\chi = 0``.
 """
 function generate_uinit(
-    q::Float64,
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Vector{Float64}
@@ -351,11 +351,9 @@ end
     )::SparseMatrixCSC{<:Number,Int}
 
 Generates sparsified Jacobian for a single energy, based on largest values of
-finite-difference Jacobian calculated for current state ``\\hat{u}`` and
-reduced temperature ``t`` and gauge-invariant superfluid momentum ``q``.
-`pSolver.pJFNK.Jf_threshold` is used to determine "largness" of Jacobian
-values, and `pSolver.pJFNK.Jf_fd` is used to determine the step size used for
-the finite-difference Jacobian.
+finite-difference Jacobian. `pSolver.pJFNK.Jf_threshold` is used to determine
+"largness" of Jacobian values, and `pSolver.pJFNK.Jf_fd` is used to determine
+the step size used for the finite-difference Jacobian.
 """
 function theta_jacobian(
     uhat::Vector{<:Number},

@@ -86,7 +86,7 @@ function solve_usadel_matsubara(
             prev_converged = 0
             while (q_steps[ti, qi] < max_q_steps)
                 converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
-                    (uguess) -> f_usadel(uguess, q_solve, t, pSolver, pStackup),
+                    (uguess) -> f_usadel(uguess, t, q_solve, pSolver, pStackup),
                     Tinv_usadel,
                     u_guess,
                     pSolver.pJFNK,
