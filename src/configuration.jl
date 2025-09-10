@@ -155,9 +155,10 @@ struct SolverParameters
     D1rc::SparseMatrixCSC{Float64,Int} # D1 with chain rule for Rational Chebyshev coordinate remapping
     D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian
     D2rc::SparseMatrixCSC{Float64,Int} # D2 with chain rule for Rational Chebyshev coordinate remapping
-    S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (U0) -> Ultraspherical 2 (U2) conversion matrix
-    luS1S0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S1S0
+    S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (C0) -> Ultraspherical 1 (C1) conversion matrix
+    S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (C0) -> Ultraspherical 2 (C2) conversion matrix
     luS0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S0
+    luS1S0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S1S0
     # separate DCT plans for grid<->coeff transforms. They're identical on extrema grid,
     # but for roots grid it's necessary to distinguish them.
     dct_g2c::FFTW.Plan # FFT plan for DCT-II on spatial coordinates (length N_grid)
@@ -294,10 +295,12 @@ struct SolverParameters
             D1 = diff(N_grid, 1)
             D2 = diff(N_grid, 2)
             # conversion operators
+            S0 = sconv(N_grid, 0)
             S1S0 = sconv(N_grid, 1) * sconv(N_grid, 0)
-            luS1S0 = lu(sconv(N_grid, 1) * sconv(N_grid, 0))
-            luS0 = lu(sconv(N_grid, 0))
             # multiplication operators for Rational Chebyshev coordinate transformation
+            # here we assume L = 1 for x = (z-L)/(z+L) mapping, which should be reasonable
+            # since z is normalized in units of xi, so the unknowns should vary over that
+            # length scale.
             x_n = chebyshev_nodes(N_grid)
             md4 = 0.25(x_n .- 1) .^ 4
             md3 = 0.5(x_n .- 1) .^ 3
@@ -311,8 +314,10 @@ struct SolverParameters
                 sconv(N_grid, 1) * mult(md3, 4, 1) * diff(N_grid, 1)
         else
             # chebyshev_coeffs! and chebyshev_values! use type dispatch to either compute
-            # a Chebyshev transform or do nothing. This allows the same code to operate on
-            # finite basis representation with Chebyshev polynomials and finite difference representation
+            # a Chebyshev transform or do nothing. When the second argument is of type FFTW.Plan,
+            # a transform is performed. When it is of type SparseMatrixCSC, nothing is done.
+            # This allows the same code to operate on both finite basis and finite difference
+            # representation.
             pDCTg2c = sparse(1.0I, 1, 1)
             pDCTc2g = sparse(1.0I, 1, 1)
             # forward and backward finite difference formulas
@@ -323,13 +328,21 @@ struct SolverParameters
             # divide by 2 to match scaling of Neumann operator for Chebyshev basis
             dirichlet = [[1; zeros(N_grid - 1)], [zeros(N_grid - 1); 1]]
             # derivative operators
-            D1 = diff(N_grid, 1)
-            D2 = diff(N_grid, 2)
-            # conversion operators
-            S1S0 = sconv(N_grid, 1) * sconv(N_grid, 0)
-            luS1S0 = lu(sconv(N_grid, 1) * sconv(N_grid, 0))
-            luS0 = lu(sconv(N_grid, 0))
+            D1 = spdiagm(N_grid, N_grid, 0 => -0.5*ones(N_grid-2), 2 => 0.5*ones(N_grid-2))
+            D2 = spdiagm(
+                N_grid,
+                N_grid,
+                0 => ones(N_grid-2),
+                1 => -2*ones(N_grid-2),
+                2 => ones(N_grid-2),
+            )
+            # conversion operators (don't do anything for finite difference)
+            S0 = sparse(1.0I, N_grid, N_grid)
+            S1S0 = sparse(1.0I, N_grid, N_grid)
             # multiplication operators for Rational Chebyshev coordinate transformation
+            # finite difference solver doesn't support infinte-thickness layers, so this doesn't matter
+            D1rc = D1
+            D2rc = D2
         end
         return new(
             N_grid,
@@ -350,9 +363,10 @@ struct SolverParameters
             D1rc,
             D2,
             D2rc,
+            S0,
             S1S0,
-            luS1S0,
-            luS0,
+            lu(S0),
+            lu(S1S0),
             pDCTg2c,
             pDCTc2g,
         )
