@@ -276,23 +276,61 @@ struct SolverParameters
         else
             throw(ArgumentError("invalid quadrature: $quadrature"))
         end
-        u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
-        # https://www.fftw.org/fftw3_doc/Planner-Flags.html
-        pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
-        pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
-        # boundary conditions
-        neumann = [(-1) .^ (1:N_grid) .* (0:(N_grid-1)) .^ 2, (0:(N_grid-1)) .^ 2]
-        dirichlet = [(-1) .^ (0:(N_grid-1)), ones(N_grid)]
+        # Quadrature rule for integrals in Tanaka Nazarov boundary conditions
         tn_angles, tn_weights = clenshaw_curtis(N_angle, :interior)
         tn_angles = tn_angles * (pi / 2)
         tn_weights *= pi / 2
-        x_n = chebyshev_nodes(N_grid)
-        md4 = 0.25(x_n .- 1) .^ 4
-        md3 = 0.5(x_n .- 1) .^ 3
-        md2 = 0.5(x_n .- 1) .^ 2
-        chebyshev_coeffs!(md4, pDCTg2c)
-        chebyshev_coeffs!(md3, pDCTg2c)
-        chebyshev_coeffs!(md2, pDCTg2c)
+        # define operators for ultraspherical spectral method
+        if use_spectral
+            u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
+            # https://www.fftw.org/fftw3_doc/Planner-Flags.html
+            pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+            pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
+            # boundary conditions based on evaluating Chebyshev polynomials and their
+            # first derivative at +/-1
+            neumann = [(-1) .^ (1:N_grid) .* (0:(N_grid-1)) .^ 2, (0:(N_grid-1)) .^ 2]
+            dirichlet = [(-1) .^ (0:(N_grid-1)), ones(N_grid)]
+            # derivative operators
+            D1 = diff(N_grid, 1)
+            D2 = diff(N_grid, 2)
+            # conversion operators
+            S1S0 = sconv(N_grid, 1) * sconv(N_grid, 0)
+            luS1S0 = lu(sconv(N_grid, 1) * sconv(N_grid, 0))
+            luS0 = lu(sconv(N_grid, 0))
+            # multiplication operators for Rational Chebyshev coordinate transformation
+            x_n = chebyshev_nodes(N_grid)
+            md4 = 0.25(x_n .- 1) .^ 4
+            md3 = 0.5(x_n .- 1) .^ 3
+            md2 = 0.5(x_n .- 1) .^ 2
+            chebyshev_coeffs!(md4, pDCTg2c)
+            chebyshev_coeffs!(md3, pDCTg2c)
+            chebyshev_coeffs!(md2, pDCTg2c)
+            D1rc = mult(md2, 3, 1) * diff(N_grid, 1)
+            D2rc =
+                mult(md4, 5, 2) * diff(N_grid, 2) +
+                sconv(N_grid, 1) * mult(md3, 4, 1) * diff(N_grid, 1)
+        else
+            # chebyshev_coeffs! and chebyshev_values! use type dispatch to either compute
+            # a Chebyshev transform or do nothing. This allows the same code to operate on
+            # finite basis representation with Chebyshev polynomials and finite difference representation
+            pDCTg2c = sparse(1.0I, 1, 1)
+            pDCTc2g = sparse(1.0I, 1, 1)
+            # forward and backward finite difference formulas
+            # https://en.wikipedia.org/wiki/Finite_difference_coefficient
+            neumann =
+                (N_grid - 1) / 2 .*
+                [[-1.5; 2; -0.5; zeros(N_grid - 3)], [zeros(N_grid - 3); 0.5; -2; 1.5]]
+            # divide by 2 to match scaling of Neumann operator for Chebyshev basis
+            dirichlet = [[1; zeros(N_grid - 1)], [zeros(N_grid - 1); 1]]
+            # derivative operators
+            D1 = diff(N_grid, 1)
+            D2 = diff(N_grid, 2)
+            # conversion operators
+            S1S0 = sconv(N_grid, 1) * sconv(N_grid, 0)
+            luS1S0 = lu(sconv(N_grid, 1) * sconv(N_grid, 0))
+            luS0 = lu(sconv(N_grid, 0))
+            # multiplication operators for Rational Chebyshev coordinate transformation
+        end
         return new(
             N_grid,
             N_energy,
@@ -308,14 +346,13 @@ struct SolverParameters
             neumann,
             dirichlet,
             int_ChebyTn(N_grid),
-            diff(N_grid, 1),
-            mult(md2, 3, 1) * diff(N_grid, 1),
-            diff(N_grid, 2),
-            mult(md4, 5, 2) * diff(N_grid, 2) +
-            sconv(N_grid, 1) * mult(md3, 4, 1) * diff(N_grid, 1),
-            sconv(N_grid, 1) * sconv(N_grid, 0),
-            lu(sconv(N_grid, 1) * sconv(N_grid, 0)),
-            lu(sconv(N_grid, 0)),
+            D1,
+            D1rc,
+            D2,
+            D2rc,
+            S1S0,
+            luS1S0,
+            luS0,
             pDCTg2c,
             pDCTc2g,
         )

@@ -532,7 +532,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                             s_chi_energy[slice_greens_func_layer(pSolver, layer + lr)]
                         sigma[lr+1] = pStackup.Nr[layer+lr] * pStackup.Dr[layer+lr]
                         # if using Rational Chebyshev mapping, scale by 2/L, for now L = 1
-                        scale = isinf(pStackup.l[layer+lr]) ? 2 : 1
+                        scale = isinf(pStackup.l[layer+lr]) ? 2 : (2 / pStackup.l[layer+lr])
                         dtheta[lr+1] =
                             scale * pSolver.neumann[2-lr]' * uhat[s_theta_layer_lr]
                         theta[lr+1] = pSolver.dirichlet[2-lr]' * uhat[s_theta_layer_lr]
