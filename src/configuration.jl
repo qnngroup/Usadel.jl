@@ -94,7 +94,7 @@ struct StackupParameters
                 error("single layer of infinite thickness not yet supported")
             end
             if ((li == 1) | (li == size(layers, 1))) & (jdir == :normal)
-                if !isinf(l[li])
+                if !isinf(layer.d)
                     println("""WARNING: end layer thickness is finite,
                             but current direction is normal. Boundary
                             conditions will introduce some error.""")
@@ -160,9 +160,10 @@ struct SolverParameters
     luS0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S0
     luS1S0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S1S0
     # separate DCT plans for grid<->coeff transforms. They're identical on extrema grid,
-    # but for roots grid it's necessary to distinguish them.
-    dct_g2c::FFTW.Plan # FFT plan for DCT-II on spatial coordinates (length N_grid)
-    dct_c2g::FFTW.Plan # FFT plan for DCT-III on spatial coordinates (length N_grid)
+    # but for roots grid it's necessary to distinguish them. Type is overloaded to allow
+    # same code to run for ultraspherical finite basis and finite difference discretizations
+    dct_g2c::Union{FFTW.Plan,SparseMatrixCSC{Float64,Int64}} # FFT plan for DCT-II on spatial coordinates (length N_grid)
+    dct_c2g::Union{FFTW.Plan,SparseMatrixCSC{Float64,Int64}} # FFT plan for DCT-III on spatial coordinates (length N_grid)
     @doc """
         function SolverParameters(
             N_grid::Int,

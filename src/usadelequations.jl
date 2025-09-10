@@ -192,9 +192,8 @@ Tanaka Nazarov boundary condition.
         sigma_avg +=
             pSolver.tn_weights[i] * sigma(pSolver.tn_angles[i]) * cos(pSolver.tn_angles[i])
     end
-    println(sigma_avg)
     # now compute numerator (weigthed average of current)
-    sigma_scaling = 1 + prod(cos.(theta)) + cos(diff(chi)[1]) * prod(sin.(theta))
+    sigma_scaling = 1 + prod(cos.(theta)) + cos(chi[2] - chi[1]) * prod(sin.(theta))
     sigma_scaling *= 2
     I_avg = 0
     for i = 1:(pSolver.N_angle)
@@ -211,8 +210,8 @@ end
 """
     @inline function bc_current_conservation(
         sigma::Vector{Float64},
-        dtheta::Vector{Number},
-        theta::Vector{<:Number},
+        dtheta::Vector{Float64},
+        theta::Vector{Float64},
         dchi::Vector{Float64},
         chi::Vector{Float64},
     )::Vector{<:Number}
@@ -223,8 +222,8 @@ Computes current conservation boundary condition.
 """
 @inline function bc_current_conservation(
     sigma::Vector{Float64},
-    dtheta::Vector{Number},
-    theta::Vector{<:Number},
+    dtheta::Vector{Float64},
+    theta::Vector{Float64},
     dchi::Vector{Float64},
     chi::Vector{Float64},
 )::Vector{<:Number}
@@ -252,8 +251,8 @@ end
 """
     @inline function bc_transparency(
         gamma::Float64,
-        dtheta::Vector{Number},
-        theta::Vector{<:Number},
+        dtheta::Vector{Float64},
+        theta::Vector{Float64},
         dchi::Vector{Float64},
         chi::Vector{Float64},
     )::Vector{<:Number}
@@ -265,8 +264,8 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
 """
 @inline function bc_transparency(
     gamma::Float64,
-    dtheta::Vector{Number},
-    theta::Vector{<:Number},
+    dtheta::Vector{Float64},
+    theta::Vector{Float64},
     dchi::Vector{Float64},
     chi::Vector{Float64},
     Z::Float64,
@@ -275,9 +274,9 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
     result = zeros(2)
     Iavg = tanaka_nazarov_I_avg(theta, chi, Z, pSolver)
     result[1] =
-        cos(diff(chi)[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
+        cos(chi[2]-chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
     result[1] = result[1] * Iavg - gamma * dtheta[1]
-    result[2] = gamma * sin(theta[1]) * dchi[1] - sin(diff(chi)[1]) * sin(theta[2]) * Iavg
+    result[2] = gamma * sin(theta[1]) * dchi[1] - sin(chi[2]-chi[1]) * sin(theta[2]) * Iavg
     return result
 end
 
@@ -346,29 +345,36 @@ Applies ``\\hat{\\Theta}`` differential equation
 )::Nothing
     # slices
     s_delta = slice_delta(pSolver, pStackup)
-    s_phi = slice_phi(pSolver, pStackup)
+    s_theta = slice_theta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        s_phi = slice_phi(pSolver, pStackup)
+        s_chi = slice_chi(pSolver, pStackup)
+    end
     # determine bulk phase evolution rate (qtilde) to conserve current
     qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     for ne = 1:(pSolver.N_energy)
         omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
         E = pSolver.complex_theta ? -1im * pSolver.energies[ne] : omega_n
-        s_theta_energy =
-            slice_theta(pSolver, pStackup)[slice_greens_func_energy(pSolver, pStackup, ne)]
-        s_chi_energy =
-            slice_chi(pSolver, pStackup)[slice_greens_func_energy(pSolver, pStackup, ne)]
+        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+        if pStackup.jdir == :normal
+            s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+        end
         for layer = 1:(pStackup.num_layer)
             # slices
             s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
-            s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
             s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
-            s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
-            # layer properties
-            l = pStackup.l[layer]
-            Dr = pStackup.Dr[layer]
+            if pStackup.jdir == :normal
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+                s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+            end
             # infinite contacts -> use rational chebyshev coordinate remapping
             # finite contacts -> use standard affine coordinate remapping
-            D2 = isinf(l) ? pSolver.D2rc : (2 / l)^2 * pSolver.D2
-            D1 = isinf(l) ? pSolver.D1rc : (2 / l) * pSolver.D1
+            D2 =
+                isinf(pStackup.l[layer]) ? pSolver.D2rc :
+                (2 / pStackup.l[layer])^2 * pSolver.D2
+            D1 =
+                isinf(pStackup.l[layer]) ? pSolver.D1rc :
+                (2 / pStackup.l[layer]) * pSolver.D1
             # get variables on the grid for evaluating nonlinear terms
             temp_theta = uhat[s_theta_layer]
             chebyshev_values!(temp_theta, pSolver.dct_c2g)
@@ -388,22 +394,23 @@ Applies ``\\hat{\\Theta}`` differential equation
                 temp_f[nx] = 2 * uhat[s_delta_layer[nx]] * cos(temp_theta[nx])
                 qx = q
                 if pStackup.jdir == :normal
-                    temp_f[nx] *= cos(uhat[s_phi_layer[nx]] - temp_chi)
+                    temp_f[nx] *= cos(uhat[s_phi_layer[nx]] - temp_chi[nx])
                     qx = temp_dchi[nx]
                     if (layer == 1) | (layer == pStackup.num_layer)
                         qx += qtilde[layer == 1 ? 1 : 2]
                     end
                 end
                 temp_f[nx] -=
-                    sin(temp_theta[nx]) * (2 * E + (Dr * qx^2) * cos(temp_theta[nx]))
+                    sin(temp_theta[nx]) *
+                    (2 * E + (pStackup.Dr[layer] * qx^2) * cos(temp_theta[nx]))
             end
             # convert to ultraspherical coefficients
             chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
             temp_f = pSolver.S1S0 * temp_f
             temp_theta = uhat[s_theta_layer]
             # add diffusive term
-            temp_f += Dr * (D2 * temp_theta)
-            f[s_theta_layer[1:(end-1)]] = temp_f
+            temp_f += pStackup.Dr[layer] * (D2 * temp_theta)
+            f[s_theta_layer] = temp_f
             # equation for chi (only for current flowing normal to interface)
             if pStackup.jdir == :normal
                 # nonlinear diffusive term first
@@ -416,18 +423,18 @@ Applies ``\\hat{\\Theta}`` differential equation
                     temp_f[nx] = sin(temp_theta[nx])^2 * qx
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                f[s_chi_layer[1:(end-1)]] = Dr * (D1 * temp_f)
+                f[s_chi_layer] = pStackup.Dr[layer] * (D1 * temp_f)
                 # nonlinear term
                 for nx = 1:(pSolver.N_grid)
                     temp_f[nx] =
                         2 *
                         uhat[s_delta_layer[nx]] *
-                        sin(uhat[s_phi_layer[nx]] - temp_chi) *
+                        sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
                         sin(temp_theta[nx])
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
                 temp_f = pSolver.S0 * temp_f
-                f[s_chi_layer[1:(end-1)]] += temp_f
+                f[s_chi_layer] += temp_f
             end
         end
     end
@@ -466,26 +473,36 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
 )::Nothing
     # slices
     s_delta = slice_delta(pSolver, pStackup)
-    s_phi = slice_phi(pSolver, pStackup)
+    s_theta = slice_theta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        s_phi = slice_phi(pSolver, pStackup)
+        s_chi = slice_chi(pSolver, pStackup)
+    end
     # determine bulk phase evolution rate (qtilde) to conserve current
     qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     for ne = 1:(pSolver.N_energy)
         omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
         E = pSolver.complex_theta ? -1im * pSolver.energies[ne] : omega_n
-        s_theta_energy =
-            slice_theta(pSolver, pStackup)[slice_greens_func_energy(pSolver, pStackup, ne)]
-        s_chi_energy =
-            slice_chi(pSolver, pStackup)[slice_greens_func_energy(pSolver, pStackup, ne)]
+        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+        if pStackup.jdir == :normal
+            s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+        end
         for layer = 1:(pStackup.num_layer)
+            s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+            if pStackup.jdir == :normal
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+            end
             ##############################
             # vacuum boundary conditions
             ##############################
             # restore temp_theta for use in boundary conditions
             temp_theta = uhat[s_theta_layer]
-            temp_chi = uhat[s_chi_layer]
+            if pStackup.jdir == :normal
+                temp_chi = uhat[s_chi_layer]
+            end
             if layer == 1
                 # left Neumann BC with vacuum
-                if !isinf(l)
+                if !isinf(pStackup.l[layer])
                     # note that we overwrite [end-1] here, but if !isinf(l) is true,
                     # then this row of the matrix would actually only correspond to
                     # nonlinear terms; the effect of the derivative is zero.
@@ -498,13 +515,13 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
             end
             if layer == pStackup.num_layer
                 # right Neumann BC with vacuum
-                if !isinf(l)
+                if !isinf(pStackup.l[layer])
                     # if stackup is just a single layer, then use the final row(s)
                     # for the Neumann condition(s)
-                    f[s_theta_layer[end-(pStackup.num_layer == 1 ? 0 : 1)]] =
+                    f[s_theta_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
                         pSolver.neumann[2]' * temp_theta
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[end-(pStackup.num_layer == 1 ? 0 : 1)]] =
+                        f[s_chi_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
                             pSolver.neumann[2]' * temp_chi
                     end
                 end
@@ -528,8 +545,10 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         # lr = 0 -> left, lr = 1 -> right
                         s_theta_layer_lr =
                             s_theta_energy[slice_greens_func_layer(pSolver, layer + lr)]
-                        s_chi_layer_lr =
-                            s_chi_energy[slice_greens_func_layer(pSolver, layer + lr)]
+                        if pStackup.jdir == :normal
+                            s_chi_layer_lr =
+                                s_chi_energy[slice_greens_func_layer(pSolver, layer + lr)]
+                        end
                         sigma[lr+1] = pStackup.Nr[layer+lr] * pStackup.Dr[layer+lr]
                         # if using Rational Chebyshev mapping, scale by 2/L, for now L = 1
                         scale = isinf(pStackup.l[layer+lr]) ? 2 : (2 / pStackup.l[layer+lr])
@@ -557,8 +576,12 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         # lr = 0 -> left, lr = 1 -> right
                         s_theta_layer_lr =
                             s_theta_energy[slice_greens_func_layer(pSolver, layer - 1 + lr)]
-                        s_chi_layer_lr =
-                            s_chi_energy[slice_greens_func_layer(pSolver, layer - 1 + lr)]
+                        if pStackup.jdir == :normal
+                            s_chi_layer_lr = s_chi_energy[slice_greens_func_layer(
+                                pSolver,
+                                layer - 1 + lr,
+                            )]
+                        end
                         # if using Rational Chebyshev mapping, scale by 2/L, for now L = 1
                         # if not using Rational Chebyshev, scale by 2/l where l is layer thickness
                         scale =
@@ -595,9 +618,9 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     # but for the final layer, we put the vacuum condition on the second-to-last
                     # row in case it's not required (e.g. in the case of Rational Chebyshev basis
                     # for the semi-infinite interval).
-                    f[s_theta_layer[end-(layer == pStackup.num_layer ? 0 : 1)]] = bc[1]
+                    f[s_theta_layer[end-(layer==pStackup.num_layer ? 0 : 1)]] = bc[1]
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[end-(layer == pStackup.num_layer ? 0 : 1)]] = bc[2]
+                        f[s_chi_layer[end-(layer==pStackup.num_layer ? 0 : 1)]] = bc[2]
                     end
                 end
             end
@@ -636,29 +659,35 @@ function f_self_consistency!(
     temp_theta::Vector{Float64},
     temp_chi::Vector{Float64},
     temp_sum::Vector{Float64},
-)::Vector{Float64}
-    # evaluate self-consistency equation for updating delta, assuming a fixed theta
+)::Nothing
+    # slices
     s_delta = slice_delta(pSolver, pStackup)
-    s_phi = slice_phi(pSolver, pStackup)
+    s_theta = slice_theta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        s_phi = slice_phi(pSolver, pStackup)
+        s_chi = slice_chi(pSolver, pStackup)
+    end
     f[s_delta] .= 0
     if pStackup.jdir == :normal
         f[s_phi] .= 0
     end
     for ne = 1:(pSolver.N_energy)
         omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-        s_theta_energy =
-            slice_theta(pSolver, pStackup)[slice_greens_func_energy(pSolver, pStackup, ne)]
-        s_chi_energy =
-            slice_chi(pSolver, pStackup)[slice_greens_func_energy(pSolver, pStackup, ne)]
+        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+        if pStackup.jdir == :normal
+            s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+        end
         for layer = 1:(pStackup.num_layer)
             if pStackup.is_N[layer]
                 continue
             end
             # slices
             s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
-            s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
             s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
-            s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+            if pStackup.jdir == :normal
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+                s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+            end
             # temp vars
             temp_theta = uhat[s_theta_layer]
             chebyshev_values!(temp_theta, pSolver.dct_c2g)
@@ -687,6 +716,9 @@ function f_self_consistency!(
         end
     end
     for layer = 1:(pStackup.num_layer)
+        if pStackup.is_N[layer]
+            continue
+        end
         s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
         for nx = 1:(pSolver.N_grid)
             f[s_delta_layer[nx]] *= 2 * pi * t
