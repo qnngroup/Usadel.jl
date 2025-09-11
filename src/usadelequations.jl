@@ -391,7 +391,11 @@ Applies ``\\hat{\\Theta}`` differential equation
                 # 2 * |Delta| * cos(Theta) - sin(Theta)*(2 * E + D * q^2 * cos(Theta))
                 # normal
                 # 2 * |Delta| * cos(Theta) * cos(phi - chi) - sin(Theta)*(2 * E + D * (d/dz chi)^2 * cos(Theta))
-                temp_f[nx] = 2 * uhat[s_delta_layer[nx]] * cos(temp_theta[nx])
+                if pStackup.is_N[layer]
+                    temp_f[nx] = 0
+                else
+                    temp_f[nx] = 2 * uhat[s_delta_layer[nx]] * cos(temp_theta[nx])
+                end
                 qx = q
                 if pStackup.jdir == :normal
                     temp_f[nx] *= cos(uhat[s_phi_layer[nx]] - temp_chi[nx])
@@ -425,16 +429,18 @@ Applies ``\\hat{\\Theta}`` differential equation
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
                 f[s_chi_layer] = pStackup.Dr[layer] * (D1 * temp_f)
                 # nonlinear term
-                for nx = 1:(pSolver.N_grid)
-                    temp_f[nx] =
-                        2 *
-                        uhat[s_delta_layer[nx]] *
-                        sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
-                        sin(temp_theta[nx])
+                if !pStackup.is_N[layer]
+                    for nx = 1:(pSolver.N_grid)
+                        temp_f[nx] =
+                            2 *
+                            uhat[s_delta_layer[nx]] *
+                            sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
+                            sin(temp_theta[nx])
+                    end
+                    chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                    temp_f = pSolver.S0 * temp_f
+                    f[s_chi_layer] += temp_f
                 end
-                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                temp_f = pSolver.S0 * temp_f
-                f[s_chi_layer] += temp_f
             end
         end
     end
@@ -472,10 +478,8 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
     temp_dchi::Vector{Float64},
 )::Nothing
     # slices
-    s_delta = slice_delta(pSolver, pStackup)
     s_theta = slice_theta(pSolver, pStackup)
     if pStackup.jdir == :normal
-        s_phi = slice_phi(pSolver, pStackup)
         s_chi = slice_chi(pSolver, pStackup)
     end
     # determine bulk phase evolution rate (qtilde) to conserve current
@@ -612,8 +616,6 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     if pStackup.gamma[layer-1] != 0
                         bc ./= sqrt(pStackup.gamma[layer-1])
                     end
-                    # scale by E (omega_n or -i*omega) to improve condition number
-                    bc .*= abs(E)
                     # normally, we put the transparency condition on the second to last row,
                     # but for the final layer, we put the vacuum condition on the second-to-last
                     # row in case it's not required (e.g. in the case of Rational Chebyshev basis
@@ -710,7 +712,7 @@ function f_self_consistency!(
                 else
                     f[s_delta_layer[nx]] +=
                         pSolver.matsubara_weights[ne] *
-                        (uhat[s_delta_layer[nx]] / omega_n - sin(temp_theta[nx]))
+                        (sin(temp_theta[nx]) - uhat[s_delta_layer[nx]] / omega_n)
                 end
             end
         end
@@ -722,7 +724,7 @@ function f_self_consistency!(
         s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
         for nx = 1:(pSolver.N_grid)
             f[s_delta_layer[nx]] *= 2 * pi * t
-            f[s_delta_layer[nx]] += uhat[s_delta_layer[nx]] * log(t / pStackup.Tr[layer])
+            f[s_delta_layer[nx]] -= uhat[s_delta_layer[nx]] * log(t / pStackup.Tr[layer])
         end
     end
     return nothing
@@ -757,7 +759,7 @@ function f_usadel(
     temp_2 = similar(temp_f)
     temp_3 = similar(temp_f)
     f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    #f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    #f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     return f
 end

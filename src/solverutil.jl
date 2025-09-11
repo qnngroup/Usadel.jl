@@ -144,7 +144,7 @@ end
         x_n::Vector{Float64},
     )::Vector{Float64}
 
-Helper for [generate_uinit](@ref) used to smoothly interpolate variables between
+Helper for [generate\\_uinit](@ref) used to smoothly interpolate variables between
 estimated bulk and interfacial values. Generates values of 2nd-order interpolating
 polynomial that takes on the values left (-width) and right (width) and extremum.
 """
@@ -239,15 +239,12 @@ function generate_uinit(
             end
             dn_s = pStackup.l[s_layer] * pStackup.Nr[s_layer]
             dn_n = pStackup.l[n_layer] * pStackup.Nr[n_layer]
-            alpha = dn_n / dn_s
             # just use the bulk value for the exterior/vacuum interfaces
             if (layer == 1 && interface == 1) ||
                (layer == pStackup.num_layer && interface == 2)
-                tau = -1
                 delta_intf[interface] = delta_bulk[layer]
                 for ne = 1:pSolver.N_energy
-                    theta_intf[interface, ne] =
-                        theta_approx(delta_intf[interface], omega_n[ne])
+                    theta_intf[interface, ne] = theta_approx(delta_bulk[layer], omega_n[ne])
                 end
             else
                 gamma_idx = interface == 1 ? layer - 1 : layer
@@ -362,6 +359,8 @@ function theta_jacobian(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::SparseMatrixCSC{<:Number,Int}
+    N = pStackup.num_layer * pSolver.N_grid
+    return sparse(1.0I, N, N)
     if pSolver.complex_theta
         pOneEnergy = SolverParameters(
             pSolver.N_grid,
@@ -466,20 +465,17 @@ function calculate_current(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
-    sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
-    theta_layer = zeros(pSolver.N_grid)
-    total = zeros(pSolver.N_grid, pStackup.num_layer)
-    thetahat = uhat[slice_theta(pSolver, pStackup)]
+    sin2_theta = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
+    theta_layer = Array{Float64}(undef, pSolver.N_grid)
+    total = Array{Float64}(undef, pSolver.N_grid, pStackup.num_layer)
+    s_theta = slice_theta(pSolver, pStackup)
     for ne = 1:pSolver.N_energy
         omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
+        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
         for layer = 1:pStackup.num_layer
-            theta_layer = thetahat[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
-                pSolver,
-                layer,
-            )]]
-            if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.dct_c2g)
-            end
+            s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+            theta_layer = uhat[s_theta_layer]
+            chebyshev_values!(theta_layer, pSolver.dct_c2g)
             l = pStackup.l[layer] / pStackup.l_tot
             DrNr = pStackup.Dr[layer] * pStackup.Nr[layer]
             sin2_theta[:, ne, layer] = sin.(theta_layer) .^ 2 .* (l * DrNr)

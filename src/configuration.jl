@@ -329,14 +329,17 @@ struct SolverParameters
             # divide by 2 to match scaling of Neumann operator for Chebyshev basis
             dirichlet = [[1; zeros(N_grid - 1)], [zeros(N_grid - 1); 1]]
             # derivative operators
-            D1 = spdiagm(N_grid, N_grid, 0 => -0.5*ones(N_grid-2), 2 => 0.5*ones(N_grid-2))
-            D2 = spdiagm(
-                N_grid,
-                N_grid,
-                0 => ones(N_grid-2),
-                1 => -2*ones(N_grid-2),
-                2 => ones(N_grid-2),
-            )
+            D1 =
+                (N_grid - 1) / 2 .*
+                spdiagm(N_grid, N_grid, 0 => -0.5*ones(N_grid-2), 2 => 0.5*ones(N_grid-2))
+            D2 =
+                ((N_grid - 1) / 2)^2 .* spdiagm(
+                    N_grid,
+                    N_grid,
+                    0 => ones(N_grid-2),
+                    1 => -2*ones(N_grid-2),
+                    2 => ones(N_grid-2),
+                )
             # conversion operators (don't do anything for finite difference)
             S0 = sparse(1.0I, N_grid, N_grid)
             S1S0 = sparse(1.0I, N_grid, N_grid)

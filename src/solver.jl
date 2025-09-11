@@ -56,7 +56,7 @@ function solve_usadel_matsubara(
         local Tinv_usadel, Tinv_theta, current_peak, converged
         current_peak = 0
         # generate initial guess
-        uinit = generate_uinit(t, pSolver, pStackup)
+        uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
@@ -131,7 +131,7 @@ function solve_usadel_matsubara(
                     error_msg = "did not converge for t = $(t), q = $(q)"
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
                     error_msg *= "newton err = $(newton_err[ti, qi])"
-                    error(error_msg)
+                    return u, reduce(&, converged_list), q_steps, gcr_iter, newton_err
                 end
                 # finish progress bar so it finishes at 100%
                 for i = (qi+1):length(qlist)
