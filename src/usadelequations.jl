@@ -274,9 +274,10 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
     result = zeros(2)
     Iavg = tanaka_nazarov_I_avg(theta, chi, Z, pSolver)
     result[1] =
-        cos(chi[2]-chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
+        cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
     result[1] = result[1] * Iavg - gamma * dtheta[1]
-    result[2] = gamma * sin(theta[1]) * dchi[1] - sin(chi[2]-chi[1]) * sin(theta[2]) * Iavg
+    result[2] =
+        gamma * sin(theta[1]) * dchi[1] - sin(chi[2] - chi[1]) * sin(theta[2]) * Iavg
     return result
 end
 
@@ -522,10 +523,10 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                 if !isinf(pStackup.l[layer])
                     # if stackup is just a single layer, then use the final row(s)
                     # for the Neumann condition(s)
-                    f[s_theta_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
+                    f[s_theta_layer[end-(pStackup.num_layer == 1 ? 0 : 1)]] =
                         pSolver.neumann[2]' * temp_theta
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
+                        f[s_chi_layer[end-(pStackup.num_layer == 1 ? 0 : 1)]] =
                             pSolver.neumann[2]' * temp_chi
                     end
                 end
@@ -604,6 +605,8 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     end
                     bc = bc_transparency(
                         # gamma, dtheta, theta, dchi, chi, Z, pSolver
+                        pStackup.Nr[layer-1] *
+                        pStackup.Dr[layer-1] *
                         pStackup.gamma[layer-1] / 2,
                         dtheta,
                         theta,
@@ -620,9 +623,9 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     # but for the final layer, we put the vacuum condition on the second-to-last
                     # row in case it's not required (e.g. in the case of Rational Chebyshev basis
                     # for the semi-infinite interval).
-                    f[s_theta_layer[end-(layer==pStackup.num_layer ? 0 : 1)]] = bc[1]
+                    f[s_theta_layer[end-(layer == pStackup.num_layer ? 0 : 1)]] = bc[1]
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[end-(layer==pStackup.num_layer ? 0 : 1)]] = bc[2]
+                        f[s_chi_layer[end-(layer == pStackup.num_layer ? 0 : 1)]] = bc[2]
                     end
                 end
             end
