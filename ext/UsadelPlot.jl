@@ -15,7 +15,7 @@ using LaTeXStrings
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\Theta``
+Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\Theta``
 """
 function Usadel.plot_def_f_theta(
     delta::Array{Float64},
@@ -40,7 +40,7 @@ end
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\sin\\Theta``
+Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\sin\\Theta``
 """
 function Usadel.plot_def_f_sin_theta(
     delta::Array{Float64},
@@ -65,7 +65,7 @@ end
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\Delta``
+Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\Delta``
 """
 function Usadel.plot_def_f_delta(
     delta::Array{Float64},
@@ -90,7 +90,7 @@ end
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\partial_x^2\\Theta``
+Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\partial_x^2\\Theta``
 """
 function Usadel.plot_def_f_d2_theta(
     delta::Array{Float64},
@@ -126,7 +126,7 @@ end
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Function for use with [Usadel.plot\\_f\\_theta!](@ref). Returns ``\\partial_x^2\\Theta``
+Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\partial_x^2\\Theta``
 """
 function Usadel.plot_def_f_sc_summand(
     delta::Array{Float64},

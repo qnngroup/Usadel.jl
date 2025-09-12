@@ -21,6 +21,19 @@ Order = [:function, :type]
 Public = false
 ```
 
+## Plotting
+
+```@docs
+plot_def_f_theta
+plot_def_f_delta
+plot_def_f_sin_theta
+plot_def_f_d2_theta
+plot_def_f_sc_summand
+plot_f!
+plot_dos!
+plot_iq!
+```
+
 ## Index
 
 ```@index
