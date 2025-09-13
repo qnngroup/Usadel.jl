@@ -292,26 +292,30 @@ end
     # determine bulk phase evolution rate (qtilde) to conserve current
     qtilde = zeros(2)
     if pStackup.jdir == :normal
-        qtilde[1] = q
-        sum_top = 0
-        sum_bot = 0
-        s_theta = slice_theta(pSolver, pStackup)
-        for ne = 1:(pSolver.N_energy)
-            # slices
-            s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
-            s_theta_top = s_theta_energy[slice_greens_func_layer(pSolver, 1)]
-            s_theta_bot =
-                s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
-            w = pSolver.matsubara_weights[ne]
-            sum_top += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_top])^2
-            if isinf(pStackup.l[end])
-                sum_bot += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_bot])^2
-            else
-                sum_bot += w * sin(pSolver.dirichlet[2]' * uhat[s_theta_bot])^2
-            end
+        if !isinf(pStackup.l[1])
+            qtilde[1] = q
         end
-        qtilde[2] = q * pStackup.Nr[1] * pStackup.Dr[1] * sum_top
-        qtilde[2] /= pStackup.Nr[end] * pStackup.Dr[end] * sum_bot
+        if !isinf(pStackup.l[end])
+            sum_top = 0
+            sum_bot = 0
+            s_theta = slice_theta(pSolver, pStackup)
+            for ne = 1:(pSolver.N_energy)
+                # slices
+                s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+                s_theta_top = s_theta_energy[slice_greens_func_layer(pSolver, 1)]
+                s_theta_bot =
+                    s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
+                w = pSolver.matsubara_weights[ne]
+                sum_top += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_top])^2
+                if isinf(pStackup.l[end])
+                    sum_bot += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_bot])^2
+                else
+                    sum_bot += w * sin(pSolver.dirichlet[2]' * uhat[s_theta_bot])^2
+                end
+            end
+            qtilde[2] = q * pStackup.Nr[1] * pStackup.Dr[1] * sum_top
+            qtilde[2] /= pStackup.Nr[end] * pStackup.Dr[end] * sum_bot
+        end
     end
     return qtilde
 end
@@ -513,7 +517,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     # nonlinear terms; the effect of the derivative is zero.
                     f[s_theta_layer[end-1]] = pSolver.neumann[1]' * temp_theta
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[end-1]] = pSolver.neumann[1]' * temp_chi
+                        f[s_chi_layer[end-1]] = pSolver.neumann[1]' * temp_chi - qtilde[1]
                     end
                 end
                 # if layer is infinite-thickness, no vacuum boundary condition
@@ -527,7 +531,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         pSolver.neumann[2]' * temp_theta
                     if pStackup.jdir == :normal
                         f[s_chi_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
-                            pSolver.neumann[2]' * temp_chi
+                            pSolver.neumann[2]' * temp_chi - qtilde[2]
                     end
                 end
                 # if layer is infinite-thickness, no vacuum boundary condition
