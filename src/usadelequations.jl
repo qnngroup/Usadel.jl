@@ -523,10 +523,10 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                 if !isinf(pStackup.l[layer])
                     # if stackup is just a single layer, then use the final row(s)
                     # for the Neumann condition(s)
-                    f[s_theta_layer[end-(pStackup.num_layer == 1 ? 0 : 1)]] =
+                    f[s_theta_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
                         pSolver.neumann[2]' * temp_theta
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[end-(pStackup.num_layer == 1 ? 0 : 1)]] =
+                        f[s_chi_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
                             pSolver.neumann[2]' * temp_chi
                     end
                 end
@@ -623,9 +623,9 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     # but for the final layer, we put the vacuum condition on the second-to-last
                     # row in case it's not required (e.g. in the case of Rational Chebyshev basis
                     # for the semi-infinite interval).
-                    f[s_theta_layer[end-(layer == pStackup.num_layer ? 0 : 1)]] = bc[1]
+                    f[s_theta_layer[end-(layer==pStackup.num_layer ? 0 : 1)]] = bc[1]
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[end-(layer == pStackup.num_layer ? 0 : 1)]] = bc[2]
+                        f[s_chi_layer[end-(layer==pStackup.num_layer ? 0 : 1)]] = bc[2]
                     end
                 end
             end
@@ -705,8 +705,9 @@ function f_self_consistency!(
                 if pStackup.jdir == :normal
                     f[s_delta_layer[nx]] +=
                         pSolver.matsubara_weights[ne] * (
-                            uhat[s_delta_layer[nx]] / omega_n -
-                            sin(temp_theta[nx]) * cos(temp_chi[nx] - uhat[s_phi_layer[nx]])
+                            sin(temp_theta[nx]) *
+                            cos(temp_chi[nx] - uhat[s_phi_layer[nx]]) -
+                            uhat[s_delta_layer[nx]] / omega_n
                         )
                     f[s_phi_layer[nx]] +=
                         pSolver.matsubara_weights[ne] *
