@@ -5,3 +5,4 @@ The solver is implemented with ultraspherical spectral discretization and Newton
 
 [Example](@ref)
 [Reference](@ref)
+[Plotting](@ref)

@@ -126,7 +126,7 @@ end
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\partial_x^2\\Theta``
+Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\Delta - \\omega_n\\sin\\Theta``
 """
 function Usadel.plot_def_f_sc_summand(
     delta::Array{Float64},
