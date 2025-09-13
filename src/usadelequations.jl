@@ -378,7 +378,7 @@ Applies ``\\hat{\\Theta}`` differential equation
                 isinf(pStackup.l[layer]) ? pSolver.D2rc :
                 (2 / pStackup.l[layer])^2 * pSolver.D2
             D1 =
-                isinf(pStackup.l[layer]) ? pSolver.D1rc :
+                isinf(pStackup.l[layer]) ? ((layer == 1 ? -1 : 1) * pSolver.D1rc) :
                 (2 / pStackup.l[layer]) * pSolver.D1
             # get variables on the grid for evaluating nonlinear terms
             temp_theta = uhat[s_theta_layer]
@@ -446,6 +446,8 @@ Applies ``\\hat{\\Theta}`` differential equation
                     temp_f = pSolver.S0 * temp_f
                     f[s_chi_layer] += temp_f
                 end
+                # condition
+                f[s_chi_layer] .*= abs(E)
             end
         end
     end
@@ -560,17 +562,29 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         end
                         sigma[lr+1] = pStackup.Nr[layer+lr] * pStackup.Dr[layer+lr]
                         # if using Rational Chebyshev mapping, scale by 2/L, for now L = 1
-                        scale = isinf(pStackup.l[layer+lr]) ? 2 : (2 / pStackup.l[layer+lr])
+                        boundary_idx = 2 - lr
+                        if isinf(pStackup.l[layer+lr])
+                            if layer + lr == 1
+                                scale = -2
+                                boundary_idx = 1
+                            else
+                                scale = 2
+                            end
+                        else
+                            scale = 2 / pStackup.l[layer+lr]
+                        end
                         dtheta[lr+1] =
-                            scale * pSolver.neumann[2-lr]' * uhat[s_theta_layer_lr]
-                        theta[lr+1] = pSolver.dirichlet[2-lr]' * uhat[s_theta_layer_lr]
+                            scale * pSolver.neumann[boundary_idx]' * uhat[s_theta_layer_lr]
+                        theta[lr+1] =
+                            pSolver.dirichlet[boundary_idx]' * uhat[s_theta_layer_lr]
                         if pStackup.jdir == :normal
                             dchi[lr+1] =
-                                scale * pSolver.neumann[2-lr]' * uhat[s_chi_layer_lr]
-                            if isinf(pStackup.l[layer+lr])
-                                dchi[lr+1] += qtilde[layer + lr == 1 ? 1 : 2]
-                            end
-                            chi[lr+1] = pSolver.dirichlet[2-lr]' * uhat[s_chi_layer_lr]
+                                scale *
+                                pSolver.neumann[boundary_idx]' *
+                                uhat[s_chi_layer_lr]
+                            dchi[lr+1] += qtilde[layer + lr == 1 ? 1 : 2]
+                            chi[lr+1] =
+                                pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
                         end
                     end
                     bc = bc_current_conservation(sigma, dtheta, theta, dchi, chi)
@@ -593,18 +607,29 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         end
                         # if using Rational Chebyshev mapping, scale by 2/L, for now L = 1
                         # if not using Rational Chebyshev, scale by 2/l where l is layer thickness
-                        scale =
-                            isinf(pStackup.l[layer-1+lr]) ? 2 : (2 / pStackup.l[layer-1+lr])
+                        boundary_idx = 2 - lr
+                        if isinf(pStackup.l[layer-1+lr])
+                            if layer - 1 + lr == 1
+                                scale = -2
+                                boundary_idx = 1
+                            else
+                                scale = 2
+                            end
+                        else
+                            scale = 2 / pStackup.l[layer-1+lr]
+                        end
                         dtheta[lr+1] =
-                            scale * pSolver.neumann[2-lr]' * uhat[s_theta_layer_lr]
-                        theta[lr+1] = pSolver.dirichlet[2-lr]' * uhat[s_theta_layer_lr]
+                            scale * pSolver.neumann[boundary_idx]' * uhat[s_theta_layer_lr]
+                        theta[lr+1] =
+                            pSolver.dirichlet[boundary_idx]' * uhat[s_theta_layer_lr]
                         if pStackup.jdir == :normal
                             dchi[lr+1] =
-                                scale * pSolver.neumann[2-lr]' * uhat[s_chi_layer_lr]
-                            if isinf(pStackup.l[layer-1+lr])
-                                dchi[lr+1] += qtilde[layer - 1 + lr == 1 ? 1 : 2]
-                            end
-                            chi[lr+1] = pSolver.dirichlet[2-lr]' * uhat[s_chi_layer_lr]
+                                scale *
+                                pSolver.neumann[boundary_idx]' *
+                                uhat[s_chi_layer_lr]
+                            dchi[lr+1] += qtilde[layer - 1 + lr == 1 ? 1 : 2]
+                            chi[lr+1] =
+                                pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
                         end
                     end
                     bc = bc_transparency(

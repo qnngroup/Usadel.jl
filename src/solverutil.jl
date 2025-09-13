@@ -281,13 +281,27 @@ function generate_uinit(
                 theta_intf[1, ne],
                 theta_approx(delta_bulk[layer], omega_n[ne]),
                 theta_intf[2, ne],
-                x_n,
+                isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
             )
         end
+        println(
+            "theta_interpolate[ne=1,layer=",
+            layer,
+            "] = ",
+            theta_intf[1, 1],
+            ", ",
+            theta_approx(delta_bulk[layer], omega_n[1]),
+            ", ",
+            theta_intf[2, 1],
+        )
         # interpolate delta 
         if !pStackup.is_N[layer]
-            delta[:, layer] =
-                _quad_interpolate(delta_intf[1], delta_bulk[layer], delta_intf[2], x_n)
+            delta[:, layer] = _quad_interpolate(
+                delta_intf[1],
+                delta_bulk[layer],
+                delta_intf[2],
+                isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
+            )
         end
         # assume phi = chi and dchi = q.
         if isinf(pStackup.l[layer]) | (pStackup.is_N[layer])
