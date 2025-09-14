@@ -536,8 +536,13 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         f[s_chi_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
                             pSolver.neumann[2]' * temp_chi - qtilde[2]
                     end
+                else
+                    # if layer is infinite-thickness, no vacuum boundary condition
+                    # however, we need to fix the value of chi to be zero somewhere
+                    if pStackup.jdir == :normal
+                        f[s_chi_layer[end-1]] = pSolver.dirichlet[1]' * temp_chi
+                    end
                 end
-                # if layer is infinite-thickness, no vacuum boundary condition
             end
             #########################################
             # interior boundary conditions
