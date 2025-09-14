@@ -292,10 +292,10 @@ end
     # determine bulk phase evolution rate (qtilde) to conserve current
     qtilde = zeros(2)
     if pStackup.jdir == :normal
-        if !isinf(pStackup.l[1])
+        if isinf(pStackup.l[1])
             qtilde[1] = q
         end
-        if !isinf(pStackup.l[end])
+        if isinf(pStackup.l[end])
             sum_top = 0
             sum_bot = 0
             s_theta = slice_theta(pSolver, pStackup)
@@ -307,11 +307,12 @@ end
                     s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
                 w = pSolver.matsubara_weights[ne]
                 sum_top += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_top])^2
-                if isinf(pStackup.l[end])
-                    sum_bot += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_bot])^2
-                else
-                    sum_bot += w * sin(pSolver.dirichlet[2]' * uhat[s_theta_bot])^2
-                end
+                sum_bot +=
+                    w *
+                    sin(
+                        pSolver.dirichlet[isinf(pStackup.l[end]) ? 1 : 2]' *
+                        uhat[s_theta_bot],
+                    )^2
             end
             qtilde[2] = q * pStackup.Nr[1] * pStackup.Dr[1] * sum_top
             qtilde[2] /= pStackup.Nr[end] * pStackup.Dr[end] * sum_bot
