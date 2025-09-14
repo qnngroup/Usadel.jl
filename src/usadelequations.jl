@@ -588,11 +588,14 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                                 scale *
                                 pSolver.neumann[boundary_idx]' *
                                 uhat[s_chi_layer_lr]
-                            dchi[lr+1] += qtilde[layer + lr == 1 ? 1 : 2]
                             chi[lr+1] =
                                 pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
                             if (layer+lr == 1) & isinf(pStackup.l[layer+lr])
                                 chi[lr+1] -= pSolver.dirichlet[2]' * uhat[s_chi_layer_lr]
+                            end
+                            if isinf(pStackup.l[layer+lr]) &
+                               ((layer + lr == pStackup.num_layer) | (layer + lr == 1))
+                                dchi[lr+1] += qtilde[layer + lr == 1 ? 1 : 2]
                             end
                         end
                     end
@@ -636,11 +639,16 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                                 scale *
                                 pSolver.neumann[boundary_idx]' *
                                 uhat[s_chi_layer_lr]
-                            dchi[lr+1] += qtilde[layer - 1 + lr == 1 ? 1 : 2]
                             chi[lr+1] =
                                 pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
                             if (layer-1+lr == 1) & isinf(pStackup.l[layer-1+lr])
                                 chi[lr+1] -= pSolver.dirichlet[2]' * uhat[s_chi_layer_lr]
+                            end
+                            if isinf(pStackup.l[layer-1+lr]) & (
+                                (layer - 1 + lr == pStackup.num_layer) |
+                                (layer - 1 + lr == 1)
+                            )
+                                dchi[lr+1] += qtilde[layer - 1 + lr == 1 ? 1 : 2]
                             end
                         end
                     end
