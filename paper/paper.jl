@@ -27,6 +27,7 @@ function make_stackups()
         StackupParameters([s1s, s2s], [1.0], [1.0]),
         StackupParameters([s0], [0.0], [1.0]),
         StackupParameters([s1, ns], [1.0], [0.1]),
+        StackupParameters([s1, n], [0.5], [0.1]),
         #StackupParameters([s1], [0.0], [0.0]),
     ]
     return pStackups
@@ -64,7 +65,7 @@ function fig1_setup()
     qlist = collect(range(0.0, 0.4, 11))
     # stackup options
     stackups = make_stackups()
-    pStackup = stackups[1]
+    pStackup = stackups[5]
     println("solving on imaginary axis")
     u, _, _, _, _ = solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
     Elist = [
@@ -126,11 +127,11 @@ function fig1a(u, pSolver, pStackup, tlist, qlist)
     )
     annotate!(
         p,
-        7.7,
-        1.2,
+        4.3,
+        0.4,
         text(L"i\omega_n\uparrow", pointsize = 8, halign = :hcenter, valign = :bottom),
     )
-    quiver!(p, [7.5], [1.2], quiver = ([0.5], [-0.7]), linewidth = 0.5, color = :black)
+    quiver!(p, [4.0], [0.4], quiver = ([-0.2], [-0.3]), linewidth = 0.5, color = :black)
     annotate!(
         p,
         -1.7,
@@ -154,27 +155,15 @@ function fig1b(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     plot!(p, ylim = (0, 2.5))
     annotate!(
         p,
-        1.5,
-        1.1,
+        1.0,
+        1.0,
         text(L"S", pointsize = 9, color = :white, halign = :hcenter, valign = :bottom),
     )
     annotate!(
         p,
-        4.7,
-        1.1,
+        4.0,
+        1.0,
         text(L"N", pointsize = 9, color = :white, halign = :hcenter, valign = :bottom),
-    )
-    annotate!(
-        p,
-        8,
-        1.15,
-        text(
-            L"S^{\prime}",
-            pointsize = 9,
-            color = :white,
-            halign = :hcenter,
-            valign = :bottom,
-        ),
     )
     annotate!(
         p,
@@ -207,7 +196,8 @@ end
 function fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     p = plot()
     current = calculate_current(u, tlist, qlist, pSolver, pStackup)
-    xselect = [1, Int(floor(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
+    #xselect = [1, Int(floor(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
+    xselect = [1, 2 * pSolver.N_grid]
     n_color = Int(floor(1.3 * length(qlist)))
     colors = palette(cgrad(:ice), n_color, rev = false)[1:length(qlist)]
     plot_dos!(
@@ -232,17 +222,11 @@ function fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
         text(L"q\uparrow", pointsize = 8, halign = :left, valign = :bottom),
     )
     quiver!(p, [2.3], [2.1], quiver = ([-0.8], [-0.3]), linewidth = 0.5, color = :black)
-    annotate!(p, 2.2, 1.7, text(L"z=0", pointsize = 7, halign = :left, valign = :top))
+    annotate!(p, 1.4, 1.5, text(L"z=0", pointsize = 7, halign = :left, valign = :top))
     annotate!(
         p,
-        1.6,
-        0.75,
-        text(L"z=9\xi_{c0}", pointsize = 7, halign = :left, valign = :top),
-    )
-    annotate!(
-        p,
-        1.6,
-        0.35,
+        1.2,
+        0.6,
         text(L"z=5\xi_{c0}", pointsize = 7, halign = :left, valign = :top),
     )
     annotate!(
@@ -762,7 +746,7 @@ function fig4()
     theta = u[Usadel.slice_theta(pSolver, pStackup)]
     p = plot()
     N = Int(ceil(pSolver.N_energy * 1.2))
-    colors = palette(cgrad(:default), N, rev = true)[end-pSolver.N_energy:end]
+    colors = palette(cgrad(:default), N, rev = true)[(end-pSolver.N_energy):end]
     for ne = pSolver.N_energy:-1:1
         ne_slice = Usadel.slice_theta_ne(pSolver, pStackup, ne)
         # just do first layer

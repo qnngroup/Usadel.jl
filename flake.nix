@@ -14,7 +14,7 @@
           targetPkgs =
             pkgs:
             #(with pkgs; [ qt5.full pre-commit ]);
-            (with pkgs; [ pre-commit ]);
+            (with pkgs; [ julia pre-commit ]);
           profile = ''
             export QT_QPA_PLATFORM=wayland
           '';
