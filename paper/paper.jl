@@ -134,7 +134,7 @@ function fig1a(u, pSolver, pStackup, tlist, qlist)
     quiver!(p, [4.0], [0.4], quiver = ([-0.2], [-0.3]), linewidth = 0.5, color = :black)
     annotate!(
         p,
-        -1.7,
+        -1.0,
         1.7,
         text(
             L"\mathbf{a}",
@@ -167,7 +167,7 @@ function fig1b(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     )
     annotate!(
         p,
-        -1.7,
+        -1.0,
         2.3,
         text(
             L"\mathbf{b}",
@@ -217,21 +217,21 @@ function fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     plot!(xticks = [0, 2, 4])
     annotate!(
         p,
-        2.2,
+        1.9,
         2.1,
-        text(L"q\uparrow", pointsize = 8, halign = :left, valign = :bottom),
+        text(L"\partial_z\varphi\uparrow", pointsize = 8, halign = :left, valign = :bottom),
     )
     quiver!(p, [2.3], [2.1], quiver = ([-0.8], [-0.3]), linewidth = 0.5, color = :black)
-    annotate!(p, 1.4, 1.5, text(L"z=0", pointsize = 7, halign = :left, valign = :top))
+    annotate!(p, 1.6, 1.6, text(L"z=0", pointsize = 7, halign = :left, valign = :top))
     annotate!(
         p,
-        1.2,
-        0.6,
+        1.4,
+        0.5,
         text(L"z=5\xi_{c0}", pointsize = 7, halign = :left, valign = :top),
     )
     annotate!(
         p,
-        -1.7,
+        -1.0,
         4.5,
         text(
             L"\mathbf{c}",
@@ -241,7 +241,7 @@ function fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
             valign = :bottom,
         ),
     )
-    plot!(p, legend = false, framestyle = :box, ymirror = false)
+    plot!(p, legend = false, framestyle = :box, ymirror = false, xlim = (0, 4))
     return p
 end
 
