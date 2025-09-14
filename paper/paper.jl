@@ -265,7 +265,7 @@ function fig1()
     pc = fig1c(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
     plot!(pc, ylim = (0, 4.7), bottom_margin = -2mm, left_margin = -2mm)
     p = plot(pa, pb, pc, layout = @layout [[a{0.4h}; b{0.6h}] c{0.37w}])
-    resize_fig!(p, (6, 8))
+    resize_fig!(p, (6, 6))
     plot!(p, dpi = 600)
     savefig("images/fig1.pdf")
     return p
