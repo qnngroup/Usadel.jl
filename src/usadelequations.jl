@@ -387,6 +387,9 @@ Applies ``\\hat{\\Theta}`` differential equation
             if pStackup.jdir == :normal
                 # get chi and d/dz chi
                 temp_chi = uhat[s_chi_layer]
+                if (layer == 1) & isinf(pStackup.l[layer])
+                    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
+                end
                 temp_dchi = pSolver.luS0 \ (D1 * temp_chi)
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
                 chebyshev_values!(temp_dchi, pSolver.dct_c2g)
@@ -511,6 +514,9 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
             temp_theta = uhat[s_theta_layer]
             if pStackup.jdir == :normal
                 temp_chi = uhat[s_chi_layer]
+                if (layer == 1) & isinf(pStackup.l[layer])
+                    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
+                end
             end
             if layer == 1
                 # left Neumann BC with vacuum
@@ -535,12 +541,6 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     if pStackup.jdir == :normal
                         f[s_chi_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
                             pSolver.neumann[2]' * temp_chi - qtilde[2]
-                    end
-                else
-                    # if layer is infinite-thickness, no vacuum boundary condition
-                    # however, we need to fix the value of chi to be zero somewhere
-                    if pStackup.jdir == :normal
-                        f[s_chi_layer[end-1]] = pSolver.dirichlet[1]' * temp_chi
                     end
                 end
             end
@@ -591,6 +591,9 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                             dchi[lr+1] += qtilde[layer + lr == 1 ? 1 : 2]
                             chi[lr+1] =
                                 pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
+                            if (layer+lr == 1) & isinf(pStackup.l[layer+lr])
+                                chi[lr+1] -= pSolver.dirichlet[2]' * uhat[s_chi_layer_lr]
+                            end
                         end
                     end
                     bc = bc_current_conservation(sigma, dtheta, theta, dchi, chi)
@@ -636,6 +639,9 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                             dchi[lr+1] += qtilde[layer - 1 + lr == 1 ? 1 : 2]
                             chi[lr+1] =
                                 pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
+                            if (layer-1+lr == 1) & isinf(pStackup.l[layer-1+lr])
+                                chi[lr+1] -= pSolver.dirichlet[2]' * uhat[s_chi_layer_lr]
+                            end
                         end
                     end
                     bc = bc_transparency(
@@ -734,6 +740,9 @@ function f_self_consistency!(
             if pStackup.jdir == :normal
                 # get chi
                 temp_chi = uhat[s_chi_layer]
+                if (layer == 1) & isinf(pStackup.l[layer])
+                    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
+                end
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
             end
             for nx = 1:(pSolver.N_grid)

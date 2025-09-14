@@ -284,16 +284,6 @@ function generate_uinit(
                 isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
             )
         end
-        println(
-            "theta_interpolate[ne=1,layer=",
-            layer,
-            "] = ",
-            theta_intf[1, 1],
-            ", ",
-            theta_approx(delta_bulk[layer], omega_n[1]),
-            ", ",
-            theta_intf[2, 1],
-        )
         # interpolate delta 
         if !pStackup.is_N[layer]
             delta[:, layer] = _quad_interpolate(
