@@ -44,16 +44,16 @@ function check_zero_curvature(
     for ti = 1:size(u, 2)
         for layer = 1:pStackup.num_layer
             theta = u[
-                Usadel.slice_theta(pSolver, pStackup)[Usadel.slice_theta_ne(
+                Usadel.slice_theta(pSolver, pStackup)[Usadel.slice_greens_func_energy(
                     pSolver,
                     pStackup,
                     1,
-                )[Usadel.slice_theta_layer(pSolver, layer)]],
+                )[Usadel.slice_greens_func_layer(pSolver, layer)]],
                 ti,
                 1,
             ]
             if pSolver.use_spectral
-                curvature = pSolver.S1S0 \ (pSolver.D2 * theta)
+                curvature = pSolver.luS1S0 \ (pSolver.D2 * theta)
                 @test norm(curvature, 2) < 1e-10
             else
                 curvature = (-2.0 * theta[2:(end-1)] + theta[1:(end-2)] + theta[3:end])
@@ -195,16 +195,17 @@ end
                 s2_layer = Material(9.0e28, 2.0e-6, 100e-9, 7.0)
                 gamma = [10.0, 1.0]
                 Z = [0.0, 0.0]
-                pStackup = StackupParameters([s1_layer, n_layer, s2_layer], gamma, Z)
+                pStackup =
+                    StackupParameters([s1_layer, n_layer, s2_layer], gamma, Z, :inplane)
             elseif num_layer == 2
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
                 n_layer = Material(1.4e29, 8.0e-7, 10e-9, 0.0)
                 gamma = [0.1]
                 Z = [0.0]
-                pStackup = StackupParameters([s_layer, n_layer], gamma, Z)
+                pStackup = StackupParameters([s_layer, n_layer], gamma, Z, :inplane)
             else
                 s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-                pStackup = StackupParameters([s_layer], [0.0], [0.0])
+                pStackup = StackupParameters([s_layer], [0.0], [0.0], :inplane)
             end
             for quadrature in (:monienfrac, :monien, :monieneven, :unitspace)
                 N_energy =
@@ -243,7 +244,7 @@ end
         # solve equilibrium, get depairing current as a function of temperature
         # check that it fits
         s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
-        pStackup = StackupParameters([s_layer], [0.0], [0.0])
+        pStackup = StackupParameters([s_layer], [0.0], [0.0], :inplane)
         N_grid = 8
         N_angle = 10
         N_t = 10
