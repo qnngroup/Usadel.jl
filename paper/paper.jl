@@ -774,3 +774,94 @@ function fig4()
     plot!(p2, legend = false)
     plot(p, p2)
 end
+
+function fig_mkid()
+    # make several mkid stackups
+    s0 = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
+    s1 = Material(s0.n, s0.rho, 0.5 * s0.xi, s0.Tc)
+    stackups = []
+    for d_n in range(0.5, 1.5, Int(round(1.5 / 0.5)) + 1)
+        n = Material(4 * s0.n, 0.1 * s0.rho, d_n * s0.xi, 0.0)
+        push!(stackups, StackupParameters([s1, n], [1.0], [100.0]))
+    end
+    N_grid = 32
+    N_energy = 10
+    N_angle = 40
+    pNewton = IterativeParameters(1e-9, 0, 20)
+    pGCR = IterativeParameters(1e-9, 0, 500)
+    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
+    pSolver =
+        SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
+    tlist = [0.1]
+    qlist = collect(range(0.0, 0.01, 2))
+    p = plot()
+    for pStackup in stackups
+        println("solving on imaginary axis")
+        u, _, _, _, _ = solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
+        Elist = collect(range(0.001, 5, 50))
+        println("solving on real axis")
+        pSolverReAx = SolverParameters(
+            pSolver.N_grid,
+            pSolver.N_angle,
+            pSolver.pJFNK,
+            Elist,
+            :ultraspherical,
+        )
+        theta, _, _ = solve_theta_realaxis(
+            u[Usadel.slice_delta(pSolver, pStackup), :, :],
+            tlist,
+            qlist,
+            pSolverReAx,
+            pStackup,
+            false,
+        )
+        current = calculate_current(u, tlist, qlist, pSolver, pStackup)
+        #xselect = [1, Int(floor(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
+        xselect = [1, pSolver.N_grid, pSolver.N_grid + 1, 2 * pSolver.N_grid]
+        n_color = Int(floor(1.3 * length(qlist)))
+        colors = palette(cgrad(:ice), n_color, rev = false)[1:length(qlist)]
+        plot_dos!(
+            p,
+            theta,
+            current,
+            tlist,
+            qlist,
+            xselect,
+            [1],
+            :all,
+            pSolverReAx,
+            pStackup,
+            colors = colors,
+            linewidth = 1,
+        )
+    end
+    #plot!(xticks = [0, 2, 4])
+    #annotate!(
+    #    p,
+    #    1.9,
+    #    2.1,
+    #    text(L"\partial_z\varphi\uparrow", pointsize = 8, halign = :left, valign = :bottom),
+    #)
+    #quiver!(p, [2.3], [2.1], quiver = ([-0.8], [-0.3]), linewidth = 0.5, color = :black)
+    #annotate!(p, 1.6, 1.6, text(L"z=0", pointsize = 7, halign = :left, valign = :top))
+    #annotate!(
+    #    p,
+    #    1.4,
+    #    0.5,
+    #    text(L"z=5\xi_{c0}", pointsize = 7, halign = :left, valign = :top),
+    #)
+    #annotate!(
+    #    p,
+    #    -1.0,
+    #    4.5,
+    #    text(
+    #        L"\mathbf{c}",
+    #        pointsize = 10,
+    #        color = :black,
+    #        halign = :left,
+    #        valign = :bottom,
+    #    ),
+    #)
+    plot!(p, legend = false, framestyle = :box, ymirror = false)
+    return p
+end
