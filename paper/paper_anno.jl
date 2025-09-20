@@ -178,6 +178,15 @@ function fig1b(u, theta, pSolver, pSolverReAx, pStackup, tlist, qlist, Elist)
             valign = :bottom,
         ),
     )
+    plot!(
+        p,
+        [0; cumsum(pStackup.l)],
+        [1.765; 1.765],
+        linestyle = :dash,
+        linewidth = 0.5,
+        label = "",
+        color = :white,
+    )
     plot_dos!(
         p,
         theta,

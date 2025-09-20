@@ -4,6 +4,9 @@ using Plots;
 gr();
 using LaTeXStrings
 
+# progressbar
+using ProgressMeter
+
 # benchmarking
 using LinearAlgebra
 using BenchmarkTools
@@ -778,11 +781,12 @@ end
 function fig_mkid()
     # make several mkid stackups
     s0 = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
-    s1 = Material(s0.n, s0.rho, 0.5 * s0.xi, s0.Tc)
+    s1 = Material(s0.n, s0.rho, 2.0 * s0.xi, s0.Tc)
     stackups = []
-    for d_n in range(0.5, 1.5, Int(round(1.5 / 0.5)) + 1)
-        n = Material(4 * s0.n, 0.1 * s0.rho, d_n * s0.xi, 0.0)
-        push!(stackups, StackupParameters([s1, n], [1.0], [100.0]))
+    d_n_list = 2.0^(-0.5)*collect(0.02:0.1:2) .^ 1.5
+    for d_n in d_n_list
+        n = Material(4 * s0.n, 0.1 * s0.rho, d_n * s0.xi, 0.2)
+        push!(stackups, StackupParameters([s1, n], [0.01], [100.0]))
     end
     N_grid = 32
     N_energy = 10
@@ -793,20 +797,23 @@ function fig_mkid()
     pSolver =
         SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
     tlist = [0.1]
-    qlist = collect(range(0.0, 0.01, 2))
-    p = plot()
-    for pStackup in stackups
-        println("solving on imaginary axis")
+    qlist = collect(range(0.0, 0.4, 5))
+    Elist = (3.0^(-1.0))*collect(range(0.001, 3, 200)) .^ 2
+    pSolverReAx = SolverParameters(
+        pSolver.N_grid,
+        pSolver.N_angle,
+        pSolver.pJFNK,
+        Elist,
+        :ultraspherical,
+    )
+    progress = Progress(length(stackups), dt = 0.1, showspeed = true)
+    thetas = Array{Any}(undef, length(stackups))
+    currents = similar(thetas)
+    gaps = Array{Float64}(undef, length(stackups), length(qlist))
+    dos = Array{Float64}(undef, length(Elist), 2, length(stackups), length(qlist))
+    Threads.@threads for ps = 1:length(stackups)
+        pStackup = stackups[ps]
         u, _, _, _, _ = solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
-        Elist = collect(range(0.001, 5, 50))
-        println("solving on real axis")
-        pSolverReAx = SolverParameters(
-            pSolver.N_grid,
-            pSolver.N_angle,
-            pSolver.pJFNK,
-            Elist,
-            :ultraspherical,
-        )
         theta, _, _ = solve_theta_realaxis(
             u[Usadel.slice_delta(pSolver, pStackup), :, :],
             tlist,
@@ -815,53 +822,133 @@ function fig_mkid()
             pStackup,
             false,
         )
-        current = calculate_current(u, tlist, qlist, pSolver, pStackup)
-        #xselect = [1, Int(floor(1.5 * pSolver.N_grid)), 3 * pSolver.N_grid]
-        xselect = [1, pSolver.N_grid, pSolver.N_grid + 1, 2 * pSolver.N_grid]
-        n_color = Int(floor(1.3 * length(qlist)))
-        colors = palette(cgrad(:ice), n_color, rev = false)[1:length(qlist)]
-        plot_dos!(
-            p,
-            theta,
-            current,
-            tlist,
-            qlist,
-            xselect,
-            [1],
-            :all,
-            pSolverReAx,
-            pStackup,
-            colors = colors,
-            linewidth = 1,
-        )
+        thetas[ps] = theta
+        currents[ps] = calculate_current(u, tlist, qlist, pSolver, pStackup)
+        # compute DOS at vacuum interface of S layer (copied from ext/UsadelPlot.jl)
+        theta_arr = Array{ComplexF64}(undef, pSolver.N_energy, length(qlist))
+        for (ii, isel) in enumerate(collect(1:length(qlist)))
+            theta_x = split_thetahat(theta[:, 1, isel], pSolverReAx, pStackup)
+            dos[:, 1, ps, ii] = real.(cos.(theta_x[1, :, 1]))
+            dos[:, 2, ps, ii] = real.(cos.(theta_x[end, :, end]))
+            # find gap frequency at vacuum interface of S layer
+            nonzero_dos = findall(dos[:, 1, ps, ii] .> 1e-10)
+            if length(nonzero_dos) == 0
+                gaps[ps, ii] = Elist[1]
+            else
+                gaps[ps, ii] = Elist[nonzero_dos[1]]
+            end
+        end
+        next!(progress)
     end
-    #plot!(xticks = [0, 2, 4])
-    #annotate!(
-    #    p,
-    #    1.9,
-    #    2.1,
-    #    text(L"\partial_z\varphi\uparrow", pointsize = 8, halign = :left, valign = :bottom),
-    #)
-    #quiver!(p, [2.3], [2.1], quiver = ([-0.8], [-0.3]), linewidth = 0.5, color = :black)
-    #annotate!(p, 1.6, 1.6, text(L"z=0", pointsize = 7, halign = :left, valign = :top))
-    #annotate!(
-    #    p,
-    #    1.4,
-    #    0.5,
-    #    text(L"z=5\xi_{c0}", pointsize = 7, halign = :left, valign = :top),
-    #)
-    #annotate!(
-    #    p,
-    #    -1.0,
-    #    4.5,
-    #    text(
-    #        L"\mathbf{c}",
-    #        pointsize = 10,
-    #        color = :black,
-    #        halign = :left,
-    #        valign = :bottom,
-    #    ),
-    #)
-    plot!(p, legend = false, framestyle = :box, ymirror = false)
+    p_dos = plot()
+    N = Int(ceil(length(qlist) * 1.3))
+    ps = argmin(abs.(gaps[:, 1] .- 0.75))
+    annotate!(
+        p_dos,
+        0.70,
+        0.27,
+        text(
+            L"\frac{\hbar\omega_g}{k_BT_{c0}}",
+            pointsize = 7,
+            halign = :hcenter,
+            valign = :bottom,
+        ),
+    )
+    annotate!(
+        p_dos,
+        0.05,
+        2.5,
+        text(L"S^{\prime}_{\rm vac}", pointsize = 7, halign = :left, valign = :top),
+    )
+    annotate!(
+        p_dos,
+        2.15,
+        2.0,
+        text(L"S_{\rm vac}", pointsize = 7, halign = :left, valign = :top),
+    )
+    annotate!(
+        p_dos,
+        2.9,
+        2.5,
+        text(L"\mathbf{b}", pointsize = 10, color = :black, halign = :right, valign = :top),
+    )
+    colors = palette(cgrad(:OrRd), 8, rev = true)[[2, 5]]
+    plot!(p_dos, Elist, dos[:, 2, ps, 1], color = 2, palette = colors, linestyle = :dash)
+    plot!(p_dos, Elist, dos[:, 1, ps, 1], color = 1, palette = colors)
+    quiver!(
+        p_dos,
+        [0.60],
+        [0.24],
+        quiver = ([0.08], [-0.19]),
+        linewidth = 0.5,
+        color = :black,
+    )
+    plot!(p_dos, legend = false, framestyle = :box)
+    plot!(p_dos, xlim = (0, maximum(Elist)), ylim = (0, 2.5))
+    ylabel!(p_dos, L"N_{\rm qp}(\hbar\omega)/N_{\rm qp,0}")
+    xlabel!(p_dos, L"\hbar\omega/k_BT_{c0}")
+    plot!(p_dos, xticks = [0, 1, 2], yticks = [0, 1, 2])
+    plot!(
+        p_dos,
+        left_margin = -2mm,
+        right_margin = 0mm,
+        bottom_margin = -1mm,
+        top_margin = -1mm,
+    )
+    #
+    colors = palette(cgrad(:ice), N)[1:length(qlist)]
+    p_gap = plot()
+    plot!(p_gap, d_n_list, gaps, palette = colors)
+    xlabel!(p_gap, L"d_{S^{\prime}}/\xi_{c0}")
+    ylabel!(p_gap, L"2\hbar\omega_g/k_BT_{c0}")
+    plot!(
+        p_gap,
+        [-0.1*maximum(d_n_list); 1.1*maximum(d_n_list)],
+        [1.765; 1.765],
+        linestyle = :dash,
+        linewidth = 0.5,
+        label = "",
+        color = :gray,
+    )
+    annotate!(
+        p_gap,
+        0.8,
+        1.75,
+        text(L"1.76k_BT_{c0}", pointsize = 7, halign = :hcenter, valign = :top),
+    )
+    annotate!(
+        p_gap,
+        0.6,
+        0.72,
+        text(L"\partial_z\varphi\uparrow", pointsize = 7, halign = :left, valign = :bottom),
+    )
+    annotate!(
+        p_gap,
+        1.8,
+        2.5,
+        text(L"\mathbf{c}", pointsize = 10, color = :black, halign = :right, valign = :top),
+    )
+    quiver!(
+        p_gap,
+        [0.65],
+        [0.67],
+        quiver = ([-0.45], [-0.4]),
+        linewidth = 0.5,
+        color = :black,
+    )
+    plot!(p_gap, xlim = (0, maximum(d_n_list)), ylim = (0, 2.5))
+    plot!(p_gap, legend = false, framestyle = :box)
+    plot!(p_gap, xticks = [0, 1, 2], yticks = [0, 1, 2])
+    plot!(
+        p_gap,
+        left_margin = -1.5mm,
+        right_margin = -1mm,
+        bottom_margin = -1mm,
+        top_margin = -1mm,
+    )
+    p = plot(p_dos, p_gap, layout = (1, 2))
+    resize_fig!(p, (5, 3))
+    plot!(p, dpi = 600)
+    savefig("images/fig_mkid.pdf")
     return p
 end
