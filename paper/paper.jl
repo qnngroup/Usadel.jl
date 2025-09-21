@@ -23,11 +23,11 @@ function make_stackups()
     s2s = Material(s2.n, s2.rho, s0.xi, s2.Tc)
     ns = Material(s0.n, s0.rho, 2 * s0.xi, 0.1 * s0.Tc)
     pStackups = [
-        StackupParameters([s1, n, s2], [1.0, 2.0], [1.0, 1.0]),
-        StackupParameters([s1s, s2s], [1.0], [1.0]),
-        StackupParameters([s0], [0.0], [1.0]),
-        StackupParameters([s1, ns], [1.0], [0.1]),
-        #StackupParameters([s1], [0.0], [0.0]),
+        StackupParameters([s1, n, s2], [1.0, 2.0], [1.0, 1.0], :inplane),
+        StackupParameters([s1s, s2s], [1.0], [1.0], :inplane),
+        StackupParameters([s0], [0.0], [1.0], :inplane),
+        StackupParameters([s1, ns], [1.0], [0.1], :inplane),
+        #StackupParameters([s1], [0.0], [0.0], :inplane),
     ]
     return pStackups
 end
