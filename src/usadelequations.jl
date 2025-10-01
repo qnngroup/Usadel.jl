@@ -313,14 +313,14 @@ Computes qtilde, the superfluid momentum at infinity for a semi-infinite contact
             s_theta_bot =
                 s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
             w = pSolver.matsubara_weights[ne]
-            sum_top += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_top])^2
-            sum_bot +=
+            sum_top +=
                 w *
                 sin(
-                    pSolver.dirichlet[isinf(pStackup.l[end]) ? 1 : 2]' * uhat[s_theta_bot],
+                    pSolver.dirichlet[isinf(pStackup.l[end]) ? 2 : 1]' * uhat[s_theta_top],
                 )^2
+            sum_bot += w * sin(pSolver.dirichlet[2]' * uhat[s_theta_bot])^2
         end
-        qtilde[2] = q * pStackup.Nr[1] * pStackup.Dr[1] * sum_top
+        qtilde[2] = q * (pStackup.Nr[1] * pStackup.Dr[1] * sum_top)
         qtilde[2] /= pStackup.Nr[end] * pStackup.Dr[end] * sum_bot
     end
     return qtilde
@@ -392,8 +392,10 @@ Applies ``\\hat{\\Theta}`` differential equation
             if pStackup.jdir == :normal
                 # get chi and d/dz chi
                 temp_chi = uhat[s_chi_layer]
-                if (layer == 1) & isinf(pStackup.l[layer])
-                    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
+                if (layer == 1)
+                    # fix chi = 0 at first interface
+                    temp_chi .-=
+                        pSolver.dirichlet[isinf(pStackup.l[layer]) ? 2 : 1]' * temp_chi
                 end
                 temp_dchi = pSolver.luS0 \ (D1 * temp_chi)
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
@@ -519,8 +521,10 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
             temp_theta = uhat[s_theta_layer]
             if pStackup.jdir == :normal
                 temp_chi = uhat[s_chi_layer]
-                if (layer == 1) & isinf(pStackup.l[layer])
-                    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
+                if (layer == 1)
+                    # fix chi = 0 at first interface
+                    temp_chi .-=
+                        pSolver.dirichlet[isinf(pStackup.l[layer]) ? 2 : 1]' * temp_chi
                 end
             end
             if layer == 1
@@ -548,6 +552,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                             pSolver.neumann[2]' * temp_chi - qtilde[2]
                     end
                 end
+                # if layer is infinite-thickness, no vacuum boundary condition
             end
             #########################################
             # interior boundary conditions
@@ -753,8 +758,10 @@ function f_self_consistency!(
             if pStackup.jdir == :normal
                 # get chi
                 temp_chi = uhat[s_chi_layer]
-                if (layer == 1) & isinf(pStackup.l[layer])
-                    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
+                if (layer == 1)
+                    # fix chi = 0 at first interface
+                    temp_chi .-=
+                        pSolver.dirichlet[isinf(pStackup.l[layer]) ? 2 : 1]' * temp_chi
                 end
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
             end
