@@ -21,7 +21,7 @@ function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{
         # q^j_1 <- c_(j+1)/c_j
         q[j] = moments[j+1] / moments[j]
     end
-    for i = 1:Int(floor(n / 2))
+    for i = 1:Int(floor(n/2))
         # save diagonal of q-d array into continued fraction c
         # this is just the top element of each column for the
         # current loop iteration with vectors q^j_i and e^j_(i-1)
@@ -112,6 +112,6 @@ function monien_general(
         end
     end
     w_k = -P.(x_k) ./ Qp0.(x_k)
-    # rescale abscissae/weights based on 1/k -> z mapping used to generate moments
+    # rescale abscissae/weights based on 1/n^(bk+a) -> z mapping used to generate moments
     return x_k .^ (1 / b), w_k .* x_k .^ (a / b - 2)
 end

@@ -281,6 +281,16 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
     return result
 end
 
+"""
+    @inline function get_qtilde(
+        uhat::Vector{Float64},
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Vector{Float64}
+
+Computes qtilde, the superfluid momentum at infinity for a semi-infinite contact.
+"""
 @inline function get_qtilde(
     uhat::Vector{Float64},
     q::Float64,
@@ -292,31 +302,26 @@ end
     # determine bulk phase evolution rate (qtilde) to conserve current
     qtilde = zeros(2)
     if pStackup.jdir == :normal
-        if isinf(pStackup.l[1])
-            qtilde[1] = q
+        qtilde[1] = q
+        sum_top = 0
+        sum_bot = 0
+        s_theta = slice_theta(pSolver, pStackup)
+        for ne = 1:(pSolver.N_energy)
+            # slices
+            s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+            s_theta_top = s_theta_energy[slice_greens_func_layer(pSolver, 1)]
+            s_theta_bot =
+                s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
+            w = pSolver.matsubara_weights[ne]
+            sum_top += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_top])^2
+            sum_bot +=
+                w *
+                sin(
+                    pSolver.dirichlet[isinf(pStackup.l[end]) ? 1 : 2]' * uhat[s_theta_bot],
+                )^2
         end
-        if isinf(pStackup.l[end])
-            sum_top = 0
-            sum_bot = 0
-            s_theta = slice_theta(pSolver, pStackup)
-            for ne = 1:(pSolver.N_energy)
-                # slices
-                s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
-                s_theta_top = s_theta_energy[slice_greens_func_layer(pSolver, 1)]
-                s_theta_bot =
-                    s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
-                w = pSolver.matsubara_weights[ne]
-                sum_top += w * sin(pSolver.dirichlet[1]' * uhat[s_theta_top])^2
-                sum_bot +=
-                    w *
-                    sin(
-                        pSolver.dirichlet[isinf(pStackup.l[end]) ? 1 : 2]' *
-                        uhat[s_theta_bot],
-                    )^2
-            end
-            qtilde[2] = q * pStackup.Nr[1] * pStackup.Dr[1] * sum_top
-            qtilde[2] /= pStackup.Nr[end] * pStackup.Dr[end] * sum_bot
-        end
+        qtilde[2] = q * pStackup.Nr[1] * pStackup.Dr[1] * sum_top
+        qtilde[2] /= pStackup.Nr[end] * pStackup.Dr[end] * sum_bot
     end
     return qtilde
 end

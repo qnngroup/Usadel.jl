@@ -4,9 +4,8 @@
 *.swp
 images/
 data/
-scratchwork/
+scratchwork/Manifest.toml
 paper/Manifest.toml
-*.ipynb
 docs/build
 docs/Manifest.toml
 Manifest.toml
