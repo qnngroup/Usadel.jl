@@ -316,9 +316,6 @@ end
 Generates initial guess for complex-valued ``\\Theta`` in quasiparticle energy
 formulation of Usadel equations. Assumes a spatially invariant and energy
 invariant initial distribution of ``\\Theta = \\frac{\\pi}{4}``.
-
-If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
-through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 """
 function generate_thetainit(
     pSolver::SolverParameters,

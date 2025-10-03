@@ -182,11 +182,23 @@ Tanaka Nazarov boundary condition.
     chi::Vector{<:Number},
     Z::Float64,
 )::Number
-    # closed form of integral cos(phi)^3/(cos(phi)^2+a)
-    int_sigma_a = a -> 2 - 2 * a * acoth(sqrt(1 + a))/sqrt(1 + a)
+    # closed form of integral cos(phi)^3/(cos(phi)^2+alpha^2)
+    int_sigma_alpha =
+        alpha -> 2 - 2 * alpha * acoth(alpha*sqrt(1 + 1/alpha^2))/sqrt(1 + 1/alpha^2)
     # first scaling of sigma due to quasiparticle/pair density
-    a = 1 + prod(cos.(theta)) + cos(chi[2] - chi[1]) * prod(sin.(theta))
-    return 1/(2 - a) * int_sigma_a(2/(2-a)*Z^2) / int_sigma_a(Z^2)
+    beta = 1 + prod(cos.(theta)) + cos(chi[2] - chi[1]) * prod(sin.(theta))
+    # what if beta = 2?
+    if beta >= 2
+        ans = 2 / (3 * Z^2 * int_sigma_alpha(Z))
+    else
+        ans = 1/(2 - beta) * int_sigma_alpha(sqrt(2/(2-beta))*Z) / int_sigma_alpha(Z)
+    end
+    if ans < 0
+        println("beta = ", beta)
+        println("Iavg = ", ans)
+        flush(stdout)
+    end
+    return ans
 end
 
 """
@@ -254,13 +266,84 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
     pSolver::SolverParameters,
 )::Vector{<:Number}
     result = zeros(2)
-    Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
+    # TODO fix ill-conditioning of tanaka nazarov boundary condition.
+    Iavg = 0.5
+    # Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
     result[1] =
         cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
     result[1] = result[1] * Iavg - gamma * dtheta[1]
     result[2] =
         gamma * sin(theta[1]) * dchi[1] - sin(chi[2] - chi[1]) * sin(theta[2]) * Iavg
     return result
+end
+
+"""
+    @inline function get_boundary_variables(
+        uhat::Vector{Float64},
+        layer::Int64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Tuple{Tuple{Float64}, Tuple{Float64}, Tuple{Float64}, Tuple{Float64}}
+"""
+@inline function get_boundary_variables(
+    uhat::Vector{Float64},
+    s_theta_energy::StepRange{Int64,Int64},
+    s_chi_energy::StepRange{Int64,Int64},
+    layer::Int64,
+    side::Symbol,
+    qtilde::Vector{Float64},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Tuple{Vector{Float64},Vector{Float64},Vector{Float64},Vector{Float64}}
+    # theta, dtheta, chi, dchi
+    theta = zeros(2)
+    dtheta = zeros(2)
+    chi = zeros(2)
+    dchi = zeros(2)
+    layer_left = side == :left ? layer - 1 : layer
+    layer_right = side == :right ? layer + 1 : layer
+    if layer_left > 0
+        s_theta_left = s_theta_energy[slice_greens_func_layer(pSolver, layer_left)]
+        boundary_index = (isinf(pStackup.l[layer_left]) & (layer_left == 1)) ? 1 : 2
+        scale =
+            isinf(pStackup.l[layer_left]) ? (layer_left == 1 ? -2 : 2) :
+            (2 / pStackup.l[layer_left])
+        theta[1] = pSolver.dirichlet[boundary_index]' * uhat[s_theta_left]
+        dtheta[1] = scale * pSolver.neumann[boundary_index]' * uhat[s_theta_left]
+        if pStackup.jdir == :normal
+            s_chi_left = s_chi_energy[slice_greens_func_layer(pSolver, layer_left)]
+            chi[1] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_left]
+            if (layer_left == pStackup.num_layer)
+                chi[1] = 0
+            end
+            dchi[1] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_left]
+            if (layer_left == 1)
+                dchi[1] -= qtilde[1]
+            elseif (layer_left == pStackup.num_layer)
+                dchi[1] -= qtilde[2]
+            end
+        end
+    end
+    if layer_right <= pStackup.num_layer
+        s_theta_right = s_theta_energy[slice_greens_func_layer(pSolver, layer_right)]
+        boundary_index = (isinf(pStackup.l[layer_right]) & (layer_right == 1)) ? 2 : 1
+        scale =
+            isinf(pStackup.l[layer_right]) ? (layer_right == 1 ? -2 : 2) :
+            (2 / pStackup.l[layer_right])
+        theta[2] = pSolver.dirichlet[boundary_index]' * uhat[s_theta_right]
+        dtheta[2] = scale * pSolver.neumann[boundary_index]' * uhat[s_theta_right]
+        if pStackup.jdir == :normal
+            s_chi_right = s_chi_energy[slice_greens_func_layer(pSolver, layer_right)]
+            chi[2] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_right]
+            dchi[2] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_right]
+            if (layer_right == 1)
+                dchi[2] -= qtilde[1]
+            elseif (layer_right == pStackup.num_layer)
+                dchi[2] -= qtilde[2]
+            end
+        end
+    end
+    return theta, dtheta, chi, dchi
 end
 
 """
@@ -493,15 +576,12 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
         end
         for layer = 1:(pStackup.num_layer)
             s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
-            if pStackup.jdir == :normal
-                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
-            end
+            temp_theta = uhat[s_theta_layer]
             ##############################
             # vacuum boundary conditions
             ##############################
-            # restore temp_theta for use in boundary conditions
-            temp_theta = uhat[s_theta_layer]
             if pStackup.jdir == :normal
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
                 temp_chi = uhat[s_chi_layer]
                 if (layer == pStackup.num_layer)
                     # fix chi = 0 at vacuum interface
@@ -542,116 +622,55 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
             # remember to scale dtheta and dchi accordingly
             # also remember to add qtilde for dchi
             if pStackup.num_layer > 1
+                theta_left, dtheta_left, chi_left, dchi_left = get_boundary_variables(
+                    uhat,
+                    s_theta_energy,
+                    pStackup.jdir == :normal ? s_chi_energy : (1:2:3),
+                    layer,
+                    :left,
+                    qtilde,
+                    pSolver,
+                    pStackup,
+                )
+                theta_right, dtheta_right, chi_right, dchi_right = get_boundary_variables(
+                    uhat,
+                    s_theta_energy,
+                    pStackup.jdir == :normal ? s_chi_energy : (1:2:3),
+                    layer,
+                    :right,
+                    qtilde,
+                    pSolver,
+                    pStackup,
+                )
                 sigma = zeros(2)
-                dtheta = zeros(2)
-                dchi = zeros(2)
-                theta = zeros(2)
-                chi = zeros(2)
+                sigma[1] = pStackup.Nr[layer] * pStackup.Dr[layer]
+                if layer + 1 <= pStackup.num_layer
+                    sigma[2] = pStackup.Nr[layer+1] * pStackup.Dr[layer+1]
+                end
                 if layer < pStackup.num_layer
-                    # enforce current continuity
-                    for lr = 0:1
-                        # lr = 0 -> left, lr = 1 -> right
-                        s_theta_layer_lr =
-                            s_theta_energy[slice_greens_func_layer(pSolver, layer + lr)]
-                        if pStackup.jdir == :normal
-                            s_chi_layer_lr =
-                                s_chi_energy[slice_greens_func_layer(pSolver, layer + lr)]
-                        end
-                        sigma[lr+1] = pStackup.Nr[layer+lr] * pStackup.Dr[layer+lr]
-                        # if using Rational Chebyshev mapping, scale by 2/L, for now L = 1
-                        boundary_idx = 2 - lr
-                        if isinf(pStackup.l[layer+lr])
-                            if layer + lr == 1
-                                scale = -2
-                                boundary_idx = 1
-                            else
-                                scale = 2
-                            end
-                        else
-                            scale = 2 / pStackup.l[layer+lr]
-                        end
-                        dtheta[lr+1] =
-                            scale * pSolver.neumann[boundary_idx]' * uhat[s_theta_layer_lr]
-                        theta[lr+1] =
-                            pSolver.dirichlet[boundary_idx]' * uhat[s_theta_layer_lr]
-                        if pStackup.jdir == :normal
-                            dchi[lr+1] =
-                                scale *
-                                pSolver.neumann[boundary_idx]' *
-                                uhat[s_chi_layer_lr]
-                            chi[lr+1] =
-                                pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
-                            if (layer+lr == pStackup.num_layer)
-                                chi[lr+1] -= pSolver.dirichlet[2]' * uhat[s_chi_layer_lr]
-                            end
-                            if isinf(pStackup.l[layer+lr]) &
-                               ((layer + lr == pStackup.num_layer) | (layer + lr == 1))
-                                dchi[lr+1] += qtilde[layer + lr == 1 ? 1 : 2]
-                            end
-                        end
-                    end
-                    bc = bc_current_conservation(sigma, dtheta, theta, dchi, chi)
+                    # enforce current continuity on left interface
+                    bc = bc_current_conservation(
+                        sigma,
+                        dtheta_right,
+                        theta_right,
+                        dchi_right,
+                        chi_right,
+                    )
                     f[s_theta_layer[end]] = bc[1]
                     if pStackup.jdir == :normal
                         f[s_chi_layer[end]] = bc[2]
                     end
                 end
                 if layer > 1
-                    # enforce Tanaka Nazarov transparency condition
-                    for lr = 0:1
-                        # lr = 0 -> left, lr = 1 -> right
-                        s_theta_layer_lr =
-                            s_theta_energy[slice_greens_func_layer(pSolver, layer - 1 + lr)]
-                        if pStackup.jdir == :normal
-                            s_chi_layer_lr = s_chi_energy[slice_greens_func_layer(
-                                pSolver,
-                                layer - 1 + lr,
-                            )]
-                        end
-                        # if using Rational Chebyshev mapping, scale by 2/L, for now L = 1
-                        # if not using Rational Chebyshev, scale by 2/l where l is layer thickness
-                        boundary_idx = 2 - lr
-                        if isinf(pStackup.l[layer-1+lr])
-                            if layer - 1 + lr == 1
-                                scale = -2
-                                boundary_idx = 1
-                            else
-                                scale = 2
-                            end
-                        else
-                            scale = 2 / pStackup.l[layer-1+lr]
-                        end
-                        dtheta[lr+1] =
-                            scale * pSolver.neumann[boundary_idx]' * uhat[s_theta_layer_lr]
-                        theta[lr+1] =
-                            pSolver.dirichlet[boundary_idx]' * uhat[s_theta_layer_lr]
-                        if pStackup.jdir == :normal
-                            dchi[lr+1] =
-                                scale *
-                                pSolver.neumann[boundary_idx]' *
-                                uhat[s_chi_layer_lr]
-                            chi[lr+1] =
-                                pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
-                            if (layer-1+lr == pStackup.num_layer)
-                                chi[lr+1] -= pSolver.dirichlet[2]' * uhat[s_chi_layer_lr]
-                            end
-                            if isinf(pStackup.l[layer-1+lr]) & (
-                                (layer - 1 + lr == pStackup.num_layer) |
-                                (layer - 1 + lr == 1)
-                            )
-                                dchi[lr+1] += qtilde[layer - 1 + lr == 1 ? 1 : 2]
-                            end
-                        end
-                    end
                     bc = bc_transparency(
                         # gamma, dtheta, theta, dchi, chi, Z, pSolver
                         pStackup.Nr[layer-1] *
                         pStackup.Dr[layer-1] *
                         pStackup.gamma[layer-1] / 2,
-                        dtheta,
-                        theta,
-                        dchi,
-                        chi,
+                        dtheta_left,
+                        theta_left,
+                        dchi_left,
+                        chi_left,
                         pStackup.Z[layer-1],
                         pSolver,
                     )

@@ -23,6 +23,9 @@ using Test
             numerator, _ = quadgk(phi -> f_num(phi), -pi/2, pi/2, rtol = 1e-15)
             denominator, _ = quadgk(phi -> f_den(phi), -pi/2, pi/2, rtol = 1e-15)
             I_numeric = Usadel.tanaka_nazarov_I_avg(theta, chi, Z)
+            if !isapprox(I_numeric, numerator/denominator)
+                println("Z = ", Z)
+            end
             @test isapprox(I_numeric, numerator/denominator)
         end
     end

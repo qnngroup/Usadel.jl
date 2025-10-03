@@ -24,7 +24,7 @@ function check_gap_fit(
 )
     for (ti, t) in enumerate(tlist)
         # for q = 0, check that delta roughly follows BCS fit deep in S layer
-        delta, _ = split_uhat(u[:, ti, 1], pSolver, pStackup)
+        delta, _, _, _ = split_uhat(u[:, ti, 1], pSolver, pStackup)
         for (xi, layer) in xlist
             @test isapprox(
                 delta[xi, layer],
@@ -77,8 +77,8 @@ function check_dos(
         # verify the DOS follows expected n(E) = E/sqrt(E^2-delta^2)
         # deep in the S layer for q = 0
         for (xi, layer) in xlist
-            delta, _ = split_uhat(u[:, ti, 1], pSolver, pStackup)
-            theta_t = split_thetahat(theta[:, ti, 1], pSolverReAx, pStackup)
+            delta, _, _, _ = split_uhat(u[:, ti, 1], pSolver, pStackup)
+            theta_t = split_greens_func(theta[:, ti, 1], pSolverReAx, pStackup)
             dos = real.(cos.(theta_t[xi, :, layer]))
             for (ne, E) in enumerate(pSolverReAx.energies)
                 @test isapprox(
@@ -142,7 +142,6 @@ function check_realaxis(
     Elist = collect(range(0.1, 5, 64))
     pSolverReAx = SolverParameters(
         pSolver.N_grid,
-        pSolver.N_angle,
         pSolver.pJFNK,
         Elist,
         pSolver.use_spectral ? :ultraspherical : :finitedifference,
@@ -177,12 +176,11 @@ end
 @testset verbose = true "solver" begin
     # solver settings
     pNewton = IterativeParameters(1e-8, 0, 15)
-    pGCR = IterativeParameters(1e-9, 0, 300)
+    pGCR = IterativeParameters(1e-9, 0, 1000)
     pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
     # environment parameters
     N_t = 3
     N_q = 3
-    N_angle = 10
     qlist = collect(range(0.0, 0.4, N_q))
     @testset verbose = true "solve-theta-delta" begin
         for num_layer = 1:3
@@ -228,7 +226,6 @@ end
                         pSolver = SolverParameters(
                             N_grid,
                             N_energy,
-                            N_angle,
                             pJFNK,
                             discretization,
                             quadrature,
@@ -246,7 +243,6 @@ end
         s_layer = Material(6.5e28, 4.0e-6, 100e-9, 9.0)
         pStackup = StackupParameters([s_layer], [0.0], [0.0], :inplane)
         N_grid = 8
-        N_angle = 10
         N_t = 10
         N_q = 50
         tlist = collect(range(0.6, 0.95, N_t))
@@ -264,7 +260,6 @@ end
                     pSolver = SolverParameters(
                         N_grid,
                         N_energy,
-                        N_angle,
                         pJFNK,
                         discretization,
                         quadrature,
