@@ -133,7 +133,6 @@ Struct for configuring solver options
 struct SolverParameters
     N_grid::Int # number of gridpoints
     N_energy::Int # total number of energies to solve at
-    N_angle::Int # number of angles to use for Tanaka Nazarov boundary condition
     use_spectral::Bool # if true, use spectral representation for spatial dimension
 
     pJFNK::JFNKParameters # parameters for matrix free newton solver
@@ -142,10 +141,6 @@ struct SolverParameters
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
     sum_type::Symbol # :monien, :monieneven, :monienfrac, or :unitspace
-
-    # tanaka nazarov boundary conditions
-    tn_weights::Vector{Float64} # clenshaw-curtis weights
-    tn_angles::Vector{Float64} # clenshaw curtis abscissae, mapped from [-1,1] to [0, pi]
 
     neumann::Array{Vector{Float64}} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
     dirichlet::Array{Vector{Float64}} # evaluation of nth Chebyshev T polynomial at endpoints (N_grid)
@@ -167,7 +162,6 @@ struct SolverParameters
     @doc """
         function SolverParameters(
             N_grid::Int,
-            N_angle::Int,
             pJFNK::JFNKParameters,
             energies::Vector{Float64},
             discretization::Symbol,
@@ -184,7 +178,6 @@ struct SolverParameters
     """
     function SolverParameters(
         N_grid::Int,
-        N_angle::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         discretization::Symbol,
@@ -192,7 +185,6 @@ struct SolverParameters
         return SolverParameters(
             N_grid,
             length(energies),
-            N_angle,
             pJFNK,
             energies,
             [0.0],
@@ -205,7 +197,6 @@ struct SolverParameters
         function SolverParameters(
             N_grid::Int,
             N_energy::Int,
-            N_angle::Int,
             pJFNK::JFNKParameters,
             discretization::Symbol,
             quadrature::Symbol,
@@ -228,7 +219,6 @@ struct SolverParameters
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
-        N_angle::Int,
         pJFNK::JFNKParameters,
         discretization::Symbol,
         quadrature::Symbol,
@@ -252,7 +242,6 @@ struct SolverParameters
         return SolverParameters(
             N_grid,
             N_energy,
-            N_angle,
             pJFNK,
             energies,
             matsubara_weights,
@@ -265,7 +254,6 @@ struct SolverParameters
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
-        N_angle::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         matsubara_weights::Vector{Float64},
@@ -278,10 +266,6 @@ struct SolverParameters
         else
             throw(ArgumentError("invalid quadrature: $quadrature"))
         end
-        # Quadrature rule for integrals in Tanaka Nazarov boundary conditions
-        tn_angles, tn_weights = clenshaw_curtis(N_angle, :interior)
-        tn_angles = tn_angles * (pi / 2)
-        tn_weights *= pi / 2
         # define operators for ultraspherical spectral method
         if use_spectral
             u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
@@ -351,15 +335,12 @@ struct SolverParameters
         return new(
             N_grid,
             N_energy,
-            N_angle,
             use_spectral,
             pJFNK,
             complex_theta,
             energies,
             matsubara_weights,
             sum_type,
-            tn_weights,
-            tn_angles,
             neumann,
             dirichlet,
             int_ChebyTn(N_grid),

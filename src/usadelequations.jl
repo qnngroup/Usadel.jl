@@ -169,8 +169,6 @@ end
         theta::Vector{<:Number},
         chi::Vector{<:Number},
         Z::Float64,
-        pSolver::SolverParameters,
-        N_angle::Int,
     )::Number
 
 Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
@@ -183,28 +181,12 @@ Tanaka Nazarov boundary condition.
     theta::Vector{<:Number},
     chi::Vector{<:Number},
     Z::Float64,
-    pSolver::SolverParameters,
 )::Number
-    # First compute denominator (average of transmission sigma_N(phi))
-    sigma(phi) = cos(phi)^2 / (cos(phi)^2 + Z^2)
-    sigma_avg = 0
-    for i = 1:(pSolver.N_angle)
-        sigma_avg +=
-            pSolver.tn_weights[i] * sigma(pSolver.tn_angles[i]) * cos(pSolver.tn_angles[i])
-    end
-    # now compute numerator (weigthed average of current)
-    sigma_scaling = 1 + prod(cos.(theta)) + cos(chi[2] - chi[1]) * prod(sin.(theta))
-    sigma_scaling *= 2
-    I_avg = 0
-    for i = 1:(pSolver.N_angle)
-        sigma_phi = sigma(pSolver.tn_angles[i])
-        I_avg +=
-            pSolver.tn_weights[i] * 2 * sigma_phi * cos(pSolver.tn_angles[i]) /
-            (4 - sigma_phi * sigma_scaling)
-    end
-    # divide out by denominator
-    I_avg /= sigma_avg
-    return I_avg
+    # closed form of integral cos(phi)^3/(cos(phi)^2+a)
+    int_sigma_a = a -> 2 - 2 * a * acoth(sqrt(1 + a))/sqrt(1 + a)
+    # first scaling of sigma due to quasiparticle/pair density
+    a = 1 + prod(cos.(theta)) + cos(chi[2] - chi[1]) * prod(sin.(theta))
+    return 1/(2 - a) * int_sigma_a(2/(2-a)*Z^2) / int_sigma_a(Z^2)
 end
 
 """
@@ -272,7 +254,7 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
     pSolver::SolverParameters,
 )::Vector{<:Number}
     result = zeros(2)
-    Iavg = tanaka_nazarov_I_avg(theta, chi, Z, pSolver)
+    Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
     result[1] =
         cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
     result[1] = result[1] * Iavg - gamma * dtheta[1]
@@ -378,8 +360,9 @@ Applies ``\\hat{\\Theta}`` differential equation
                 s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
                 s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
             end
-            # infinite contacts -> use rational chebyshev coordinate remapping
             # finite contacts -> use standard affine coordinate remapping
+            # infinite contacts -> use rational chebyshev coordinate remapping
+            # for infinite contacts, first layer is flipped to go from -infty to 0
             D2 =
                 isinf(pStackup.l[layer]) ? pSolver.D2rc :
                 (2 / pStackup.l[layer])^2 * pSolver.D2
@@ -392,10 +375,9 @@ Applies ``\\hat{\\Theta}`` differential equation
             if pStackup.jdir == :normal
                 # get chi and d/dz chi
                 temp_chi = uhat[s_chi_layer]
-                if (layer == 1)
-                    # fix chi = 0 at first interface
-                    temp_chi .-=
-                        pSolver.dirichlet[isinf(pStackup.l[layer]) ? 2 : 1]' * temp_chi
+                if (layer == pStackup.num_layer)
+                    # fix chi = 0 at vacuum interface
+                    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
                 end
                 temp_dchi = pSolver.luS0 \ (D1 * temp_chi)
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
@@ -521,10 +503,9 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
             temp_theta = uhat[s_theta_layer]
             if pStackup.jdir == :normal
                 temp_chi = uhat[s_chi_layer]
-                if (layer == 1)
-                    # fix chi = 0 at first interface
-                    temp_chi .-=
-                        pSolver.dirichlet[isinf(pStackup.l[layer]) ? 2 : 1]' * temp_chi
+                if (layer == pStackup.num_layer)
+                    # fix chi = 0 at vacuum interface
+                    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
                 end
             end
             if layer == 1
@@ -600,7 +581,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                                 uhat[s_chi_layer_lr]
                             chi[lr+1] =
                                 pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
-                            if (layer+lr == 1) & isinf(pStackup.l[layer+lr])
+                            if (layer+lr == pStackup.num_layer)
                                 chi[lr+1] -= pSolver.dirichlet[2]' * uhat[s_chi_layer_lr]
                             end
                             if isinf(pStackup.l[layer+lr]) &
@@ -651,7 +632,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                                 uhat[s_chi_layer_lr]
                             chi[lr+1] =
                                 pSolver.dirichlet[boundary_idx]' * uhat[s_chi_layer_lr]
-                            if (layer-1+lr == 1) & isinf(pStackup.l[layer-1+lr])
+                            if (layer-1+lr == pStackup.num_layer)
                                 chi[lr+1] -= pSolver.dirichlet[2]' * uhat[s_chi_layer_lr]
                             end
                             if isinf(pStackup.l[layer-1+lr]) & (
@@ -758,10 +739,9 @@ function f_self_consistency!(
             if pStackup.jdir == :normal
                 # get chi
                 temp_chi = uhat[s_chi_layer]
-                if (layer == 1)
-                    # fix chi = 0 at first interface
-                    temp_chi .-=
-                        pSolver.dirichlet[isinf(pStackup.l[layer]) ? 2 : 1]' * temp_chi
+                if (layer == pStackup.num_layer)
+                    # fix chi = 0 at vacuum interface
+                    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
                 end
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
             end
