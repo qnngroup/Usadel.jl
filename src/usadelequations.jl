@@ -193,11 +193,6 @@ Tanaka Nazarov boundary condition.
     else
         ans = 1/(2 - beta) * int_sigma_alpha(sqrt(2/(2-beta))*Z) / int_sigma_alpha(Z)
     end
-    if ans < 0
-        println("beta = ", beta)
-        println("Iavg = ", ans)
-        flush(stdout)
-    end
     return ans
 end
 
