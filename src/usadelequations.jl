@@ -344,7 +344,6 @@ end
             #end
         end
     end
-    println("layer = ", layer, ", side = ", side, ", chi = ", chi, ", dchi = ", dchi)
     return theta, dtheta, chi, dchi
 end
 
