@@ -145,6 +145,10 @@ struct SolverParameters
     neumann::Array{Vector{Float64}} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
     dirichlet::Array{Vector{Float64}} # evaluation of nth Chebyshev T polynomial at endpoints (N_grid)
 
+    bc_idx::Tuple{Int,Int}  # indices for boundary conditions (last two rows
+    # of each submatrix for ultraspherical, first and
+    # last for finite difference)
+
     x_int_Tn::Array{Float64} # integral of nth Chebyshev T polynomial from [-1,1] for N_grid points
     D1::SparseMatrixCSC{Float64,Int} # Ultraspherical differentiation matrix
     D1rc::SparseMatrixCSC{Float64,Int} # D1 with chain rule for Rational Chebyshev coordinate remapping
@@ -297,6 +301,8 @@ struct SolverParameters
             D2rc =
                 mult(md4, 5, 2) * diff(N_grid, 2) +
                 sconv(N_grid, 1) * mult(md3, 4, 1) * diff(N_grid, 1)
+            # boundary condition indices
+            bc_idx = (N_grid-1, N_grid)
         else
             # chebyshev_coeffs! and chebyshev_values! use type dispatch to either compute
             # a Chebyshev transform or do nothing. When the second argument is of type FFTW.Plan,
@@ -315,14 +321,14 @@ struct SolverParameters
             # derivative operators
             D1 =
                 (N_grid - 1) / 2 .*
-                spdiagm(N_grid, N_grid, 0 => -0.5*ones(N_grid-2), 2 => 0.5*ones(N_grid-2))
+                spdiagm(N_grid, N_grid, -1 => -0.5*ones(N_grid-1), 1 => 0.5*ones(N_grid-1))
             D2 =
                 ((N_grid - 1) / 2)^2 .* spdiagm(
                     N_grid,
                     N_grid,
-                    0 => ones(N_grid-2),
-                    1 => -2*ones(N_grid-2),
-                    2 => ones(N_grid-2),
+                    -1 => ones(N_grid-1),
+                    0 => -2*ones(N_grid),
+                    1 => ones(N_grid-1),
                 )
             # conversion operators (don't do anything for finite difference)
             S0 = sparse(1.0I, N_grid, N_grid)
@@ -331,6 +337,8 @@ struct SolverParameters
             # finite difference solver doesn't support infinte-thickness layers, so this doesn't matter
             D1rc = D1
             D2rc = D2
+            # boundary condition indices
+            bc_idx = (1, N_grid)
         end
         return new(
             N_grid,
@@ -343,6 +351,7 @@ struct SolverParameters
             sum_type,
             neumann,
             dirichlet,
+            bc_idx,
             int_ChebyTn(N_grid),
             D1,
             D1rc,

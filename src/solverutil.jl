@@ -160,13 +160,13 @@ function _quad_interpolate(
     b = (right - left) / 2
     b0 = left + right - 2 * extremum
     # if extremum is between left/right endpoints, just set it to the endpoint it's closer to
-    if (extremum > min(left, right)) & (extremum < max(left, right))
-        if abs(extremum - min(left, right)) > abs(extremum - max(left, right))
-            extremum = min(left, right)
-        else
-            extremum = max(left, right)
-        end
-    end
+    #if (extremum > min(left, right)) & (extremum < max(left, right))
+    #    if abs(extremum - min(left, right)) > abs(extremum - max(left, right))
+    #        extremum = min(left, right)
+    #    else
+    #        extremum = max(left, right)
+    #    end
+    #end
     if (abs(extremum - left) < 1e-12) | (abs(extremum - right) < 1e-12)
         a = b0 / 4
     else
@@ -286,9 +286,11 @@ function generate_uinit(
         # interpolate theta
         for ne = 1:pSolver.N_energy
             theta[:, ne, layer] = _quad_interpolate(
-                theta_intf[1, ne],
+                theta_approx(delta_intf[1], omega_n[ne]),
+                #theta_intf[1, ne],
                 theta_approx(delta_bulk[layer], omega_n[ne]),
-                theta_intf[2, ne],
+                #theta_intf[2, ne],
+                theta_approx(delta_intf[2], omega_n[ne]),
                 isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
             )
         end
