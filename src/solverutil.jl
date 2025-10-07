@@ -159,6 +159,14 @@ function _quad_interpolate(
     extremum = extremum_bulk
     b = (right - left) / 2
     b0 = left + right - 2 * extremum
+    # if extremum is between left/right endpoints, just set it to the endpoint it's closer to
+    if (extremum > min(left, right)) & (extremum < max(left, right))
+        if abs(extremum - min(left, right)) > abs(extremum - max(left, right))
+            extremum = min(left, right)
+        else
+            extremum = max(left, right)
+        end
+    end
     if (abs(extremum - left) < 1e-12) | (abs(extremum - right) < 1e-12)
         a = b0 / 4
     else
