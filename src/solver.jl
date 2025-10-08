@@ -51,6 +51,12 @@ function solve_usadel_matsubara(
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
     converged_list = Array{Bool}(undef, length(tlist))
+    pStackupKL = StackupParameters(
+        pStackup.layers,
+        pStackup.gamma,
+        1e9*ones(size(pStackup.gamma)),
+        pStackup.jdir,
+    )
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv_usadel, Tinv_theta, current_peak, converged
@@ -70,7 +76,16 @@ function solve_usadel_matsubara(
             Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
         for (qi, q) in enumerate(qlist)
-            u_guess = (qi == 1) ? uinit : u[:, ti, qi-1]
+            if (qi == 1)
+                _, _, _, u_guess = newton(
+                    (uguess) -> f_usadel(uguess, t, 0.0, pSolver, pStackupKL),
+                    Tinv_usadel,
+                    uinit,
+                    pSolver.pJFNK,
+                )
+            else
+                u_guess = u[:, ti, qi-1]
+            end
             converged = false
             if qi > 1
                 dq = qlist[qi] - qlist[qi-1]

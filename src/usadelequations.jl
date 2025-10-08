@@ -165,6 +165,33 @@ Get indices for selecting a specific layer of a
 end
 
 """
+    @inline function _int_tn_transparency(Z::Float64)::Float64
+
+Analytically computes the integral:
+    ``\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+Z^2}``
+
+Uses closed form in terms of ``coth^{-1}`` when ``Z`` is not too large or too small.
+Uses two different Taylor expansions for ``Z \\gg 1`` and ``Z \\ll 1``.
+"""
+
+@inline function _int_tn_transparency(Z::Float64)::Float64
+    if (1e-5 < Z) & (Z < 1e5)
+        # closed form of integral cos(phi)^3/(cos(phi)^2+alpha^2)
+        return 2 - 2 * Z * acoth(sqrt(Z^2 + 1))/sqrt(1 + Z^(-2))
+    elseif Z < 1
+        # taylor series expansion for small Z
+        # Z^2*acoth(sqrt(1+Z^2)) -> log(2/Z)*Z^2 + Z^4/4 + O(Z^6)
+        return 2 - 2 * (log(2/Z)*Z^2 + (Z^4)/4)/sqrt(1 + Z^2)
+    else
+        # taylor series expansion for large Z
+        # Z^2*acoth(sqrt(1+Z^2)) -> sum(Z^2 / (2n + 1) / (1 + Z^2)^(n+1/2), n>=0)
+        # just taking first terms
+        # Z^2*acoth(sqrt(1+Z^2)) -> Z^2/sqrt(1 + Z^2) + Z^2/(3(1 + Z^2)^(3/2))
+        return 2/(1 + Z^2) - 2Z^2/(3*(1+Z^2)^2)
+    end
+end
+
+"""
     @inline function tanaka_nazarov_I_avg(
         theta::Vector{<:Number},
         chi::Vector{<:Number},
@@ -172,26 +199,25 @@ end
     )::Number
 
 Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
-See also [bc\\_transparency](@ref). Note that this is not the usual definition
-of the matrix current ``I`` used in the literature, and instead is a real-valued
-integral that appears in both the real and imaginary components of the full
-Tanaka Nazarov boundary condition.
+See also [bc\\_transparency](@ref) and [_int_tn_transparency](@ref). Note that
+this is not the usual definition of the matrix current ``I`` used in the
+literature, and instead is a real-valued integral that appears in both the
+real and imaginary components of the full Tanaka-Nazarov boundary condition.
 """
 @inline function tanaka_nazarov_I_avg(
     theta::Vector{<:Number},
     chi::Vector{<:Number},
     Z::Float64,
 )::Number
-    # closed form of integral cos(phi)^3/(cos(phi)^2+alpha^2)
-    int_sigma_alpha =
-        alpha -> 2 - 2 * alpha * acoth(alpha*sqrt(1 + 1/alpha^2))/sqrt(1 + 1/alpha^2)
     # first scaling of sigma due to quasiparticle/pair density
     beta = 1 + prod(cos.(theta)) + cos(chi[2] - chi[1]) * prod(sin.(theta))
     # what if beta = 2?
     if beta >= 2
-        ans = 2 / (3 * Z^2 * int_sigma_alpha(Z))
+        ans = 2 / (3 * Z^2 * _int_tn_transparency(Z))
     else
-        ans = 1/(2 - beta) * int_sigma_alpha(sqrt(2/(2-beta))*Z) / int_sigma_alpha(Z)
+        ans =
+            1/(2 - beta) * _int_tn_transparency(sqrt(2/(2-beta))*Z) /
+            _int_tn_transparency(Z)
     end
     return ans
 end
@@ -263,7 +289,7 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
     result = zeros(2)
     # TODO fix ill-conditioning of tanaka nazarov boundary condition.
     Iavg = 0.5
-    # Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
+    #Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
     result[1] =
         cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
     result[1] = result[1] * Iavg - gamma * dtheta[1]
@@ -491,15 +517,31 @@ Applies ``\\hat{\\Theta}`` differential equation
             if pStackup.jdir == :normal
                 # nonlinear diffusive term first
                 chebyshev_values!(temp_theta, pSolver.dct_c2g)
-                for nx = 1:(pSolver.N_grid)
-                    qx = temp_dchi[nx]
-                    #if (layer == 1) | (layer == pStackup.num_layer)
-                    #    qx += qtilde[layer == 1 ? 1 : 2]
-                    #end
-                    temp_f[nx] = sin(temp_theta[nx])^2 * qx
+                if pSolver.use_spectral
+                    for nx = 1:(pSolver.N_grid)
+                        qx = temp_dchi[nx]
+                        #if (layer == 1) | (layer == pStackup.num_layer)
+                        #    qx += qtilde[layer == 1 ? 1 : 2]
+                        #end
+                        temp_f[nx] = sin(temp_theta[nx])^2 * qx
+                    end
+                    chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                    f[s_chi_layer] = pStackup.Dr[layer] * (D1 * temp_f)
+                else
+                    temp_f = D1 * temp_chi
+                    for nx = 1:(pSolver.N_grid)
+                        temp_f[nx] *= sin(2*temp_theta[nx])
+                    end
+                    f[s_chi_layer] = temp_f
+                    temp_f = D1 * temp_theta
+                    for nx = 1:(pSolver.N_grid)
+                        f[s_chi_layer[nx]] *= temp_f[nx]
+                    end
+                    temp_f = D2 * temp_chi
+                    for nx = 1:(pSolver.N_grid)
+                        f[s_chi_layer[nx]] += temp_f[nx] * sin(temp_theta[nx])^2
+                    end
                 end
-                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                f[s_chi_layer] = pStackup.Dr[layer] * (D1 * temp_f)
                 # nonlinear term
                 if !pStackup.is_N[layer]
                     for nx = 1:(pSolver.N_grid)
@@ -609,11 +651,11 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     f[s_theta_layer[pSolver.bc_idx[pStackup.num_layer==1 ? 2 : 1]]] =
                         pSolver.neumann[2]' * temp_theta
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[pSolver.bc_idx[pStackup.num_layer==1 ? 2 : 1]]] =
-                            (2 / pStackup.l[layer]) * pSolver.neumann[2]' * temp_chi -
-                            qtilde[2]
-                        #f[s_chi_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
-                        #    pSolver.dirichlet[2]' * temp_chi
+                        #f[s_chi_layer[pSolver.bc_idx[pStackup.num_layer==1 ? 2 : 1]]] =
+                        #    (2 / pStackup.l[layer]) * pSolver.neumann[2]' * temp_chi -
+                        #        qtilde[2]
+                        f[s_chi_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
+                            pSolver.dirichlet[2]' * temp_chi
                     end
                 end
                 # if layer is infinite-thickness, no vacuum boundary condition
@@ -676,11 +718,11 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         chi_left,
                         pStackup.Z[layer-1],
                         pSolver,
-                    )
+                    )# * 1e10
                     # scale by 1/sqrt(gamma) to improve condition number
-                    if pStackup.gamma[layer-1] != 0
-                        bc ./= sqrt(pStackup.gamma[layer-1])
-                    end
+                    #if pStackup.gamma[layer-1] != 0
+                    #    bc ./= sqrt(pStackup.gamma[layer-1])
+                    #end
                     # normally, we put the transparency condition on the second to last row,
                     # but for the final layer, we put the vacuum condition on the second-to-last
                     # row in case it's not required (e.g. in the case of Rational Chebyshev basis
