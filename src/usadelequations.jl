@@ -517,28 +517,12 @@ Applies ``\\hat{\\Theta}`` differential equation
             if pStackup.jdir == :normal
                 # nonlinear diffusive term first
                 chebyshev_values!(temp_theta, pSolver.dct_c2g)
-                if pSolver.use_spectral
-                    for nx = 1:(pSolver.N_grid)
-                        qx = temp_dchi[nx]
-                        temp_f[nx] = sin(temp_theta[nx])^2 * qx
-                    end
-                    chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                    f[s_chi_layer] = pStackup.Dr[layer] * (D1 * temp_f)
-                else
-                    temp_f = D1 * temp_chi
-                    for nx = 1:(pSolver.N_grid)
-                        temp_f[nx] *= sin(2*temp_theta[nx])
-                    end
-                    f[s_chi_layer] = temp_f
-                    temp_f = D1 * temp_theta
-                    for nx = 1:(pSolver.N_grid)
-                        f[s_chi_layer[nx]] *= temp_f[nx]
-                    end
-                    temp_f = D2 * temp_chi
-                    for nx = 1:(pSolver.N_grid)
-                        f[s_chi_layer[nx]] += temp_f[nx] * sin(temp_theta[nx])^2
-                    end
+                for nx = 1:(pSolver.N_grid)
+                    qx = temp_dchi[nx]
+                    temp_f[nx] = sin(temp_theta[nx])^2 * qx
                 end
+                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                f[s_chi_layer] = pStackup.Dr[layer] * (D1 * temp_f)
                 # nonlinear term
                 if !pStackup.is_N[layer]
                     for nx = 1:(pSolver.N_grid)
