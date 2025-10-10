@@ -230,22 +230,22 @@ function generate_uinit(
         end
     end
     # heuristic to estimate enhancement of delta based on thickness of layer and boundary transparency
-    #delta_bulk_unproximitized = delta_bulk[:]
-    #for layer = 2:(pStackup.num_layer-1)
-    #    delta_bulk[layer] = 0
-    #    w = 0
-    #    for i = -1:1
-    #        # if length of layer is much larger than coherence length, then increasing
-    #        # length should not change amount of proximitization, so we roll off weighting
-    #        # at 1 coherence length. if length is very small, then the effect of
-    #        # proximitization will be small, so weight less strongly.
-    #        w_i = pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
-    #        g_i = i == 0 ? 1 : 1/(2 + pStackup.gamma[layer+(i==-1 ? -1 : 0)])
-    #        w += g_i * w_i
-    #        delta_bulk[layer] += w_i * g_i * delta_bulk_unproximitized[layer+i]
-    #    end
-    #    delta_bulk[layer] /= w
-    #end
+    delta_bulk_unproximitized = delta_bulk[:]
+    for layer = 2:(pStackup.num_layer-1)
+        delta_bulk[layer] = 0
+        w = 0
+        for i = -1:1
+            # if length of layer is much larger than coherence length, then increasing
+            # length should not change amount of proximitization, so we roll off weighting
+            # at 1 coherence length. if length is very small, then the effect of
+            # proximitization will be small, so weight less strongly.
+            w_i = pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
+            g_i = i == 0 ? 1 : 1/(2 + pStackup.gamma[layer+(i==-1 ? -1 : 0)])
+            w += g_i * w_i
+            delta_bulk[layer] += w_i * g_i * delta_bulk_unproximitized[layer+i]
+        end
+        delta_bulk[layer] /= w
+    end
     if pSolver.use_spectral
         x_n = chebyshev_nodes(pSolver.N_grid)
     else
@@ -323,7 +323,7 @@ function generate_uinit(
         end
         # assume phi = chi and dchi = q.
         if delta_bulk[layer] == 0
-            q_layer = j / (pStackup.Dr[layer] * pStackup.Nr[layer] / (8 * t^2))
+            q_layer = 0
         else
             q_layer =
                 j / (

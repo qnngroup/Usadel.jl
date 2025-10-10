@@ -322,6 +322,10 @@ struct SolverParameters
             D1 =
                 (N_grid - 1) / 2 .*
                 spdiagm(N_grid, N_grid, -1 => -0.5*ones(N_grid-1), 1 => 0.5*ones(N_grid-1))
+            # add extra rows at top and bottom with neumann operators
+            # these get overwritten by the boundary conditions in most cases,
+            # but in the nonlinear diffusion equation for chi, this is important
+            # so that repeated application of D1 is still accurate.
             D1[1, 1:3] = (N_grid - 1) / 2 .* [-1.5; 2; -0.5]
             D1[end, (end-2):end] = (N_grid - 1) / 2 .* [0.5; -2; 1.5]
             D2 =
@@ -332,6 +336,8 @@ struct SolverParameters
                     0 => -2*ones(N_grid),
                     1 => ones(N_grid-1),
                 )
+            # add extra rows at top and bottom with second derivative boundary operators
+            # this is not particularly useful actually so probably could be removed.
             D2[1, 1:4] = ((N_grid - 1) / 2)^2 .* [2; -5; 4; -1]
             D2[end, (end-3):end] = ((N_grid - 1) / 2)^2 .* [-1; 4; -5; 2]
             # conversion operators (don't do anything for finite difference)
