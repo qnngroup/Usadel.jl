@@ -520,9 +520,6 @@ Applies ``\\hat{\\Theta}`` differential equation
                 if pSolver.use_spectral
                     for nx = 1:(pSolver.N_grid)
                         qx = temp_dchi[nx]
-                        #if (layer == 1) | (layer == pStackup.num_layer)
-                        #    qx += qtilde[layer == 1 ? 1 : 2]
-                        #end
                         temp_f[nx] = sin(temp_theta[nx])^2 * qx
                     end
                     chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
@@ -651,10 +648,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     f[s_theta_layer[pSolver.bc_idx[pStackup.num_layer==1 ? 2 : 1]]] =
                         pSolver.neumann[2]' * temp_theta
                     if pStackup.jdir == :normal
-                        #f[s_chi_layer[pSolver.bc_idx[pStackup.num_layer==1 ? 2 : 1]]] =
-                        #    (2 / pStackup.l[layer]) * pSolver.neumann[2]' * temp_chi -
-                        #        qtilde[2]
-                        f[s_chi_layer[end-(pStackup.num_layer==1 ? 0 : 1)]] =
+                        f[s_chi_layer[pSolver.bc_idx[pStackup.num_layer==1 ? 2 : 1]]] =
                             pSolver.dirichlet[2]' * temp_chi
                     end
                 end

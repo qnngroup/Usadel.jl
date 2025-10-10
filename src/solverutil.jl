@@ -140,13 +140,12 @@ end
         left_bulk::Float64,
         extremum_bulk::Float64,
         right_bulk::Float64,
-        width::Float64,
         x_n::Vector{Float64},
     )::Vector{Float64}
 
 Helper for [generate\\_uinit](@ref) used to smoothly interpolate variables between
 estimated bulk and interfacial values. Generates values of 2nd-order interpolating
-polynomial that takes on the values left (-width) and right (width) and extremum.
+polynomial that takes on the values left (x=-1) and right (x=1) and extremum.
 """
 function _quad_interpolate(
     left_bulk::Float64,
@@ -157,8 +156,6 @@ function _quad_interpolate(
     left = left_bulk
     right = right_bulk
     extremum = extremum_bulk
-    b = (right - left) / 2
-    b0 = left + right - 2 * extremum
     # if extremum is between left/right endpoints, just set it to the endpoint it's closer to
     if (extremum > min(left, right)) & (extremum < max(left, right))
         if abs(extremum - min(left, right)) > abs(extremum - max(left, right))
@@ -167,10 +164,12 @@ function _quad_interpolate(
             extremum = max(left, right)
         end
     end
-    if (abs(extremum - left) < 1e-12) | (abs(extremum - right) < 1e-12)
+    b = (right - left) / 2
+    b0 = left + right - 2 * extremum
+    if (abs(extremum - left) < 1e-9) | (abs(extremum - right) < 1e-9)
         a = b0 / 4
     else
-        if extremum > max(left, right)
+        if extremum < min(left, right)
             a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
         else
             a = (b0 + sqrt(b0^2 - 4 * b^2)) / 4
@@ -181,7 +180,13 @@ function _quad_interpolate(
     else
         c = extremum + b^2 / (4a)
     end
-    return a * (x_n .^ 2) .+ b * x_n .+ c
+    p = a * (x_n .^ 2) .+ b * x_n .+ c
+    if any(x -> x > 2, p) | any(x -> x < 0, p)
+        println("left = ", left, ", right = ", right, ", extremum = ", extremum)
+        println("a = ", a, ", b = ", b, ", c = ", c)
+        println("p = ", p)
+    end
+    return p
 end
 
 """
@@ -225,22 +230,22 @@ function generate_uinit(
         end
     end
     # heuristic to estimate enhancement of delta based on thickness of layer and boundary transparency
-    delta_bulk_unproximitized = delta_bulk[:]
-    for layer = 2:(pStackup.num_layer-1)
-        delta_bulk[layer] = 0
-        w = 0
-        for i = -1:1
-            # if length of layer is much larger than coherence length, then increasing
-            # length should not change amount of proximitization, so we roll off weighting
-            # at 1 coherence length. if length is very small, then the effect of
-            # proximitization will be small, so weight less strongly.
-            w_i = pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
-            g_i = i == 0 ? 1 : 1/(2 + pStackup.gamma[layer+(i==-1 ? -1 : 0)])
-            w += g_i * w_i
-            delta_bulk[layer] += w_i * g_i * delta_bulk_unproximitized[layer+i]
-        end
-        delta_bulk[layer] /= w
-    end
+    #delta_bulk_unproximitized = delta_bulk[:]
+    #for layer = 2:(pStackup.num_layer-1)
+    #    delta_bulk[layer] = 0
+    #    w = 0
+    #    for i = -1:1
+    #        # if length of layer is much larger than coherence length, then increasing
+    #        # length should not change amount of proximitization, so we roll off weighting
+    #        # at 1 coherence length. if length is very small, then the effect of
+    #        # proximitization will be small, so weight less strongly.
+    #        w_i = pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
+    #        g_i = i == 0 ? 1 : 1/(2 + pStackup.gamma[layer+(i==-1 ? -1 : 0)])
+    #        w += g_i * w_i
+    #        delta_bulk[layer] += w_i * g_i * delta_bulk_unproximitized[layer+i]
+    #    end
+    #    delta_bulk[layer] /= w
+    #end
     if pSolver.use_spectral
         x_n = chebyshev_nodes(pSolver.N_grid)
     else
@@ -294,36 +299,50 @@ function generate_uinit(
         end
     end
     phase = 0
+    j =
+        pStackup.Dr[1] * pStackup.Nr[1] * q * delta_bulk[1] / (4 * t) *
+        tanh(delta_bulk[1] / (2 * t))
     for layer = 1:pStackup.num_layer
         # interpolate theta
         for ne = 1:pSolver.N_energy
             theta[:, ne, layer] = _quad_interpolate(
-                theta_intf[2, layer, ne],
-                theta_approx(delta_bulk[layer], omega_n[ne]),
-                theta_intf[1, layer+1, ne],
+                max(theta_intf[2, layer, ne], 0),
+                max(theta_approx(delta_bulk[layer], omega_n[ne]), 0),
+                max(theta_intf[1, layer+1, ne], 0),
                 isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
             )
         end
         # interpolate delta 
         if !pStackup.is_N[layer]
             delta[:, layer] = _quad_interpolate(
-                delta_intf[2, layer],
-                delta_bulk[layer],
-                delta_intf[1, layer+1],
+                max(delta_intf[2, layer], 0),
+                max(delta_bulk[layer], 0),
+                max(delta_intf[1, layer+1], 0),
                 isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
             )
         end
         # assume phi = chi and dchi = q.
-        if isinf(pStackup.l[layer]) | (pStackup.is_N[layer])
+        if delta_bulk[layer] == 0
+            q_layer = j / (pStackup.Dr[layer] * pStackup.Nr[layer] / (8 * t^2))
+        else
+            q_layer =
+                j / (
+                    pStackup.Dr[layer] * pStackup.Nr[layer] * delta_bulk[layer] / (4 * t) *
+                    tanh(delta_bulk[layer] / (2 * t))
+                )
+        end
+        if isinf(pStackup.l[layer])
             phi[:, layer] = phase * ones(pSolver.N_grid)
         else
-            phi[:, layer] = phase .+ (x_n .+ 1) * (pStackup.l[layer] / 2) * q
-            phase += pStackup.l[layer] * q
+            phi[:, layer] = phase .+ (x_n .+ 1) * (pStackup.l[layer] / 2) * q_layer
+            phase += pStackup.l[layer] * q_layer
         end
         for ne = 1:pSolver.N_energy
             chi[:, ne, layer] = phi[:, layer]
         end
     end
+    chi[:, :, :] .-= chi[end, 1, end]
+    phi[:, :] .-= phi[end, end]
     return generate_uhat(delta, phi, theta, chi, pSolver, pStackup)
 end
 
