@@ -322,6 +322,8 @@ struct SolverParameters
             D1 =
                 (N_grid - 1) / 2 .*
                 spdiagm(N_grid, N_grid, -1 => -0.5*ones(N_grid-1), 1 => 0.5*ones(N_grid-1))
+            D1[1, 1:3] = (N_grid - 1) / 2 .* [-1.5; 2; -0.5]
+            D1[end, (end-2):end] = (N_grid - 1) / 2 .* [0.5; -2; 1.5]
             D2 =
                 ((N_grid - 1) / 2)^2 .* spdiagm(
                     N_grid,
@@ -330,6 +332,8 @@ struct SolverParameters
                     0 => -2*ones(N_grid),
                     1 => ones(N_grid-1),
                 )
+            D2[1, 1:4] = ((N_grid - 1) / 2)^2 .* [2; -5; 4; -1]
+            D2[end, (end-3):end] = ((N_grid - 1) / 2)^2 .* [-1; 4; -5; 2]
             # conversion operators (don't do anything for finite difference)
             S0 = sparse(1.0I, N_grid, N_grid)
             S1S0 = sparse(1.0I, N_grid, N_grid)
