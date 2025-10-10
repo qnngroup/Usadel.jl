@@ -160,13 +160,13 @@ function _quad_interpolate(
     b = (right - left) / 2
     b0 = left + right - 2 * extremum
     # if extremum is between left/right endpoints, just set it to the endpoint it's closer to
-    #if (extremum > min(left, right)) & (extremum < max(left, right))
-    #    if abs(extremum - min(left, right)) > abs(extremum - max(left, right))
-    #        extremum = min(left, right)
-    #    else
-    #        extremum = max(left, right)
-    #    end
-    #end
+    if (extremum > min(left, right)) & (extremum < max(left, right))
+        if abs(extremum - min(left, right)) > abs(extremum - max(left, right))
+            extremum = min(left, right)
+        else
+            extremum = max(left, right)
+        end
+    end
     if (abs(extremum - left) < 1e-12) | (abs(extremum - right) < 1e-12)
         a = b0 / 4
     else
@@ -224,82 +224,92 @@ function generate_uinit(
                 1.764 * pStackup.Tr[layer] * tanh(1.74 * sqrt(1 / t_eff - 1))
         end
     end
+    # heuristic to estimate enhancement of delta based on thickness of layer and boundary transparency
+    delta_bulk_unproximitized = delta_bulk[:]
+    for layer = 2:(pStackup.num_layer-1)
+        delta_bulk[layer] = 0
+        w = 0
+        for i = -1:1
+            # if length of layer is much larger than coherence length, then increasing
+            # length should not change amount of proximitization, so we roll off weighting
+            # at 1 coherence length. if length is very small, then the effect of
+            # proximitization will be small, so weight less strongly.
+            w_i = pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
+            g_i = i == 0 ? 1 : 1/(2 + pStackup.gamma[layer+(i==-1 ? -1 : 0)])
+            w += g_i * w_i
+            delta_bulk[layer] += w_i * g_i * delta_bulk_unproximitized[layer+i]
+        end
+        delta_bulk[layer] /= w
+    end
     if pSolver.use_spectral
         x_n = chebyshev_nodes(pSolver.N_grid)
     else
         x_n = collect(range(-1, 1, pSolver.N_grid))
     end
-    theta_intf = zeros(2, pSolver.N_energy)
-    delta_intf = zeros(2)
-    phase = 0
-    for layer = 1:pStackup.num_layer
-        interface_layers =
-            [[max(layer - 1, 1), layer], [layer, min(layer + 1, pStackup.num_layer)]]
-        # from Martinis
-        for interface = 1:2
-            layers = interface_layers[interface]
-            if pStackup.Tr[layers[1]] > pStackup.Tr[layers[2]]
-                s_layer = layers[1]
-                n_layer = layers[2]
-            else
-                s_layer = layers[2]
-                n_layer = layers[1]
-            end
-            dn_s = pStackup.l[s_layer] * pStackup.Nr[s_layer]
-            dn_n = pStackup.l[n_layer] * pStackup.Nr[n_layer]
+    theta_intf = zeros(2, pStackup.num_layer + 1, pSolver.N_energy)
+    delta_intf = zeros(2, pStackup.num_layer + 1)
+    for interface = 1:(pStackup.num_layer+1)
+        if (interface == 1) || (interface == pStackup.num_layer + 1)
             # just use the bulk value for the exterior/vacuum interfaces
-            if (layer == 1 && interface == 1) ||
-               (layer == pStackup.num_layer && interface == 2)
-                delta_intf[interface] = delta_bulk[layer]
-                for ne = 1:pSolver.N_energy
-                    theta_intf[interface, ne] = theta_approx(delta_bulk[layer], omega_n[ne])
-                end
-            else
-                gamma_idx = interface == 1 ? layer - 1 : layer
-                # heuristic for estimating value of delta at the interface based on
-                # the bulk value of delta on either side as well as the transparency
-                # of the interface.
-                a = 1 - 1 / (2 + pStackup.gamma[gamma_idx])
-                delta_intf[interface] =
-                    a * delta_bulk[s_layer] + (1 - a) * delta_bulk[n_layer]
-                if delta_intf[interface] == 0
-                    # small offset that will make Theta nonzero, otherwise solver struggles to converge
-                    delta_intf[interface] = 1e-6
-                end
-                tau =
-                    pStackup.Nr[layers[1]] / pStackup.gamma[gamma_idx] *
-                    (1 / dn_s + 1 / dn_n)
-                for ne = 1:pSolver.N_energy
-                    theta_intf[interface, ne] =
-                        theta_approx(delta_intf[interface], omega_n[ne])
-                    if isinf(pStackup.l[layers[interface]])
-                        a = 1
-                    else
-                        a =
-                            pStackup.l[layers[interface]] * pStackup.Nr[layers[interface]] /
-                            (dn_s + dn_n)
-                    end
-                    theta_intf[interface, ne] *= 1 - a / (1 + omega_n[ne] / tau)
-                end
+            layer = (interface == 1) ? 1 : pStackup.num_layer
+            delta_intf[:, interface] .= delta_bulk[layer]
+            for ne = 1:pSolver.N_energy
+                theta_intf[:, interface, ne] .= theta_approx(delta_bulk[layer], omega_n[ne])
+            end
+        else
+            left_layer = interface - 1
+            right_layer = interface
+            hi_tc_layer = left_layer
+            lo_tc_layer = right_layer
+            if pStackup.Tr[hi_tc_layer] < pStackup.Tr[lo_tc_layer]
+                hi_tc_layer, lo_tc_layer = lo_tc_layer, hi_tc_layer
+            end
+            # layer to left exists and layer to right exists (i.e. neither interface is vacuum)
+            # roughly approximate solution to KL boundary conditions
+            sigma_l = pStackup.Nr[left_layer] * pStackup.Dr[left_layer]
+            sigma_r = pStackup.Nr[right_layer] * pStackup.Dr[right_layer]
+            gamma = pStackup.gamma[left_layer]# * sigma_l
+            # heuristic for estimating value of delta at the interface based on
+            # the bulk value of delta on either side as well as the transparency
+            # of the interface.
+            a = 1 - 1 / (2 + gamma)
+            a = (1 + gamma) / (2 + gamma)
+            delta_intf[:, interface] .=
+                a * delta_bulk[hi_tc_layer] + (1 - a) * delta_bulk[lo_tc_layer]
+            # estimate Theta
+            for ne = 1:pSolver.N_energy
+                theta_l_bulk = theta_approx(delta_bulk[left_layer], omega_n[ne])
+                theta_r_bulk = theta_approx(delta_bulk[right_layer], omega_n[ne])
+                theta_intf[1, interface, ne] =
+                    (
+                        theta_l_bulk*sigma_l +
+                        theta_r_bulk*sigma_r +
+                        gamma * sigma_l * sigma_r * theta_l_bulk
+                    ) / (sigma_l + sigma_r + gamma * sigma_l * sigma_r)
+                theta_intf[2, interface, ne] =
+                    theta_r_bulk +
+                    (theta_l_bulk*sigma_l - theta_r_bulk*sigma_l) /
+                    (sigma_l + sigma_r + gamma * sigma_l * sigma_r)
             end
         end
+    end
+    phase = 0
+    for layer = 1:pStackup.num_layer
         # interpolate theta
         for ne = 1:pSolver.N_energy
             theta[:, ne, layer] = _quad_interpolate(
-                theta_approx(delta_intf[1], omega_n[ne]),
-                #theta_intf[1, ne],
+                theta_intf[2, layer, ne],
                 theta_approx(delta_bulk[layer], omega_n[ne]),
-                #theta_intf[2, ne],
-                theta_approx(delta_intf[2], omega_n[ne]),
+                theta_intf[1, layer+1, ne],
                 isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
             )
         end
         # interpolate delta 
         if !pStackup.is_N[layer]
             delta[:, layer] = _quad_interpolate(
-                delta_intf[1],
+                delta_intf[2, layer],
                 delta_bulk[layer],
-                delta_intf[2],
+                delta_intf[1, layer+1],
                 isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
             )
         end
