@@ -522,7 +522,7 @@ Applies ``\\hat{\\Theta}`` differential equation
                     temp_f[nx] = sin(temp_theta[nx])^2 * qx
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                f[s_chi_layer] = pStackup.Dr[layer] * (D1 * temp_f)
+                f[s_chi_layer] = pStackup.Dr[layer] * (pSolver.S1 * D1 * temp_f)
                 # nonlinear term
                 if !pStackup.is_N[layer]
                     for nx = 1:(pSolver.N_grid)
@@ -533,7 +533,7 @@ Applies ``\\hat{\\Theta}`` differential equation
                             sin(temp_theta[nx])
                     end
                     chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                    temp_f = pSolver.S0 * temp_f
+                    temp_f = pSolver.S1S0 * temp_f
                     f[s_chi_layer] += temp_f
                 end
                 # condition
@@ -851,7 +851,7 @@ function f_usadel(
     temp_2 = similar(temp_f)
     temp_3 = similar(temp_f)
     f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    #f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    #f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     return f
 end

@@ -542,6 +542,7 @@ function jf_approx_diffusion(
                 chebyshev_values!(temp_dchi, pSolver.dct_c2g)
                 chebyshev_values!(temp_d2chi, pSolver.dct_c2g)
             end
+            # first diffusion equation, Theta dependence
             for nx = 1:(pSolver.N_grid)
                 qx = q
                 if pStackup.jdir == :normal
@@ -567,6 +568,7 @@ function jf_approx_diffusion(
                 Jf[s_theta_layer, s_theta_layer] = pStackup.Dr[layer] * D2 + spdiagm(temp_f)
             end
             if pStackup.jdir == :normal
+                # first diffusion equation, Chi dependence
                 for nx = 1:(pSolver.N_grid)
                     temp_f[nx] = temp_dchi[nx] * sin(2 * temp_theta[nx])
                 end
@@ -583,7 +585,7 @@ function jf_approx_diffusion(
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
                 Jf[s_theta_layer, s_chi_layer] +=
                     pSolver.S1S0 * mult(temp_f, mult_bandlimit, 0)
-                #
+                # second diffusion equation, Theta dependence
                 for nx = 1:(pSolver.N_grid)
                     temp_f[nx] =
                         2 *
@@ -591,31 +593,50 @@ function jf_approx_diffusion(
                         cos(2 * temp_theta[nx]) *
                         temp_dtheta[nx] *
                         temp_dchi[nx]
-                    temp_f[nx] =
+                    temp_f[nx] +=
                         pStackup.Dr[layer] * sin(2 * temp_theta[nx]) * temp_d2chi[nx]
+                    temp_f[nx] +=
+                        2 *
+                        uhat[s_delta_layer[nx]] *
+                        sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
+                        cos(temp_theta[nx])
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
                 Jf[s_chi_layer, s_theta_layer] =
-                    pSolver.S0 * mult(temp_f, mult_bandlimit, 0)
+                    pSolver.S1S0 * mult(temp_f, mult_bandlimit, 0)
                 for nx = 1:(pSolver.N_grid)
                     temp_f[nx] =
                         pStackup.Dr[layer] * sin(2 * temp_theta[nx]) * temp_dchi[nx]
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                Jf[s_chi_layer, s_theta_layer] += mult(temp_f, mult_bandlimit, 1) * D1
-                #
+                Jf[s_chi_layer, s_theta_layer] +=
+                    pSolver.S1 * mult(temp_f, mult_bandlimit, 1) * D1
+                # second diffusion equation, Chi dependence
                 for nx = 1:(pSolver.N_grid)
                     temp_f[nx] =
-                        pStackup.Dr[layer] * sin(2 * temp_theta[nx]) * temp_dchi[nx]
+                        -2 *
+                        uhat[s_delta_layer[nx]] *
+                        cos(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
+                        sin(temp_theta[nx])
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                Jf[s_chi_layer, s_chi_layer] = mult(temp_f, mult_bandlimit, 1) * D1
+                Jf[s_chi_layer, s_chi_layer] =
+                    pSolver.S1S0 * mult(temp_f, mult_bandlimit, 0)
+                for nx = 1:(pSolver.N_grid)
+                    temp_f[nx] =
+                        pStackup.Dr[layer] * sin(2 * temp_theta[nx]) * temp_dtheta[nx]
+                end
+                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                Jf[s_chi_layer, s_chi_layer] +=
+                    pSolver.S1 * mult(temp_f, mult_bandlimit, 1) * D1
                 for nx = 1:(pSolver.N_grid)
                     temp_f[nx] = pStackup.Dr[layer] * sin(temp_theta[nx])^2
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                Jf[s_chi_layer, s_theta_layer] +=
-                    pSolver.luS1 \ (mult(temp_f, mult_bandlimit, 2) * D2)
+                Jf[s_chi_layer, s_chi_layer] += mult(temp_f, mult_bandlimit, 2) * D2
+                # condition
+                Jf[s_chi_layer, s_chi_layer] *= omega_n
+                Jf[s_chi_layer, s_theta_layer] *= omega_n
             end
         end
     end

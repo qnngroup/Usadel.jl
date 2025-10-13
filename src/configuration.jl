@@ -155,8 +155,10 @@ struct SolverParameters
     D2::SparseMatrixCSC{Float64,Int} # Ultraspherical laplacian
     D2rc::SparseMatrixCSC{Float64,Int} # D2 with chain rule for Rational Chebyshev coordinate remapping
     S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (C0) -> Ultraspherical 1 (C1) conversion matrix
+    S1::SparseMatrixCSC{Float64,Int} # Ultraspherical 1 (C1) -> Ultraspherical 2 (C2) conversion matrix
     S1S0::SparseMatrixCSC{Float64,Int} # Chebyshev T (C0) -> Ultraspherical 2 (C2) conversion matrix
     luS0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S0
+    luS1::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S1
     luS1S0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64} # LU factors of S1S0
     # separate DCT plans for grid<->coeff transforms. They're identical on extrema grid,
     # but for roots grid it's necessary to distinguish them. Type is overloaded to allow
@@ -285,7 +287,8 @@ struct SolverParameters
             D2 = diff(N_grid, 2)
             # conversion operators
             S0 = sconv(N_grid, 0)
-            S1S0 = sconv(N_grid, 1) * sconv(N_grid, 0)
+            S1 = sconv(N_grid, 1)
+            S1S0 = S1 * S0
             # multiplication operators for Rational Chebyshev coordinate transformation
             # here we assume L = 1 for x = (z-L)/(z+L) mapping, which should be reasonable
             # since z is normalized in units of xi, so the unknowns should vary over that
@@ -342,6 +345,7 @@ struct SolverParameters
             D2[end, (end-3):end] = ((N_grid - 1) / 2)^2 .* [-1; 4; -5; 2]
             # conversion operators (don't do anything for finite difference)
             S0 = sparse(1.0I, N_grid, N_grid)
+            S1 = sparse(1.0I, N_grid, N_grid)
             S1S0 = sparse(1.0I, N_grid, N_grid)
             # multiplication operators for Rational Chebyshev coordinate transformation
             # finite difference solver doesn't support infinte-thickness layers, so this doesn't matter
@@ -368,8 +372,10 @@ struct SolverParameters
             D2,
             D2rc,
             S0,
+            S1,
             S1S0,
             lu(S0),
+            lu(S1),
             lu(S1S0),
             pDCTg2c,
             pDCTc2g,
