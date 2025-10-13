@@ -851,7 +851,7 @@ function f_usadel(
     temp_2 = similar(temp_f)
     temp_3 = similar(temp_f)
     f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    #f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    #f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     return f
 end

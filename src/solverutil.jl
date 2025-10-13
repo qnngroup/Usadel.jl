@@ -181,11 +181,6 @@ function _quad_interpolate(
         c = extremum + b^2 / (4a)
     end
     p = a * (x_n .^ 2) .+ b * x_n .+ c
-    if any(x -> x > 2, p) | any(x -> x < 0, p)
-        println("left = ", left, ", right = ", right, ", extremum = ", extremum)
-        println("a = ", a, ", b = ", b, ", c = ", c)
-        println("p = ", p)
-    end
     return p
 end
 
@@ -481,6 +476,150 @@ function usadel_jacobian(
         theta_jacobian,
     )
     return Jf_usadel
+end
+
+"""
+    function jf_approx_diffusion(
+        uhat::Array{Float64},
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::SparseMatrixCSC{Float64,Int}
+
+Estimate jacobian for diffusion equation
+"""
+function jf_approx_diffusion(
+    uhat::Array{Float64},
+    q::Float64,
+    t::Float64,
+    mult_bandlimit::Int,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::SparseMatrixCSC{Float64,Int}
+    N = size_u(pSolver, pStackup)
+    Jf = spzeros(N, N)#sparse(Float64, I, N, N)
+    s_delta = slice_delta(pSolver, pStackup)
+    s_theta = slice_theta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        s_phi = slice_phi(pSolver, pStackup)
+        s_chi = slice_chi(pSolver, pStackup)
+    end
+    temp_theta = zeros(pSolver.N_grid)
+    temp_dtheta = zeros(pSolver.N_grid)
+    temp_chi = zeros(pSolver.N_grid)
+    temp_dchi = zeros(pSolver.N_grid)
+    temp_d2chi = zeros(pSolver.N_grid)
+    temp_f = zeros(pSolver.N_grid)
+    for ne = 1:(pSolver.N_energy)
+        omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
+        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+        if pStackup.jdir == :normal
+            s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+        end
+        for layer = 1:(pStackup.num_layer)
+            s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+            s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
+            if pStackup.jdir == :normal
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+                s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+            end
+            D2 =
+                isinf(pStackup.l[layer]) ? pSolver.D2rc :
+                (2 / pStackup.l[layer])^2 * pSolver.D2
+            D1 =
+                isinf(pStackup.l[layer]) ? ((layer == 1 ? -1 : 1) * pSolver.D1rc) :
+                (2 / pStackup.l[layer]) * pSolver.D1
+            temp_theta = uhat[s_theta_layer]
+            temp_dtheta = pSolver.luS0 \ (D1 * temp_theta)
+            chebyshev_values!(temp_theta, pSolver.dct_c2g)
+            chebyshev_values!(temp_dtheta, pSolver.dct_c2g)
+            if pStackup.jdir == :normal
+                temp_chi = uhat[s_chi_layer]
+                temp_dchi = pSolver.luS0 \ (D1 * temp_chi)
+                temp_d2chi = pSolver.luS1S0 \ (D2 * temp_chi)
+                chebyshev_values!(temp_chi, pSolver.dct_c2g)
+                chebyshev_values!(temp_dchi, pSolver.dct_c2g)
+                chebyshev_values!(temp_d2chi, pSolver.dct_c2g)
+            end
+            for nx = 1:(pSolver.N_grid)
+                qx = q
+                if pStackup.jdir == :normal
+                    qx = temp_dchi[nx]
+                end
+                temp_f[nx] = -2 * omega_n * cos(temp_theta[nx])
+                temp_f[nx] -= pStackup.Dr[layer] * qx^2 * cos(2 * temp_theta[nx])
+                if pStackup.jdir == :normal
+                    temp_f[nx] -=
+                        2 *
+                        uhat[s_delta_layer[nx]] *
+                        cos(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
+                        sin(temp_theta[nx])
+                else
+                    temp_f[nx] -= 2 * uhat[s_delta_layer[nx]] * sin(temp_theta[nx])
+                end
+            end
+            chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+            if pSolver.use_spectral
+                Jf[s_theta_layer, s_theta_layer] =
+                    pStackup.Dr[layer] * D2 + pSolver.S1S0 * mult(temp_f, mult_bandlimit, 0)
+            else
+                Jf[s_theta_layer, s_theta_layer] = pStackup.Dr[layer] * D2 + spdiagm(temp_f)
+            end
+            if pStackup.jdir == :normal
+                for nx = 1:(pSolver.N_grid)
+                    temp_f[nx] = temp_dchi[nx] * sin(2 * temp_theta[nx])
+                end
+                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                Jf[s_theta_layer, s_chi_layer] =
+                    -pStackup.Dr[layer] * pSolver.S1 * mult(temp_f, mult_bandlimit, 1) * D1
+                for nx = 1:(pSolver.N_grid)
+                    temp_f[nx] =
+                        2 *
+                        uhat[s_delta_layer[nx]] *
+                        sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
+                        cos(temp_theta[nx])
+                end
+                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                Jf[s_theta_layer, s_chi_layer] +=
+                    pSolver.S1S0 * mult(temp_f, mult_bandlimit, 0)
+                #
+                for nx = 1:(pSolver.N_grid)
+                    temp_f[nx] =
+                        2 *
+                        pStackup.Dr[layer] *
+                        cos(2 * temp_theta[nx]) *
+                        temp_dtheta[nx] *
+                        temp_dchi[nx]
+                    temp_f[nx] =
+                        pStackup.Dr[layer] * sin(2 * temp_theta[nx]) * temp_d2chi[nx]
+                end
+                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                Jf[s_chi_layer, s_theta_layer] =
+                    pSolver.S0 * mult(temp_f, mult_bandlimit, 0)
+                for nx = 1:(pSolver.N_grid)
+                    temp_f[nx] =
+                        pStackup.Dr[layer] * sin(2 * temp_theta[nx]) * temp_dchi[nx]
+                end
+                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                Jf[s_chi_layer, s_theta_layer] += mult(temp_f, mult_bandlimit, 1) * D1
+                #
+                for nx = 1:(pSolver.N_grid)
+                    temp_f[nx] =
+                        pStackup.Dr[layer] * sin(2 * temp_theta[nx]) * temp_dchi[nx]
+                end
+                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                Jf[s_chi_layer, s_chi_layer] = mult(temp_f, mult_bandlimit, 1) * D1
+                for nx = 1:(pSolver.N_grid)
+                    temp_f[nx] = pStackup.Dr[layer] * sin(temp_theta[nx])^2
+                end
+                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                Jf[s_chi_layer, s_theta_layer] +=
+                    pSolver.luS1 \ (mult(temp_f, mult_bandlimit, 2) * D2)
+            end
+        end
+    end
+    return Jf
 end
 
 """

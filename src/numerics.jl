@@ -67,9 +67,25 @@ Chebyshev ``T`` coefficients given by `ahat` where ``N`` is the number of elemen
 function mult(ahat::Vector{Float64}, m::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
     N = length(ahat)
     M = spzeros(N, N)
+    m = min(m, N)
     a = ahat[:]
     for k = 0:(lambda-1)
         a = sconv(N, k) * a
+    end
+    if lambda == 0
+        # unlabeled eqn. after 2.7
+        # Toeplitz part
+        for k = 0:(m-1)
+            M += 1/2 * spdiagm(N, N, k => a[k+1]*ones(N-k))
+            M += 1/2 * spdiagm(N, N, -k => a[k+1]*ones(N-k))
+        end
+        # almost Hankel part
+        for r = 2:m
+            for j = 0:(r-2)
+                M[r-j, j+1] += 1/2 * a[r]
+            end
+        end
+        return M
     end
     for j = 0:(N-1)
         for k = 0:(N-1)
