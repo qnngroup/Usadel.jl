@@ -59,21 +59,23 @@ function solve_usadel_matsubara(
     )
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, Tinv_theta, current_peak, converged
+        local Tinv_usadel, current_peak, converged
         current_peak = 0
         # generate initial guess
         uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
         # create preconditioner
         if pSolver.pJFNK.matrix_free
-            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
-            Jf_usadel = usadel_jacobian(Jf_theta, pSolver, pStackup)
-            Tinv_usadel = lu(Jf_usadel)
-            Tinv_theta = lu(
-                Jf_usadel[slice_theta(pSolver, pStackup), slice_theta(pSolver, pStackup)],
+            Jf_usadel = jf_approx(
+                uinit,
+                0.5*(qlist[end] + qlist[1]),
+                t,
+                Int(round(sqrt(pSolver.N_grid))),
+                pSolver,
+                pStackup,
             )
+            Tinv_usadel = lu(Jf_usadel)
         else
             Tinv_usadel = lu(sparse(1.0I, 2, 2))
-            Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
