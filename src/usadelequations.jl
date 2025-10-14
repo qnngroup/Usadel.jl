@@ -246,14 +246,14 @@ Computes current conservation boundary condition.
     # loop over either side of the boundary
     for i = 1:2
         result[1] +=
-            (-1)^i *
+            (-1)^(i+1) *
             sigma[i] *
             (
                 cos(chi[i]) * dtheta[i] -
                 sin(chi[i]) * sin(theta[i]) * cos(theta[i]) * dchi[i]
             )
         result[2] +=
-            (-1)^i *
+            (-1)^(i+1) *
             sigma[i] *
             (
                 sin(chi[i]) * dtheta[i] +
@@ -292,7 +292,7 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
     #Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
     result[1] =
         cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
-    result[1] = result[1] * Iavg - gamma * dtheta[1]
+    result[1] = gamma * dtheta[1] - result[1] * Iavg
     result[2] =
         gamma * sin(theta[1]) * dchi[1] - sin(chi[2] - chi[1]) * sin(theta[2]) * Iavg
     return result
@@ -838,6 +838,6 @@ function f_usadel(
     temp_3 = similar(temp_f)
     f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    #f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     return f
 end

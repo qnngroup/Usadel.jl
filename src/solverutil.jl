@@ -704,20 +704,19 @@ function jf_approx_boundary_conditions!(
             if (layer == 1) & (!isinf(pStackup.l[layer]))
                 Jf[s_theta_layer[pSolver.bc_idx[1]], s_theta_layer] = pSolver.neumann[1]
                 if pStackup.jdir == :normal
+                    Jf[s_theta_layer[pSolver.bc_idx[1]], s_chi_layer] .= 0
                     Jf[s_chi_layer[pSolver.bc_idx[1]], s_chi_layer] =
                         (2 / pStackup.l[layer]) * pSolver.neumann[1]
+                    Jf[s_chi_layer[pSolver.bc_idx[1]], s_theta_layer] .= 0
                 end
             end
             if (layer == pStackup.num_layer) & (!isinf(pStackup.l[layer]))
-                Jf[
-                    s_theta_layer[pSolver.bc_idx[pStackup.num_layer == 1 ? 2 : 1]],
-                    s_theta_layer,
-                ] = pSolver.neumann[2]
+                bc_idx = pSolver.bc_idx[pStackup.num_layer == 1 ? 2 : 1]
+                Jf[s_theta_layer[bc_idx], s_theta_layer] = pSolver.neumann[2]
                 if pStackup.jdir == :normal
-                    Jf[
-                        s_chi_layer[pSolver.bc_idx[pStackup.num_layer == 1 ? 2 : 1]],
-                        s_chi_layer,
-                    ] = pSolver.dirichlet[2]
+                    Jf[s_theta_layer[bc_idx], s_chi_layer] .= 0
+                    Jf[s_chi_layer[bc_idx], s_chi_layer] = pSolver.dirichlet[2]
+                    Jf[s_chi_layer[bc_idx], s_theta_layer] .= 0
                 end
             end
             if pStackup.num_layer > 1
@@ -755,8 +754,8 @@ function jf_approx_boundary_conditions!(
                             sin(chi_right[1]) *
                             cos(2 * theta_right[1]) *
                             dchi_right[1] *
-                            pSolver.dirichlet[2] +
-                            sin(chi_right[1]) *
+                            pSolver.dirichlet[2] -
+                            cos(chi_right[1]) *
                             (2 / pStackup.l[layer]) *
                             pSolver.neumann[2]
                         )
@@ -765,8 +764,8 @@ function jf_approx_boundary_conditions!(
                             sin(chi_right[2]) *
                             cos(2 * theta_right[2]) *
                             dchi_right[2] *
-                            pSolver.dirichlet[1] +
-                            sin(chi_right[2]) *
+                            pSolver.dirichlet[1] -
+                            cos(chi_right[2]) *
                             (2 / pStackup.l[layer+1]) *
                             pSolver.neumann[1]
                         )
@@ -864,80 +863,59 @@ function jf_approx_boundary_conditions!(
                     s_theta_layer_left =
                         s_theta_energy[slice_greens_func_layer(pSolver, layer - 1)]
                     # enforce transparency on left interface
-                    Jf[
-                        s_theta_layer[pSolver.bc_idx[layer==pStackup.num_layer ? 2 : 1]],
-                        s_theta_layer_left,
-                    ] =
-                        2 * gamma * (2 / pStackup.l[layer-1]) * pSolver.neumann[2] +
+                    bc_idx = pSolver.bc_idx[layer==pStackup.num_layer ? 2 : 1]
+                    Jf[s_theta_layer[bc_idx], s_theta_layer_left] =
+                        gamma * (2 / pStackup.l[layer-1]) * pSolver.neumann[2] +
+                        0.5 *
                         (
                             cos(dchi_left[2] - dchi_left[1]) *
                             sin(theta_left[2]) *
                             sin(theta_left[1]) + cos(theta_left[2]) * cos(theta_left[1])
-                        ) * pSolver.dirichlet[2]
-                    Jf[
-                        s_theta_layer[pSolver.bc_idx[layer==pStackup.num_layer ? 2 : 1]],
-                        s_theta_layer,
-                    ] =
-                        -(
+                        ) *
+                        pSolver.dirichlet[2]
+                    Jf[s_theta_layer[bc_idx], s_theta_layer] =
+                        -0.5 *
+                        (
                             cos(dchi_left[2] - dchi_left[1]) *
                             cos(theta_left[2]) *
                             cos(theta_left[1]) + sin(theta_left[2]) * sin(theta_left[1])
-                        ) * pSolver.dirichlet[1]
+                        ) *
+                        pSolver.dirichlet[1]
                     if pStackup.jdir == :normal
                         s_chi_layer_left =
                             s_chi_energy[slice_greens_func_layer(pSolver, layer - 1)]
-                        Jf[
-                            s_theta_layer[pSolver.bc_idx[layer==pStackup.num_layer ? 2 :
-                                                         1]],
-                            s_chi_layer_left,
-                        ] =
-                            -sin(dchi_left[2] - dchi_left[1]) *
+                        Jf[s_theta_layer[bc_idx], s_chi_layer_left] =
+                            -0.5 *
+                            sin(dchi_left[2] - dchi_left[1]) *
                             sin(theta_left[2]) *
                             cos(theta_left[1]) *
                             pSolver.dirichlet[2]
-                        Jf[
-                            s_theta_layer[pSolver.bc_idx[layer==pStackup.num_layer ? 2 :
-                                                         1]],
-                            s_chi_layer,
-                        ] =
+                        Jf[s_theta_layer[bc_idx], s_chi_layer] =
+                            0.5 *
                             sin(dchi_left[2] - dchi_left[1]) *
                             sin(theta_left[2]) *
                             cos(theta_left[1]) *
                             pSolver.dirichlet[1]
                         # second equation (imaginary part)
-                        Jf[
-                            s_chi_layer[pSolver.bc_idx[layer==pStackup.num_layer ? 2 : 1]],
-                            s_theta_layer_left,
-                        ] =
-                            2 *
-                            gamma *
-                            cos(theta_left[1]) *
-                            dchi_left[1] *
-                            pSolver.dirichlet[2]
-                        Jf[
-                            s_chi_layer[pSolver.bc_idx[layer==pStackup.num_layer ? 2 : 1]],
-                            s_theta_layer,
-                        ] =
-                            -sin(chi_left[2] - chi_left[1]) *
+                        Jf[s_chi_layer[bc_idx], s_theta_layer_left] =
+                            gamma * cos(theta_left[1]) * dchi_left[1] * pSolver.dirichlet[2]
+                        Jf[s_chi_layer[bc_idx], s_theta_layer] =
+                            -0.5 *
+                            sin(chi_left[2] - chi_left[1]) *
                             cos(theta_left[2]) *
                             pSolver.dirichlet[1]
-                        Jf[
-                            s_chi_layer[pSolver.bc_idx[layer==pStackup.num_layer ? 2 : 1]],
-                            s_chi_layer_left,
-                        ] =
-                            2 *
+                        Jf[s_chi_layer[bc_idx], s_chi_layer_left] =
                             gamma *
                             (2 / pStackup.l[layer-1]) *
                             sin(theta_left[1]) *
                             pSolver.neumann[2] +
+                            0.5 *
                             cos(dchi_left[2] - dchi_left[1]) *
                             sin(theta_left[2]) *
                             pSolver.dirichlet[2]
-                        Jf[
-                            s_chi_layer[pSolver.bc_idx[layer==pStackup.num_layer ? 2 : 1]],
-                            s_chi_layer,
-                        ] =
-                            -cos(dchi_left[2] - dchi_left[1]) *
+                        Jf[s_chi_layer[bc_idx], s_chi_layer] =
+                            -0.5 *
+                            cos(dchi_left[2] - dchi_left[1]) *
                             sin(theta_left[2]) *
                             pSolver.dirichlet[1]
                     end
