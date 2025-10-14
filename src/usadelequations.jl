@@ -779,9 +779,8 @@ function f_self_consistency!(
                 if pStackup.jdir == :normal
                     f[s_delta_layer[nx]] +=
                         pSolver.matsubara_weights[ne] * (
-                            sin(temp_theta[nx]) *
-                            cos(temp_chi[nx] - uhat[s_phi_layer[nx]]) -
-                            uhat[s_delta_layer[nx]] / omega_n
+                            uhat[s_delta_layer[nx]] / omega_n -
+                            sin(temp_theta[nx]) * cos(temp_chi[nx] - uhat[s_phi_layer[nx]])
                         )
                     f[s_phi_layer[nx]] +=
                         pSolver.matsubara_weights[ne] *
@@ -790,7 +789,7 @@ function f_self_consistency!(
                 else
                     f[s_delta_layer[nx]] +=
                         pSolver.matsubara_weights[ne] *
-                        (sin(temp_theta[nx]) - uhat[s_delta_layer[nx]] / omega_n)
+                        (uhat[s_delta_layer[nx]] / omega_n - sin(temp_theta[nx]))
                 end
             end
         end
@@ -801,7 +800,7 @@ function f_self_consistency!(
         end
         s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
         for nx = 1:(pSolver.N_grid)
-            f[s_delta_layer[nx]] *= -2 * pi * t
+            f[s_delta_layer[nx]] *= 2 * pi * t
             f[s_delta_layer[nx]] += uhat[s_delta_layer[nx]] * log(t / pStackup.Tr[layer])
         end
     end
