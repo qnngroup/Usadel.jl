@@ -597,10 +597,6 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
             if pStackup.jdir == :normal
                 s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
                 temp_chi = uhat[s_chi_layer]
-                #if (layer == pStackup.num_layer)
-                #    # fix chi = 0 at vacuum interface
-                #    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
-                #end
             end
             if layer == 1
                 # left Neumann BC with vacuum
@@ -615,14 +611,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                             qtilde[1]
                     end
                 end
-                #else
-                #    # if layer is infinite-thickness, no vacuum boundary condition,
-                #    # unless there's a phase, in which case we fix the phase to be 0 at the end of the stackup
-                #    if pStackup.jdir == :normal
-                #        #println(pSolver.dirichlet[1]' * temp_chi)
-                #        f[s_chi_layer[end-1]] = pSolver.dirichlet[isinf(pStackup.l[1]) ? 1 : 2]' * temp_chi
-                #    end
-                #end
+                # if layer is infinite-thickness, no vacuum boundary condition
             end
             if layer == pStackup.num_layer
                 # right Neumann BC with vacuum
@@ -671,7 +660,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     sigma[2] = pStackup.Nr[layer+1] * pStackup.Dr[layer+1]
                 end
                 if layer < pStackup.num_layer
-                    # enforce current continuity on left interface
+                    # enforce current continuity on right interface
                     bc = bc_current_conservation(
                         sigma,
                         dtheta_right,
@@ -685,6 +674,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     end
                 end
                 if layer > 1
+                    # enforce transparency on left interface
                     bc = bc_transparency(
                         # gamma, dtheta, theta, dchi, chi, Z, pSolver
                         pStackup.Nr[layer-1] *
@@ -696,11 +686,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         chi_left,
                         pStackup.Z[layer-1],
                         pSolver,
-                    )# * 1e10
-                    # scale by 1/sqrt(gamma) to improve condition number
-                    #if pStackup.gamma[layer-1] != 0
-                    #    bc ./= sqrt(pStackup.gamma[layer-1])
-                    #end
+                    )
                     # normally, we put the transparency condition on the second to last row,
                     # but for the final layer, we put the vacuum condition on the second-to-last
                     # row in case it's not required (e.g. in the case of Rational Chebyshev basis
@@ -852,6 +838,6 @@ function f_usadel(
     temp_3 = similar(temp_f)
     f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    #f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     return f
 end
