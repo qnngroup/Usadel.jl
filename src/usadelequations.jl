@@ -287,9 +287,7 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
     pSolver::SolverParameters,
 )::Vector{<:Number}
     result = zeros(2)
-    # TODO fix ill-conditioning of tanaka nazarov boundary condition.
-    Iavg = 0.5
-    #Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
+    Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
     result[1] =
         cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
     result[1] = gamma * dtheta[1] - result[1] * Iavg
@@ -335,11 +333,6 @@ end
             s_chi_left = s_chi_energy[slice_greens_func_layer(pSolver, layer_left)]
             chi[1] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_left]
             dchi[1] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_left]
-            #if (layer_left == 1)
-            #    dchi[1] += qtilde[1]
-            #elseif (layer_left == pStackup.num_layer)
-            #    dchi[1] += qtilde[2]
-            #end
         end
     end
     if layer_right <= pStackup.num_layer
@@ -354,14 +347,8 @@ end
             s_chi_right = s_chi_energy[slice_greens_func_layer(pSolver, layer_right)]
             chi[2] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_right]
             dchi[2] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_right]
-            #if (layer_right == 1)
-            #    dchi[2] += qtilde[1]
-            #elseif (layer_right == pStackup.num_layer)
-            #    dchi[2] += qtilde[2]
-            #end
         end
     end
-    #println("layer = ", layer, ", side = ", side, ", theta = ", theta, ", dtheta = ", dtheta)
     return theta, dtheta, chi, dchi
 end
 
@@ -475,10 +462,6 @@ Applies ``\\hat{\\Theta}`` differential equation
             if pStackup.jdir == :normal
                 # get chi and d/dz chi
                 temp_chi = uhat[s_chi_layer]
-                #if (layer == pStackup.num_layer)
-                #    # fix chi = 0 at vacuum interface
-                #    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
-                #end
                 temp_dchi = pSolver.luS0 \ (D1 * temp_chi)
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
                 chebyshev_values!(temp_dchi, pSolver.dct_c2g)
@@ -498,9 +481,6 @@ Applies ``\\hat{\\Theta}`` differential equation
                 if pStackup.jdir == :normal
                     temp_f[nx] *= cos(uhat[s_phi_layer[nx]] - temp_chi[nx])
                     qx = temp_dchi[nx]
-                    #if (layer == 1) | (layer == pStackup.num_layer)
-                    #    qx += qtilde[layer == 1 ? 1 : 2]
-                    #end
                 end
                 temp_f[nx] -=
                     sin(temp_theta[nx]) *
@@ -631,8 +611,6 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
             # interior boundary conditions
             # current continuity, Tanaka Nazarov
             #########################################
-            # remember to scale dtheta and dchi accordingly
-            # also remember to add qtilde for dchi
             if pStackup.num_layer > 1
                 theta_left, dtheta_left, chi_left, dchi_left = get_boundary_variables(
                     uhat,
