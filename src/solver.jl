@@ -69,7 +69,7 @@ function solve_usadel_matsubara(
                 uinit,
                 0.5*(qlist[end] + qlist[1]),
                 t,
-                Int(round(sqrt(pSolver.N_grid))),
+                pSolver.N_grid,
                 pSolver,
                 pStackup,
             )
