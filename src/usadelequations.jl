@@ -801,8 +801,8 @@ function f_self_consistency!(
         end
         s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
         for nx = 1:(pSolver.N_grid)
-            f[s_delta_layer[nx]] *= 2 * pi * t
-            f[s_delta_layer[nx]] -= uhat[s_delta_layer[nx]] * log(t / pStackup.Tr[layer])
+            f[s_delta_layer[nx]] *= -2 * pi * t
+            f[s_delta_layer[nx]] += uhat[s_delta_layer[nx]] * log(t / pStackup.Tr[layer])
         end
     end
     return nothing
