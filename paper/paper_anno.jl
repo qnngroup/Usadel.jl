@@ -577,6 +577,11 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                         )
                     end
                     for i = 1:length(sweeps)
+                        println(sweep_key[i][2])
+                        if (sweep_key[i][2] != :monienfrac) &
+                           (sweep_key[i][2] != :unitspace)
+                            continue
+                        end
                         plot!(
                             p,
                             errors[sweep_key[i]],
@@ -674,36 +679,37 @@ function plot_benchmark(fname, benchmarked, vs_memory)
             color = colors[4][end-1],
         ),
     )
-    annotate!(
-        p,
-        3e-5,
-        0.8,
-        text(
-            L"\alpha=\beta=2",
-            pointsize = 6,
-            halign = :left,
-            valign = :bottom,
-            color = colors[3][end-1],
-        ),
-    )
+    #annotate!(
+    #    p,
+    #    3e-5,
+    #    0.8,
+    #    text(
+    #        L"\alpha=\beta=2",
+    #        pointsize = 6,
+    #        halign = :left,
+    #        valign = :bottom,
+    #        color = colors[3][end-1],
+    #    ),
+    #)
+    #annotate!(
+    #    p,
+    #    2e-8,
+    #    0.6,
+    #    text(
+    #        L"\alpha=1,\beta=2",
+    #        pointsize = 6,
+    #        halign = :left,
+    #        valign = :top,
+    #        color = colors[2][end-1],
+    #    ),
+    #)
     annotate!(
         p,
         2e-8,
-        0.6,
+        0.004,
         text(
-            L"\alpha=1,\beta=2",
-            pointsize = 6,
-            halign = :left,
-            valign = :top,
-            color = colors[2][end-1],
-        ),
-    )
-    annotate!(
-        p,
-        2e-8,
-        0.007,
-        text(
-            L"\alpha=\frac{1}{2},\beta=\frac{3}{2}",
+            #L"\alpha=\frac{1}{2},\beta=\frac{3}{2}",
+            L"a=\frac{3}{2},b=\frac{1}{2}",
             pointsize = 6,
             halign = :left,
             valign = :bottom,
@@ -723,7 +729,7 @@ function plot_benchmark(fname, benchmarked, vs_memory)
         ),
     )
     resize_fig!(p, (6, 4))
-    plot!(p, dpi = 600)
+    plot!(p, dpi = 600, framestyle = :box)
     savefig("images/fig2a.pdf")
     if vs_memory
         xlabel!(p2, "error")
@@ -762,7 +768,8 @@ end
 
 function fig2()
     # compare discretization (ultraspherical spectral vs finite difference)
-    p = plot_benchmark("data/error_discretization_2025-06-22T14:43:09.069.jld2", true, true)
+    #p = plot_benchmark("data/error_discretization_2025-06-22T14:43:09.069.jld2", true, true)
+    p = plot_benchmark("data/error_quadrature_2025-06-22T16:05:29.159.jld2", true, true)
     #resize_fig!(p, (6, 8))
     #plot!(p, dpi = 600)
     #savefig("images/fig2.pdf")
