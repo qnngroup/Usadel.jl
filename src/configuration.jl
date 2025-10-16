@@ -209,12 +209,14 @@ struct SolverParameters
         )
 
     Constructor for Matsubara self-consistent solver. If `quadrature` is either
-    `:monien` or `:monieneven`, then Matsubara sum will be approximated with Monien
-    discrete Gauss quadrature using the 2009 technique that works only for summands
-    with asymptotic expansions in even powers of ``n^{-1}`` for `:monieneven`, or
-    the more general 2016 technique for summands that can be expanded in integer
-    powers of ``n^{-1}``. If `quadrature` is `:unitspace`, then use a evenly-spaced
-    sum with a cutoff of `N_energy`.
+    `:monien`, `:monieneven`, or `:monienfrac`, then Matsubara sum will be
+    approximated with Monien discrete Gauss quadrature using the 2009 technique
+    that works only for summands with asymptotic expansions in even powers of
+    ``n^{-1}`` for `:monieneven`, or the more general 2016 technique for summands
+    that can be expanded in integer powers of ``n^{-1}``. See [monien\\_general](@ref)
+    for more details. If `quadrature` is `:unitspace`, then use a evenly-spaced sum
+    with a cutoff of `N_energy`. For `quadrature = :expprune`, uses exponential pruning
+    like that of EPW 
 
     Spatial discretization is configured with `N_grid` and `discretization`
     options, which set the coarseness and discretization method.
@@ -238,10 +240,23 @@ struct SolverParameters
         elseif quadrature == :unitspace
             matsubara_weights = ones(N_energy)
             energies = collect(range(1, N_energy, N_energy))
+        elseif quadrature == :expprune
+            # use exponentially pruned Matsubara frequencies
+            # weighting is determined heuristically to roughly match Monien weights/abscissae
+            energies = ones(N_energy)
+            matsubara_weights = ones(N_energy)
+            N_max = monien_general(Int(round(log(N_energy))), 2.0, 1.0)[1][end]
+            for i = 2:N_energy
+                dN = Int(round(exp((i-1)/N_max)))
+                energies[i] = energies[i-1] + dN
+                if i+1 <= N_energy
+                    matsubara_weights[i+1] = dN^1.5
+                end
+            end
         else
             throw(
                 ArgumentError(
-                    "invalid quadrature: $quadrature, please choose one of :monien, :monieneven, :monienfrac, :unitspace",
+                    "invalid quadrature: $quadrature, please choose one of :monien, :monieneven, :monienfrac, :unitspace, :expprune, :sparseir",
                 ),
             )
         end
