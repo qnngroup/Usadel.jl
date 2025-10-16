@@ -97,12 +97,15 @@ function jf_approx_diffusion!(
             # first diffusion equation, Theta dependence
             for nx = 1:(pSolver.N_grid)
                 qx = pStackup.jdir == :normal ? temp_dchi[nx] : q
-                re_mag =
-                    pStackup.jdir == :normal ? cos(uhat[s_phi_layer[nx]] - temp_chi[nx]) : 1
                 temp_f[nx] =
                     -2 * omega_n * cos(temp_theta[nx]) -
-                    pStackup.Dr[layer] * qx^2 * cos(2 * temp_theta[nx]) -
-                    2 * uhat[s_delta_layer[nx]] * re_mag * sin(temp_theta[nx])
+                    pStackup.Dr[layer] * qx^2 * cos(2 * temp_theta[nx])
+                if !pStackup.is_N[layer]
+                    re_mag =
+                        pStackup.jdir == :normal ?
+                        cos(uhat[s_phi_layer[nx]] - temp_chi[nx]) : 1
+                    temp_f[nx] -= 2 * uhat[s_delta_layer[nx]] * re_mag * sin(temp_theta[nx])
+                end
             end
             chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
             M = pSolver.use_spectral ? mult(temp_f, mult_bandlimit, 0) : spdiagm(temp_f)
@@ -115,16 +118,20 @@ function jf_approx_diffusion!(
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
                 M = pSolver.use_spectral ? mult(temp_f, mult_bandlimit, 1) : spdiagm(temp_f)
                 Jf[s_theta_layer, s_chi_layer] = -pStackup.Dr[layer] * pSolver.S1 * M * D1
-                for nx = 1:(pSolver.N_grid)
-                    temp_f[nx] =
-                        2 *
-                        uhat[s_delta_layer[nx]] *
-                        sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
-                        cos(temp_theta[nx])
+                if !pStackup.is_N[layer]
+                    for nx = 1:(pSolver.N_grid)
+                        temp_f[nx] =
+                            2 *
+                            uhat[s_delta_layer[nx]] *
+                            sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
+                            cos(temp_theta[nx])
+                    end
+                    chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                    M =
+                        pSolver.use_spectral ? mult(temp_f, mult_bandlimit, 0) :
+                        spdiagm(temp_f)
+                    Jf[s_theta_layer, s_chi_layer] += pSolver.S1S0 * M
                 end
-                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                M = pSolver.use_spectral ? mult(temp_f, mult_bandlimit, 0) : spdiagm(temp_f)
-                Jf[s_theta_layer, s_chi_layer] += pSolver.S1S0 * M
                 # second diffusion equation, Theta dependence
                 for nx = 1:(pSolver.N_grid)
                     temp_f[nx] =
@@ -135,11 +142,13 @@ function jf_approx_diffusion!(
                         temp_dchi[nx]
                     temp_f[nx] +=
                         pStackup.Dr[layer] * sin(2 * temp_theta[nx]) * temp_d2chi[nx]
-                    temp_f[nx] +=
-                        2 *
-                        uhat[s_delta_layer[nx]] *
-                        sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
-                        cos(temp_theta[nx])
+                    if !pStackup.is_N[layer]
+                        temp_f[nx] +=
+                            2 *
+                            uhat[s_delta_layer[nx]] *
+                            sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
+                            cos(temp_theta[nx])
+                    end
                 end
                 chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
                 M = pSolver.use_spectral ? mult(temp_f, mult_bandlimit, 0) : spdiagm(temp_f)
@@ -152,16 +161,22 @@ function jf_approx_diffusion!(
                 M = pSolver.use_spectral ? mult(temp_f, mult_bandlimit, 1) : spdiagm(temp_f)
                 Jf[s_chi_layer, s_theta_layer] += pSolver.S1 * M * D1
                 # second diffusion equation, Chi dependence
-                for nx = 1:(pSolver.N_grid)
-                    temp_f[nx] =
-                        -2 *
-                        uhat[s_delta_layer[nx]] *
-                        cos(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
-                        sin(temp_theta[nx])
+                if !pStackup.is_N[layer]
+                    for nx = 1:(pSolver.N_grid)
+                        temp_f[nx] =
+                            -2 *
+                            uhat[s_delta_layer[nx]] *
+                            cos(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
+                            sin(temp_theta[nx])
+                    end
+                    chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                    M =
+                        pSolver.use_spectral ? mult(temp_f, mult_bandlimit, 0) :
+                        spdiagm(temp_f)
+                    Jf[s_chi_layer, s_chi_layer] = pSolver.S1S0 * M
+                else
+                    Jf[s_chi_layer, s_chi_layer] .= 0
                 end
-                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
-                M = pSolver.use_spectral ? mult(temp_f, mult_bandlimit, 0) : spdiagm(temp_f)
-                Jf[s_chi_layer, s_chi_layer] = pSolver.S1S0 * M
                 for nx = 1:(pSolver.N_grid)
                     temp_f[nx] =
                         pStackup.Dr[layer] * sin(2 * temp_theta[nx]) * temp_dtheta[nx]

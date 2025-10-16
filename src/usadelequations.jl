@@ -225,10 +225,10 @@ end
 """
     @inline function bc_current_conservation(
         sigma::Vector{Float64},
-        dtheta::Vector{Float64},
-        theta::Vector{Float64},
-        dchi::Vector{Float64},
-        chi::Vector{Float64},
+        dtheta::Vector{<:Number},
+        theta::Vector{<:Number},
+        dchi::Vector{<:Number},
+        chi::Vector{<:Number},
     )::Vector{<:Number}
 
 Computes current conservation boundary condition.
@@ -237,10 +237,10 @@ Computes current conservation boundary condition.
 """
 @inline function bc_current_conservation(
     sigma::Vector{Float64},
-    dtheta::Vector{Float64},
-    theta::Vector{Float64},
-    dchi::Vector{Float64},
-    chi::Vector{Float64},
+    dtheta::Vector{<:Number},
+    theta::Vector{<:Number},
+    dchi::Vector{<:Number},
+    chi::Vector{<:Number},
 )::Vector{<:Number}
     result = zeros(2)
     # loop over either side of the boundary
@@ -266,10 +266,12 @@ end
 """
     @inline function bc_transparency(
         gamma::Float64,
-        dtheta::Vector{Float64},
-        theta::Vector{Float64},
-        dchi::Vector{Float64},
-        chi::Vector{Float64},
+        dtheta::Vector{<:Number},
+        theta::Vector{<:Number},
+        dchi::Vector{<:Number},
+        chi::Vector{<:Number},
+        Z::Float64,
+        pSolver::SolverParameters,
     )::Vector{<:Number}
 
 Computes boundary condition for drop in pair amplitude due to current
@@ -279,10 +281,10 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
 """
 @inline function bc_transparency(
     gamma::Float64,
-    dtheta::Vector{Float64},
-    theta::Vector{Float64},
-    dchi::Vector{Float64},
-    chi::Vector{Float64},
+    dtheta::Vector{<:Number},
+    theta::Vector{<:Number},
+    dchi::Vector{<:Number},
+    chi::Vector{<:Number},
     Z::Float64,
     pSolver::SolverParameters,
 )::Vector{<:Number}
@@ -305,7 +307,7 @@ end
     )::Tuple{Tuple{Float64}, Tuple{Float64}, Tuple{Float64}, Tuple{Float64}}
 """
 @inline function get_boundary_variables(
-    uhat::Vector{Float64},
+    uhat::Vector{<:Number},
     s_theta_energy::StepRange{Int64,Int64},
     s_chi_energy::StepRange{Int64,Int64},
     layer::Int64,
@@ -313,12 +315,12 @@ end
     qtilde::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Tuple{Vector{Float64},Vector{Float64},Vector{Float64},Vector{Float64}}
+)::Tuple{Vector{<:Number},Vector{<:Number},Vector{<:Number},Vector{<:Number}}
     # theta, dtheta, chi, dchi
-    theta = zeros(2)
-    dtheta = zeros(2)
-    chi = zeros(2)
-    dchi = zeros(2)
+    theta = zeros(eltype(uhat), 2)
+    dtheta = zeros(eltype(uhat), 2)
+    chi = zeros(eltype(uhat), 2)
+    dchi = zeros(eltype(uhat), 2)
     layer_left = side == :left ? layer - 1 : layer
     layer_right = side == :right ? layer + 1 : layer
     if layer_left > 0
@@ -398,7 +400,7 @@ end
 """
     @inline function f_diffusion!(
         f::Vector{<:Number},
-        uhat::Vector{Float64},
+        uhat::Vector{<:Number},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -412,16 +414,16 @@ end
 Applies ``\\hat{\\Theta}`` differential equation
 """
 @inline function f_diffusion!(
-    f::Vector{Float64},
-    uhat::Vector{Float64},
+    f::Vector{<:Number},
+    uhat::Vector{<:Number},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    temp_f::Vector{Float64},
-    temp_theta::Vector{Float64},
-    temp_chi::Vector{Float64},
-    temp_dchi::Vector{Float64},
+    temp_f::Vector{<:Number},
+    temp_theta::Vector{<:Number},
+    temp_chi::Vector{<:Number},
+    temp_dchi::Vector{<:Number},
 )::Nothing
     # slices
     s_delta = slice_delta(pSolver, pStackup)
@@ -430,8 +432,6 @@ Applies ``\\hat{\\Theta}`` differential equation
         s_phi = slice_phi(pSolver, pStackup)
         s_chi = slice_chi(pSolver, pStackup)
     end
-    # determine bulk phase evolution rate (qtilde) to conserve current
-    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     for ne = 1:(pSolver.N_energy)
         omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
         E = pSolver.complex_theta ? -1im * pSolver.energies[ne] : omega_n
@@ -527,9 +527,10 @@ end
 """
     @inline function f_boundary_conditions!(
         f::Vector{<:Number},
-        uhat::Vector{Float64},
+        uhat::Vector{<:Number},
         t::Float64,
         q::Float64,
+        qtilde::Vector{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         temp_f::Vector{<:Number},
@@ -543,24 +544,23 @@ Applies boundary conditions for ``\\hat{\\Theta}`` differential equation.
 See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
 """
 @inline function f_boundary_conditions!(
-    f::Vector{Float64},
-    uhat::Vector{Float64},
+    f::Vector{<:Number},
+    uhat::Vector{<:Number},
     t::Float64,
     q::Float64,
+    qtilde::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    temp_f::Vector{Float64},
-    temp_theta::Vector{Float64},
-    temp_chi::Vector{Float64},
-    temp_dchi::Vector{Float64},
+    temp_f::Vector{<:Number},
+    temp_theta::Vector{<:Number},
+    temp_chi::Vector{<:Number},
+    temp_dchi::Vector{<:Number},
 )::Nothing
     # slices
     s_theta = slice_theta(pSolver, pStackup)
     if pStackup.jdir == :normal
         s_chi = slice_chi(pSolver, pStackup)
     end
-    # determine bulk phase evolution rate (qtilde) to conserve current
-    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     for ne = 1:(pSolver.N_energy)
         omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
         E = pSolver.complex_theta ? -1im * pSolver.energies[ne] : omega_n
@@ -747,10 +747,6 @@ function f_self_consistency!(
             if pStackup.jdir == :normal
                 # get chi
                 temp_chi = uhat[s_chi_layer]
-                #if (layer == pStackup.num_layer)
-                #    # fix chi = 0 at vacuum interface
-                #    temp_chi .-= pSolver.dirichlet[2]' * temp_chi
-                #end
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
             end
             for nx = 1:(pSolver.N_grid)
@@ -806,15 +802,63 @@ function f_usadel(
     q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Vector{<:Number}
-    # evaluate both theta and delta to simultaneously solve
+)::Vector{Float64}
     f = zeros(size(uhat))
     temp_f = Vector{Float64}(undef, pSolver.N_grid)
     temp_1 = similar(temp_f)
     temp_2 = similar(temp_f)
     temp_3 = similar(temp_f)
+    # determine bulk phase evolution rate (qtilde) to conserve current
+    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
+    # apply diffusion, boundary conditions, and self-consistency equation to f
     f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    f_boundary_conditions!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_boundary_conditions!(
+        f,
+        uhat,
+        t,
+        q,
+        qtilde,
+        pSolver,
+        pStackup,
+        temp_f,
+        temp_1,
+        temp_2,
+        temp_3,
+    )
     f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     return f
+end
+
+function f_usadel_realaxis(
+    uhat_greens_func::Vector{ComplexF64},
+    uhat_order_param::Vector{Float64},
+    t::Float64,
+    q::Float64,
+    qtilde::Vector{Float64},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Vector{ComplexF64}
+    uhat = [uhat_order_param; uhat_greens_func]
+    f = zeros(ComplexF64, size(uhat))
+    temp_f = Vector{ComplexF64}(undef, pSolver.N_grid)
+    temp_1 = similar(temp_f)
+    temp_2 = similar(temp_f)
+    temp_3 = similar(temp_f)
+    # apply diffusion, boundary conditions, and self-consistency equation to f
+    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_boundary_conditions!(
+        f,
+        uhat,
+        t,
+        q,
+        qtilde,
+        pSolver,
+        pStackup,
+        temp_f,
+        temp_1,
+        temp_2,
+        temp_3,
+    )
+    f_greens_func = f[(size_order_param(pSolver, pStackup)*pStackup.num_S+1):end]
+    return f_greens_func
 end

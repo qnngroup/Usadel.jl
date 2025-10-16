@@ -167,7 +167,7 @@ end
 
 """
     function solve_theta_realaxis(
-        delta::Array{Float64},
+        order_param::Vector{Float64},
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
         pSolver::SolverParameters,
@@ -178,8 +178,8 @@ end
 Solve Usadel equations in terms of quasiparticle energies specified by
 `pSolver.energies`, over a list of reduced temperatures `tlist` and
 gauge-invariant momenta `qlist`. Requires a solution ``\\Delta(x)`` that
-gives the spatial dependence of the superconducting gap. This can be determined
-with [`solve_usadel_matsubara`](@ref).
+gives the spatial dependence of the superconducting gap for the same
+`tlist` and `qlist`. This can be determined with [`solve_usadel_matsubara`](@ref).
 
 If `progress_bar` is `true`, then displays a progress bar.
 
@@ -196,7 +196,7 @@ the number of GCR iterations for each Newton iteration and the relative error
 in `uhat` for each Newton iteration.
 """
 function solve_theta_realaxis(
-    delta::Array{Float64},
+    order_param::Vector{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
