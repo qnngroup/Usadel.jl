@@ -342,7 +342,7 @@ function generate_uinit(
 end
 
 """
-    function generate_thetainit(
+    function generate_uinit_realaxis(
         uhat_matsubara::Vector{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
@@ -354,7 +354,7 @@ computed on imaginary frequency axis (see [solve\\_usadel\\_matsubara](@ref)).
 ``\\Delta`` is supplied by passing the solution vector `uhat_matsubara` computed with the
 Matsubara solver.
 """
-function generate_thetainit(
+function generate_uinit_realaxis(
     uhat_matsubara::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,

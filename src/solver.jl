@@ -196,7 +196,8 @@ the number of GCR iterations for each Newton iteration and the relative error
 in `uhat` for each Newton iteration.
 """
 function solve_theta_realaxis(
-    uhat_matsubara::Vector{Float64},
+    uhat_matsubara::Array{Float64},
+    qtilde::Array{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
@@ -204,7 +205,12 @@ function solve_theta_realaxis(
     progress_bar::Bool,
 )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
-    u = zeros(Float64, size_greens_func(pSolver, pStackup), length(tlist), length(qlist))
+    u = zeros(
+        ComplexF64,
+        size_greens_func(pSolver, pStackup)*pStackup.num_layer,
+        length(tlist),
+        length(qlist),
+    )
     # progress bar
     progress = Progress(
         length(qlist) * length(tlist);
@@ -226,44 +232,43 @@ function solve_theta_realaxis(
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv, converged
-        # create preconditioner
-        if pSolver.pJFNK.matrix_free
-            # Use BCS result to generate a preconditioner
-            theta_init = generate_thetainit(pSolver, pStackup)
-            uinit = [delta[:, ti, 1]; theta_init]
-            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
-            Tinv_theta = lu(Jf_theta)
-        else
-            Tinv_theta = lu(sparse(1.0I, 2, 2))
-        end
-        theta_ne = Vector{ComplexF64}(undef, pStackup.num_layer * pSolver.N_grid)
+        uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, 1], pSolver, pStackup)
+        Tinv = lu(sparse(1.0I, size(u, 1), size(u, 1)))
         for (qi, q) in enumerate(qlist)
             converged = false
-            delta_qi = split_delta(delta[:, ti, qi], pSolver, pStackup)
-            for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
-                converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
-                    (uguess) ->
-                        f_theta_complex(uguess, delta_qi, ne, q, t, pSolver, pStackup),
-                    Tinv_theta,
-                    theta_init[slice_theta_ne(pSolver, pStackup, ne)],
-                    pSolver.pJFNK,
-                )
-                u[slice_theta_ne(pSolver, pStackup, ne), ti, qi] = theta_ne
-                next!(
-                    progress;
-                    showvalues = [
-                        (:t, t),
-                        (:q, q),
-                        (:gcr_iter, gcr_iter[ti, qi, ne]),
-                        (:newton_err, round.(newton_err[ti, qi, ne], sigdigits = 3)),
-                    ],
-                )
-                if (!converged)
-                    error_msg = "did not converge for E = $(E), ne = $(ne), q = $(q), t = $(t)"
-                    error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne])"
-                    error_msg *= "newton err = $(newton_err[ti, qi, ne])"
-                    error(error_msg)
-                end
+            delta_qi = uhat_matsubara[
+                1:(Usadel.size_order_param(pSolver, pStackup)*pStackup.num_S),
+                ti,
+                qi,
+            ]
+            converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
+                (uguess) -> f_usadel_realaxis(
+                    uguess,
+                    delta_qi,
+                    t,
+                    q,
+                    qtilde[:, ti, qi],
+                    pSolver,
+                    pStackup,
+                ),
+                Tinv,
+                uinit[(Usadel.size_order_param(pSolver, pStackup)*pStackup.num_S+1):end],
+                pSolver.pJFNK,
+            )
+            next!(
+                progress;
+                showvalues = [
+                    (:t, t),
+                    (:q, q),
+                    (:gcr_iter, gcr_iter[ti, qi]),
+                    (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
+                ],
+            )
+            if (!converged)
+                error_msg = "did not converge for q = $(q), t = $(t)"
+                error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
+                error_msg *= "newton err = $(newton_err[ti, qi])"
+                error(error_msg)
             end
         end
         converged_list[ti] = converged
