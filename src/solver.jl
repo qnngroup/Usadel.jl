@@ -148,7 +148,7 @@ function solve_usadel_matsubara(
                     error_msg = "did not converge for t = $(t), q = $(q)"
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
                     error_msg *= "newton err = $(newton_err[ti, qi])"
-                    return u, reduce(&, converged_list), q_steps, gcr_iter, newton_err
+                    error(error_msg)
                 end
                 # finish progress bar so it finishes at 100%
                 for i = (qi+1):length(qlist)
@@ -214,21 +214,26 @@ function solve_theta_realaxis(
     N_order_param = Usadel.size_order_param(pSolver, pStackup)*pStackup.num_S
     # progress bar
     progress = Progress(
-        length(qlist) * length(tlist);
+        length(qlist) * length(tlist) * pSolver.N_energy;
         dt = 0.1,
         showspeed = true,
         enabled = progress_bar,
     )
     ProgressMeter.ijulia_behavior(:clear)
     # solver stats
-    gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
-    newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
+    gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist), pSolver.N_energy)
+    newton_err =
+        Array{Array{Float64}}(undef, length(tlist), length(qlist), pSolver.N_energy)
     converged_list = Array{Bool}(undef, length(tlist))
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv, converged
+        local Tinv, converged, greens_func_ne
+        greens_func_ne =
+            Vector{Float64}(undef, size_order_param(pSolver, pStackup)*pStackup.num_layer)
         uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, 1], pSolver, pStackup)
         # create preconditioner
+        Tinv =
+            Array{SparseArrays.UMFPACK.UmfpackLU{ComplexF64,Int64}}(undef, pSolver.N_energy)
         if pSolver.pJFNK.matrix_free
             Jf_re = jf_approx_realaxis(
                 uinit[(N_order_param+1):end],
@@ -239,59 +244,94 @@ function solve_theta_realaxis(
                 pSolver,
                 pStackup,
             )
-            Tinv = lu(Jf_re)
-        else
-            Tinv = lu(sparse(1.0I, 2, 2))
+            for ne = 1:pSolver.N_energy
+                if pStackup.jdir == :normal
+                    slice_ne = union(
+                        slice_theta(pSolver, pStackup)[slice_greens_func_energy(
+                            pSolver,
+                            pStackup,
+                            ne,
+                        )],
+                        slice_chi(pSolver, pStackup)[slice_greens_func_energy(
+                            pSolver,
+                            pStackup,
+                            ne,
+                        )],
+                    )
+                else
+                    slice_ne = slice_theta(pSolver, pStackup)[slice_greens_func_energy(
+                        pSolver,
+                        pStackup,
+                        ne,
+                    )]
+                end
+                # slice_ne will be unitsteprange, so we can just take the start and end
+                slice_ne = (slice_ne[1]-N_order_param):(slice_ne[end]-N_order_param)
+                Tinv[ne] = lu(Jf_re[slice_ne, slice_ne])
+            end
         end
         for (qi, q) in enumerate(qlist)
             converged = false
             delta_qi = uhat_matsubara[1:N_order_param, ti, qi]
-            if (qi == 1)
-                _, _, _, u_guess = newton(
+            u_guess = qi == 1 ? uinit[(N_order_param+1):end] : u[:, ti, qi-1]
+            for ne = 1:pSolver.N_energy
+                if pStackup.jdir == :normal
+                    slice_ne = union(
+                        slice_theta(pSolver, pStackup)[slice_greens_func_energy(
+                            pSolver,
+                            pStackup,
+                            ne,
+                        )],
+                        slice_chi(pSolver, pStackup)[slice_greens_func_energy(
+                            pSolver,
+                            pStackup,
+                            ne,
+                        )],
+                    )
+                else
+                    slice_ne = slice_theta(pSolver, pStackup)[slice_greens_func_energy(
+                        pSolver,
+                        pStackup,
+                        ne,
+                    )]
+                end
+                # slice_ne will be unitsteprange, so we can just take the start and end
+                slice_ne = (slice_ne[1]-N_order_param):(slice_ne[end]-N_order_param)
+                converged,
+                gcr_iter[ti, qi, ne],
+                newton_err[ti, qi, ne],
+                u[slice_ne, ti, qi] = newton(
                     (uguess) -> f_usadel_realaxis(
                         uguess,
                         delta_qi,
+                        ne,
                         t,
                         q,
                         qtilde[:, ti, qi],
                         pSolver,
                         pStackup,
                     ),
-                    Tinv,
-                    uinit[(N_order_param+1):end],
+                    Tinv[ne],
+                    u_guess[slice_ne],
                     pSolver.pJFNK,
                 )
-            else
-                u_guess = u[:, ti, qi-1]
-            end
-            converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
-                (uguess) -> f_usadel_realaxis(
-                    uguess,
-                    delta_qi,
-                    t,
-                    q,
-                    qtilde[:, ti, qi],
-                    pSolver,
-                    pStackup,
-                ),
-                Tinv,
-                u_guess,
-                pSolver.pJFNK,
-            )
-            next!(
-                progress;
-                showvalues = [
-                    (:t, t),
-                    (:q, q),
-                    (:gcr_iter, gcr_iter[ti, qi]),
-                    (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
-                ],
-            )
-            if (!converged)
-                error_msg = "did not converge for q = $(q), t = $(t)"
-                error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
-                error_msg *= "newton err = $(newton_err[ti, qi])"
-                error(error_msg)
+                next!(
+                    progress;
+                    showvalues = [
+                        (:t, t),
+                        (:q, q),
+                        (:E, round(pSolver.energies[ne], sigdigits = 3)),
+                        (:gcr_iter, gcr_iter[ti, qi, ne]),
+                        (:newton_err, round.(newton_err[ti, qi, ne], sigdigits = 3)),
+                    ],
+                )
+                if (!converged)
+                    error_msg = "did not converge for E = $(pSolver.energies[ne]), q = $(q), t = $(t)"
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne])"
+                    error_msg *= "newton err = $(newton_err[ti, qi, ne])"
+                    return u, reduce(&, converged_list), gcr_iter, newton_err
+                    # error(error_msg)
+                end
             end
         end
         converged_list[ti] = converged
