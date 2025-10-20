@@ -84,26 +84,26 @@ end
 
 """
     function generate_uhat(
-        delta::Array{Float64},
-        phi::Array{Float64},
-        theta::Array{Float64},
-        chi::Array{Float64},
+        delta::Array{<:Number},
+        phi::Array{<:Number},
+        theta::Array{<:Number},
+        chi::Array{<:Number},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::Vector{Float64}
+    )::Vector{<:Number}
 
-Helper function for [generate\\_uinit](@ref). Use arrays of
-``\\Delta(x_n)``, ``\\varphi(x_n)``, ``\\Theta(x_n)``, and
+Helper function for [generate\\_uinit](@ref) and [generate\\_thetainit](@ref).
+Uses arrays of ``\\Delta(x_n)``, ``\\varphi(x_n)``, ``\\Theta(x_n)``, and
 ``\\chi(x_n)`` to construct an unknown vector ``\\hat{u}``.
 """
 function generate_uhat(
-    delta::Array{Float64},
-    phi::Array{Float64},
-    theta::Array{Float64},
-    chi::Array{Float64},
+    delta::Array{<:Number},
+    phi::Array{<:Number},
+    theta::Array{<:Number},
+    chi::Array{<:Number},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Vector{Float64}
+)::Vector{<:Number}
     uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pStackup))
     s_delta = slice_delta(pSolver, pStackup)
     s_phi = slice_phi(pSolver, pStackup)
@@ -343,34 +343,49 @@ end
 
 """
     function generate_thetainit(
+        uhat_matsubara::Vector{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Vector{ComplexF64}
 
 Generates initial guess for complex-valued ``\\Theta`` in quasiparticle energy
-formulation of Usadel equations. Assumes a spatially invariant and energy
-invariant initial distribution of ``\\Theta = \\frac{\\pi}{4}``.
+formulation of Usadel equations. Requires a self-consistent solution for ``\\Delta``
+computed on imaginary frequency axis (see [solve\\_usadel\\_matsubara](@ref)).
+``\\Delta`` is supplied by passing the solution vector `uhat_matsubara` computed with the
+Matsubara solver.
 """
 function generate_thetainit(
+    uhat_matsubara::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Vector{ComplexF64}
-    size_theta = pStackup.num_layer * pSolver.N_energy * pSolver.N_grid
-    theta_init = zeros(ComplexF64, size_theta)
-    theta_init_slice = zeros(ComplexF64, pSolver.N_grid)
+    delta = zeros(pSolver.N_grid, pStackup.num_layer)
+    phi = zeros(pSolver.N_grid, pStackup.num_layer)
+    theta = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
+    chi = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
+    # theta[nx] = atan(1im * delta[nx], omega)
+    # determine theta
+    s_delta = slice_delta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        s_chi = slice_chi(pSolver, pStackup)
+        s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, 1)]
+    end
     for layer = 1:pStackup.num_layer
-        for (ne, E) in enumerate(pSolver.energies)
-            theta_init_slice = (pi / 4) .* ones(pSolver.N_grid) .+ 0.0im
-            if (pSolver.use_spectral)
-                chebyshev_coeffs!(theta_init_slice, pSolver.dct_g2c)
+        s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
+        if pStackup.jdir == :normal
+            s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+        end
+        for nx = 1:pSolver.N_grid
+            for ne = 1:pSolver.N_energy
+                theta[nx, ne, layer] =
+                    atan(1im * uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
+                if pStackup.jdir == :normal
+                    chi[nx, ne, layer] = uhat_matsubara[s_chi_layer[nx]]
+                end
             end
-            theta_init[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
-                pSolver,
-                layer,
-            )]] = theta_init_slice
         end
     end
-    return theta_init
+    return generate_uhat(delta, phi, theta, chi, pSolver, pStackup)
 end
 
 """

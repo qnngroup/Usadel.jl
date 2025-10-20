@@ -174,11 +174,11 @@ Uses closed form in terms of ``coth^{-1}`` when ``Z`` is not too large or too sm
 Uses two different Taylor expansions for ``Z \\gg 1`` and ``Z \\ll 1``.
 """
 
-@inline function _int_tn_transparency(Z::Float64)::Float64
-    if (1e-5 < Z) & (Z < 1e5)
+@inline function _int_tn_transparency(Z::Number)::Number
+    if (1e-5 < abs(Z)) & (abs(Z) < 1e5)
         # closed form of integral cos(phi)^3/(cos(phi)^2+alpha^2)
         return 2 - 2 * Z * acoth(sqrt(Z^2 + 1))/sqrt(1 + Z^(-2))
-    elseif Z < 1
+    elseif abs(Z) < 1
         # taylor series expansion for small Z
         # Z^2*acoth(sqrt(1+Z^2)) -> log(2/Z)*Z^2 + Z^4/4 + O(Z^6)
         return 2 - 2 * (log(2/Z)*Z^2 + (Z^4)/4)/sqrt(1 + Z^2)
@@ -212,7 +212,7 @@ real and imaginary components of the full Tanaka-Nazarov boundary condition.
     # first scaling of sigma due to quasiparticle/pair density
     beta = 1 + prod(cos.(theta)) + cos(chi[2] - chi[1]) * prod(sin.(theta))
     # what if beta = 2?
-    if beta >= 2
+    if abs(beta) >= 2
         ans = 2 / (3 * Z^2 * _int_tn_transparency(Z))
     else
         ans =
@@ -242,7 +242,7 @@ Computes current conservation boundary condition.
     dchi::Vector{<:Number},
     chi::Vector{<:Number},
 )::Vector{<:Number}
-    result = zeros(2)
+    result = zeros(eltype(theta), 2)
     # loop over either side of the boundary
     for i = 1:2
         result[1] +=
@@ -288,7 +288,7 @@ across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
     Z::Float64,
     pSolver::SolverParameters,
 )::Vector{<:Number}
-    result = zeros(2)
+    result = zeros(eltype(theta), 2)
     Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
     result[1] =
         cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])

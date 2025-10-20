@@ -175,11 +175,11 @@ end
         progress_bar::Bool,
     )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
 
-Solve Usadel equations in terms of quasiparticle energies specified by
-`pSolver.energies`, over a list of reduced temperatures `tlist` and
+Solve Usadel equations in terms of real energies normalized to the gap energy
+specified by `pSolver.energies`, over a list of reduced temperatures `tlist` and
 gauge-invariant momenta `qlist`. Requires a solution ``\\Delta(x)`` that
 gives the spatial dependence of the superconducting gap for the same
-`tlist` and `qlist`. This can be determined with [`solve_usadel_matsubara`](@ref).
+`tlist` and `qlist`. This can be determined with [solve\\_usadel\\_matsubara](@ref).
 
 If `progress_bar` is `true`, then displays a progress bar.
 
@@ -196,34 +196,36 @@ the number of GCR iterations for each Newton iteration and the relative error
 in `uhat` for each Newton iteration.
 """
 function solve_theta_realaxis(
-    order_param::Vector{Float64},
+    uhat_matsubara::Vector{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     progress_bar::Bool,
 )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
-    # preallocate solution
-    size_theta = pStackup.num_layer * pSolver.N_energy * pSolver.N_grid
-    u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
+    # allocate solution
+    u = zeros(Float64, size_greens_func(pSolver, pStackup), length(tlist), length(qlist))
     # progress bar
     progress = Progress(
-        length(qlist) * length(tlist) * length(pSolver.energies);
+        length(qlist) * length(tlist);
         dt = 0.1,
         showspeed = true,
         enabled = progress_bar,
     )
     ProgressMeter.ijulia_behavior(:clear)
     # solver stats
-    gcr_iter =
-        Array{Array{Int}}(undef, length(tlist), length(qlist), length(pSolver.energies))
-    newton_err =
-        Array{Array{Float64}}(undef, length(tlist), length(qlist), length(pSolver.energies))
-    # for ti = 1:length(tlist)
+    gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
+    newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
     converged_list = Array{Bool}(undef, length(tlist))
+    pStackupKL = StackupParameters(
+        pStackup.layers,
+        pStackup.gamma,
+        1e9*ones(size(pStackup.gamma)),
+        pStackup.jdir,
+    )
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_theta, converged
+        local Tinv, converged
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             # Use BCS result to generate a preconditioner
