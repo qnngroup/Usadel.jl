@@ -58,15 +58,19 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
 end
 
 """
-    function mult(ahat::Vector{Float64}, m::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
+    function mult(ahat::Vector{<:Number}, m::Int64, lambda::Int64)::SparseMatrixCSC{<:Number,Int}
 
 Multiplication matrix ``M_{\\lambda}[a]`` of size ``N \\times N`` and order `lambda` using
 Chebyshev ``T`` coefficients given by `ahat` where ``N`` is the number of elements in `ahat`.
 `m` allows the user to bandlimit the coefficients of `ahat`.
 """
-function mult(ahat::Vector{Float64}, m::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
+function mult(
+    ahat::Vector{<:Number},
+    m::Int64,
+    lambda::Int64,
+)::SparseMatrixCSC{<:Number,Int}
     N = length(ahat)
-    M = spzeros(N, N)
+    M = spzeros(eltype(ahat), N, N)
     m = min(m, N)
     a = ahat[:]
     for k = 0:(lambda-1)

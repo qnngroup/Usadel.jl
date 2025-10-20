@@ -1,12 +1,12 @@
 """
     function jf_approx(
-        uhat::Array{Float64},
+        uhat::Array{<:Number},
         q::Float64,
         t::Float64,
         mult_bandlimit::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::SparseMatrixCSC{Float64,Int}
+    )::SparseMatrixCSC{<:Number,Int}
 
 Approximate sparse Jacobian for Usadel equations
 Excludes far off-diagonal terms (i.e. coupling between
@@ -31,20 +31,51 @@ function jf_approx(
 end
 
 """
+    function jf_approx_realaxis(
+        uhat::Array{ComplexF64},
+        q::Float64,
+        t::Float64,
+        mult_bandlimit::Int,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::SparseMatrixCSC{ComplexF64,Int}
+
+Approximate sparse Jacobian for Usadel equations on
+real frequency axis.
+"""
+function jf_approx_realaxis(
+    uhat_greens_func::Array{ComplexF64},
+    uhat_order_param::Array{Float64},
+    q::Float64,
+    t::Float64,
+    mult_bandlimit::Int,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::SparseMatrixCSC{ComplexF64,Int}
+    uhat = [uhat_order_param; uhat_greens_func]
+    N = size_u(pSolver, pStackup)
+    Jf = spzeros(eltype(uhat), N, N)
+    jf_approx_diffusion!(Jf, uhat, q, t, mult_bandlimit, pSolver, pStackup)
+    jf_approx_boundary_conditions!(Jf, uhat, q, t, mult_bandlimit, pSolver, pStackup)
+    N_order = size_order_param(pSolver, pStackup) * pStackup.num_S
+    return Jf[(N_order+1):end, (N_order+1):end]
+end
+
+"""
     function jf_approx_diffusion!(
-        Jf::SparseMatrixCSC{Float64, Int},
-        uhat::Array{Float64},
+        Jf::SparseMatrixCSC{<:Number, Int},
+        uhat::Array{<:Number},
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::SparseMatrixCSC{Float64,Int}
+    )
 
 Estimate jacobian for diffusion equation
 """
 function jf_approx_diffusion!(
-    Jf::SparseMatrixCSC{Float64,Int},
-    uhat::Array{Float64},
+    Jf::SparseMatrixCSC{<:Number,Int},
+    uhat::Array{<:Number},
     q::Float64,
     t::Float64,
     mult_bandlimit::Int,
@@ -57,12 +88,12 @@ function jf_approx_diffusion!(
         s_phi = slice_phi(pSolver, pStackup)
         s_chi = slice_chi(pSolver, pStackup)
     end
-    temp_theta = zeros(pSolver.N_grid)
-    temp_dtheta = zeros(pSolver.N_grid)
-    temp_chi = zeros(pSolver.N_grid)
-    temp_dchi = zeros(pSolver.N_grid)
-    temp_d2chi = zeros(pSolver.N_grid)
-    temp_f = zeros(pSolver.N_grid)
+    temp_theta = zeros(eltype(uhat), pSolver.N_grid)
+    temp_dtheta = zeros(eltype(uhat), pSolver.N_grid)
+    temp_chi = zeros(eltype(uhat), pSolver.N_grid)
+    temp_dchi = zeros(eltype(uhat), pSolver.N_grid)
+    temp_d2chi = zeros(eltype(uhat), pSolver.N_grid)
+    temp_f = zeros(eltype(uhat), pSolver.N_grid)
     for ne = 1:(pSolver.N_energy)
         omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
         s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
@@ -201,19 +232,19 @@ end
 
 """
     function jf_approx_boundary_conditions!(
-        Jf::SparseMatrixCSC{Float64, Int},
-        uhat::Array{Float64},
+        Jf::SparseMatrixCSC{<:Number, Int},
+        uhat::Array{<:Number},
         q::Float64,
         t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::SparseMatrixCSC{Float64,Int}
+    )
 
 Estimate jacobian for boundary conditions
 """
 function jf_approx_boundary_conditions!(
-    Jf::SparseMatrixCSC{Float64,Int},
-    uhat::Array{Float64},
+    Jf::SparseMatrixCSC{<:Number,Int},
+    uhat::Array{<:Number},
     q::Float64,
     t::Float64,
     mult_bandlimit::Int,
@@ -226,7 +257,6 @@ function jf_approx_boundary_conditions!(
         s_phi = slice_phi(pSolver, pStackup)
         s_chi = slice_chi(pSolver, pStackup)
     end
-    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     for ne = 1:(pSolver.N_energy)
         omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
         s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
@@ -265,7 +295,6 @@ function jf_approx_boundary_conditions!(
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
                     layer,
                     :left,
-                    qtilde,
                     pSolver,
                     pStackup,
                 )
@@ -275,7 +304,6 @@ function jf_approx_boundary_conditions!(
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
                     layer,
                     :right,
-                    qtilde,
                     pSolver,
                     pStackup,
                 )
@@ -473,7 +501,7 @@ end
         t::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::SparseMatrixCSC{Float64,Int}
+    )
 
 Estimate jacobian for self-consistency equation
 """
@@ -486,9 +514,9 @@ function jf_approx_self_consistency!(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )
-    temp_theta = zeros(pSolver.N_grid)
-    temp_chi = zeros(pSolver.N_grid)
-    temp_f = zeros(pSolver.N_grid)
+    temp_theta = zeros(eltype(uhat), pSolver.N_grid)
+    temp_chi = zeros(eltype(uhat), pSolver.N_grid)
+    temp_f = zeros(eltype(uhat), pSolver.N_grid)
     s_delta = slice_delta(pSolver, pStackup)
     s_theta = slice_theta(pSolver, pStackup)
     if pStackup.jdir == :normal

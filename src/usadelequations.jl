@@ -300,11 +300,14 @@ end
 
 """
     @inline function get_boundary_variables(
-        uhat::Vector{Float64},
+        uhat::Vector{<:Number},
+        s_theta_energy::StepRange{Int64,Int64},
+        s_chi_energy::StepRange{Int64,Int64},
         layer::Int64,
+        side::Symbol,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::Tuple{Tuple{Float64}, Tuple{Float64}, Tuple{Float64}, Tuple{Float64}}
+    )::Tuple{Vector{<:Number},Vector{<:Number},Vector{<:Number},Vector{<:Number}}
 """
 @inline function get_boundary_variables(
     uhat::Vector{<:Number},
@@ -312,7 +315,6 @@ end
     s_chi_energy::StepRange{Int64,Int64},
     layer::Int64,
     side::Symbol,
-    qtilde::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Tuple{Vector{<:Number},Vector{<:Number},Vector{<:Number},Vector{<:Number}}
@@ -618,7 +620,6 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
                     layer,
                     :left,
-                    qtilde,
                     pSolver,
                     pStackup,
                 )
@@ -628,7 +629,6 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
                     layer,
                     :right,
-                    qtilde,
                     pSolver,
                     pStackup,
                 )

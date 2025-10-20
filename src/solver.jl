@@ -211,6 +211,7 @@ function solve_theta_realaxis(
         length(tlist),
         length(qlist),
     )
+    N_order_param = Usadel.size_order_param(pSolver, pStackup)*pStackup.num_S
     # progress bar
     progress = Progress(
         length(qlist) * length(tlist);
@@ -223,24 +224,46 @@ function solve_theta_realaxis(
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
     converged_list = Array{Bool}(undef, length(tlist))
-    pStackupKL = StackupParameters(
-        pStackup.layers,
-        pStackup.gamma,
-        1e9*ones(size(pStackup.gamma)),
-        pStackup.jdir,
-    )
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
         local Tinv, converged
         uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, 1], pSolver, pStackup)
-        Tinv = lu(sparse(1.0I, size(u, 1), size(u, 1)))
+        # create preconditioner
+        if pSolver.pJFNK.matrix_free
+            Jf_re = jf_approx_realaxis(
+                uinit[(N_order_param+1):end],
+                uhat_matsubara[1:N_order_param, ti, 1],
+                0.5*(qlist[end] + qlist[1]),
+                t,
+                pSolver.N_grid,
+                pSolver,
+                pStackup,
+            )
+            Tinv = lu(Jf_re)
+        else
+            Tinv = lu(sparse(1.0I, 2, 2))
+        end
         for (qi, q) in enumerate(qlist)
             converged = false
-            delta_qi = uhat_matsubara[
-                1:(Usadel.size_order_param(pSolver, pStackup)*pStackup.num_S),
-                ti,
-                qi,
-            ]
+            delta_qi = uhat_matsubara[1:N_order_param, ti, qi]
+            if (qi == 1)
+                _, _, _, u_guess = newton(
+                    (uguess) -> f_usadel_realaxis(
+                        uguess,
+                        delta_qi,
+                        t,
+                        q,
+                        qtilde[:, ti, qi],
+                        pSolver,
+                        pStackup,
+                    ),
+                    Tinv,
+                    uinit[(N_order_param+1):end],
+                    pSolver.pJFNK,
+                )
+            else
+                u_guess = u[:, ti, qi-1]
+            end
             converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
                 (uguess) -> f_usadel_realaxis(
                     uguess,
@@ -252,7 +275,7 @@ function solve_theta_realaxis(
                     pStackup,
                 ),
                 Tinv,
-                uinit[(Usadel.size_order_param(pSolver, pStackup)*pStackup.num_S+1):end],
+                u_guess,
                 pSolver.pJFNK,
             )
             next!(
