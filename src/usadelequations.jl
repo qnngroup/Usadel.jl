@@ -521,7 +521,6 @@ Applies ``\\hat{\\Theta}`` differential equation
             f[s_chi_layer] .*= abs(E)
         end
     end
-
     return nothing
 end
 
@@ -563,8 +562,6 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
     if pStackup.jdir == :normal
         s_chi = slice_chi(pSolver, pStackup)
     end
-    omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-    E = pSolver.complex_theta ? -1im * pSolver.energies[ne] : omega_n
     s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
     if pStackup.jdir == :normal
         s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]

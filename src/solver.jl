@@ -268,6 +268,7 @@ function solve_theta_realaxis(
                 # slice_ne will be unitsteprange, so we can just take the start and end
                 slice_ne = (slice_ne[1]-N_order_param):(slice_ne[end]-N_order_param)
                 Tinv[ne] = lu(Jf_re[slice_ne, slice_ne])
+                #Tinv[ne] = lu(sparse((1.0+0im)I, slice_ne[end] - slice_ne[1] + 1, slice_ne[end] - slice_ne[1] + 1))
             end
         end
         for (qi, q) in enumerate(qlist)
@@ -312,7 +313,8 @@ function solve_theta_realaxis(
                         pStackup,
                     ),
                     Tinv[ne],
-                    u_guess[slice_ne],
+                    #u_guess[slice_ne],
+                    uinit[(N_order_param+1):end][slice_ne],
                     pSolver.pJFNK,
                 )
                 next!(
@@ -329,6 +331,7 @@ function solve_theta_realaxis(
                     error_msg = "did not converge for E = $(pSolver.energies[ne]), q = $(q), t = $(t)"
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne])"
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
+                    println(error_msg)
                     return u, reduce(&, converged_list), gcr_iter, newton_err
                     # error(error_msg)
                 end

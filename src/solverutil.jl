@@ -377,8 +377,13 @@ function generate_uinit_realaxis(
         end
         for nx = 1:pSolver.N_grid
             for ne = 1:pSolver.N_energy
-                theta[nx, ne, layer] =
-                    atan(1im * uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
+                theta[nx, ne, layer] = (pi / 4) + 0.0im
+                #if pStackup.is_N[layer]
+                #    theta[nx, ne, layer] = atan(1e-6im / pSolver.energies[ne])
+                #else
+                #    theta[nx, ne, layer] =
+                #        atan(1im * uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
+                #end
                 if pStackup.jdir == :normal
                     chi[nx, ne, layer] = uhat_matsubara[s_chi_layer[nx]]
                 end
