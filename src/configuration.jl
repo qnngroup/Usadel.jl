@@ -1,4 +1,5 @@
 # structs for configuring materials, stackups, and solver
+import Base: *
 
 """
 Struct for storing material properties
@@ -127,6 +128,10 @@ struct StackupParameters
     end
 end
 
+function *(s::SparseIR.MatsubaraSampling, x::Vector{Float64})::Vector{Float64}
+    return real.(SparseIR.fit(s, x))
+end
+
 """
 Struct for configuring solver options
 """
@@ -140,7 +145,10 @@ struct SolverParameters
     complex_theta::Bool # if true, treat theta as complex and use imaginary energy
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
-    sum_type::Symbol # :monien, :monieneven, :monienfrac, or :unitspace
+    sum_type::Symbol # :monien, :monieneven, :monienfrac, :unitspace, :expprune, or :sparseir
+    # sampling for sparseir quadrature
+    # Union type to make it easy to define for other quadrature methods
+    matsubara_transform::Union{SparseIR.MatsubaraSampling,Int}
 
     neumann::Array{Vector{Float64}} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
     dirichlet::Array{Vector{Float64}} # evaluation of nth Chebyshev T polynomial at endpoints (N_grid)
@@ -163,40 +171,56 @@ struct SolverParameters
     # separate DCT plans for grid<->coeff transforms. They're identical on extrema grid,
     # but for roots grid it's necessary to distinguish them. Type is overloaded to allow
     # same code to run for ultraspherical finite basis and finite difference discretizations
-    dct_g2c::Union{FFTW.Plan,SparseMatrixCSC{Float64,Int64}} # FFT plan for DCT-II on spatial coordinates (length N_grid)
-    dct_c2g::Union{FFTW.Plan,SparseMatrixCSC{Float64,Int64}} # FFT plan for DCT-III on spatial coordinates (length N_grid)
+    dct_g2c::Union{FFTW.Plan,Int} # FFT plan for DCT-II on spatial coordinates (length N_grid)
+    dct_c2g::Union{FFTW.Plan,Int} # FFT plan for DCT-III on spatial coordinates (length N_grid)
     @doc """
         function SolverParameters(
-            N_grid::Int,
-            pJFNK::JFNKParameters,
+            pSolver::SolverParameters,
             energies::Vector{Float64},
-            discretization::Symbol,
         )::SolverParameters
 
-    Constructor for quasiparticle energy solver.
+    Constructor for real-frequency solver.
     Specify desired energies ``E`` to solve over with `energies`.
 
-    Spatial discretization is configured with `N_grid` and `discretization`
-    options, which set the coarseness and discretization method.
-    If `discretization` is `:ultraspherical`, then uses ultrasperical spectral
-    discretization. If `discretization` is `:finitedifference`, then uses finite
-    difference scheme instead.
+    Uses settings of existing solver `pSolver`
+
     """
-    function SolverParameters(
-        N_grid::Int,
-        pJFNK::JFNKParameters,
-        energies::Vector{Float64},
-        discretization::Symbol,
-    )
-        return SolverParameters(
-            N_grid,
+    function SolverParameters(pSolver::SolverParameters, energies::Vector{Float64})
+        if pSolver.complex_theta
+            dct_g2c = pSolver.dct_g2c
+            dct_c2g = pSolver.dct_c2g
+        else
+            u = rand(ComplexF64, pSolver.N_grid)
+            # https://www.fftw.org/fftw3_doc/Planner-Flags.html
+            dct_g2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+            dct_c2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
+        end
+        return new(
+            pSolver.N_grid,
             length(energies),
-            pJFNK,
+            pSolver.use_spectral,
+            pSolver.pJFNK,
+            pSolver.complex_theta,
             energies,
-            [0.0],
-            :unitspace,
-            true,
-            discretization,
+            pSolver.matsubara_weights,
+            pSolver.sum_type,
+            pSolver.matsubara_transform,
+            pSolver.neumann,
+            pSolver.dirichlet,
+            pSolver.bc_idx,
+            pSolver.x_int_Tn,
+            pSolver.D1,
+            pSolver.D1rc,
+            pSolver.D2,
+            pSolver.D2rc,
+            pSolver.S0,
+            pSolver.S1,
+            pSolver.S1S0,
+            pSolver.luS0,
+            pSolver.luS1,
+            pSolver.luS1S0,
+            dct_g2c,
+            dct_c2g,
         )
     end
     @doc """
@@ -231,6 +255,7 @@ struct SolverParameters
         discretization::Symbol,
         quadrature::Symbol,
     )
+        matsubara_transform = 1
         if quadrature == :monienfrac
             energies, matsubara_weights = monien_general(N_energy, 1.5, 0.5)
         elseif quadrature == :monien
@@ -247,16 +272,41 @@ struct SolverParameters
             matsubara_weights = ones(N_energy)
             N_max = monien_general(Int(round(log(N_energy))), 2.0, 1.0)[1][end]
             for i = 2:N_energy
-                dN = Int(round(exp((i-1)/N_max)))
+                dN = Int(round(exp((i - 1) / N_max)))
                 energies[i] = energies[i-1] + dN
-                if i+1 <= N_energy
+                if i + 1 <= N_energy
                     matsubara_weights[i+1] = dN^1.5
                 end
             end
+        elseif quadrature == :sparseir
+            # binary search
+            accuracy = 1e-2
+            k = 1
+            while k < 14
+                ir_basis = SparseIR.FiniteTempBasis{Fermionic}(
+                    beta,
+                    wmax,
+                    accuracy;
+                    max_size = 2*N_energy,
+                )
+                if size(ir_basis.u, 1) + 1 < 2 * N_energy
+                    accuracy /= 10
+                else
+                    break
+                end
+                k = k + 1
+            end
+            if size(ir_basis.u, 1) + 1 != 2 * N_energy
+                error("failed to construct ir_basis with enough terms")
+            end
+            matsubara_transform = SparseIR.MatsubaraSampling(ir_basis; positive_only = true)
+            energies = Int.((Int.(sampling.sampling_points) .+ 1)/2)
         else
             throw(
                 ArgumentError(
-                    "invalid quadrature: $quadrature, please choose one of :monien, :monieneven, :monienfrac, :unitspace, :expprune, :sparseir",
+                    "invalid quadrature: $quadrature, please choose " *
+                    "one of :monien, :monieneven, :monienfrac, " *
+                    ":unitspace, :expprune, or :sparseir",
                 ),
             )
         end
@@ -265,6 +315,7 @@ struct SolverParameters
             N_energy,
             pJFNK,
             energies,
+            matsubara_transform,
             matsubara_weights,
             quadrature,
             false,
@@ -277,6 +328,7 @@ struct SolverParameters
         N_energy::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
+        matsubara_transform::Union{SparseIR.MatsubaraSampling,Int},
         matsubara_weights::Vector{Float64},
         sum_type::Symbol,
         complex_theta::Bool,
@@ -320,15 +372,15 @@ struct SolverParameters
                 mult(md4, 5, 2) * diff(N_grid, 2) +
                 sconv(N_grid, 1) * mult(md3, 4, 1) * diff(N_grid, 1)
             # boundary condition indices
-            bc_idx = (N_grid-1, N_grid)
+            bc_idx = (N_grid - 1, N_grid)
         else
             # chebyshev_coeffs! and chebyshev_values! use type dispatch to either compute
             # a Chebyshev transform or do nothing. When the second argument is of type FFTW.Plan,
             # a transform is performed. When it is of type SparseMatrixCSC, nothing is done.
             # This allows the same code to operate on both finite basis and finite difference
             # representation.
-            pDCTg2c = sparse(1.0I, 1, 1)
-            pDCTc2g = sparse(1.0I, 1, 1)
+            pDCTg2c = 1
+            pDCTc2g = 1
             # forward and backward finite difference formulas
             # https://en.wikipedia.org/wiki/Finite_difference_coefficient
             neumann =
@@ -338,8 +390,12 @@ struct SolverParameters
             dirichlet = [[1; zeros(N_grid - 1)], [zeros(N_grid - 1); 1]]
             # derivative operators
             D1 =
-                (N_grid - 1) / 2 .*
-                spdiagm(N_grid, N_grid, -1 => -0.5*ones(N_grid-1), 1 => 0.5*ones(N_grid-1))
+                (N_grid - 1) / 2 .* spdiagm(
+                    N_grid,
+                    N_grid,
+                    -1 => -0.5 * ones(N_grid - 1),
+                    1 => 0.5 * ones(N_grid - 1),
+                )
             # add extra rows at top and bottom with neumann operators
             # these get overwritten by the boundary conditions in most cases,
             # but in the nonlinear diffusion equation for chi, this is important
@@ -350,9 +406,9 @@ struct SolverParameters
                 ((N_grid - 1) / 2)^2 .* spdiagm(
                     N_grid,
                     N_grid,
-                    -1 => ones(N_grid-1),
-                    0 => -2*ones(N_grid),
-                    1 => ones(N_grid-1),
+                    -1 => ones(N_grid - 1),
+                    0 => -2 * ones(N_grid),
+                    1 => ones(N_grid - 1),
                 )
             # add extra rows at top and bottom with second derivative boundary operators
             # this is not particularly useful actually so probably could be removed.
@@ -378,6 +434,7 @@ struct SolverParameters
             energies,
             matsubara_weights,
             sum_type,
+            matsubara_transform,
             neumann,
             dirichlet,
             bc_idx,

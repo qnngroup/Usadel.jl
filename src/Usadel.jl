@@ -10,6 +10,7 @@ using Trapz
 using Polynomials
 using SpecialFunctions
 using GenericLinearAlgebra
+using SparseIR
 
 # fundamental constants
 const kB = 1.381e-23 # J/K

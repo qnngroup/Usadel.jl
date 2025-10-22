@@ -200,7 +200,7 @@ end
 Overloaded definition of [chebyshev_coeffs!](@ref) for use with finite difference
 solver. Does nothing since there's no transform for finite difference.
 """
-function chebyshev_coeffs!(u_n::Vector{<:Number}, scale::SparseMatrixCSC{<:Number,Int})
+function chebyshev_coeffs!(u_n::Vector{<:Number}, scale::Int)
     return nothing
 end
 
@@ -210,7 +210,7 @@ end
 Overloaded definition of [chebyshev_values!](@ref) for use with finite difference
 solver. Does nothing since there's no transform for finite difference.
 """
-function chebyshev_values!(uhat_k::Vector{<:Number}, scale::SparseMatrixCSC{<:Number,Int})
+function chebyshev_values!(uhat_k::Vector{<:Number}, scale::Int)
     return nothing
 end
 
