@@ -80,13 +80,13 @@ function mult(
         # unlabeled eqn. after 2.7
         # Toeplitz part
         for k = 0:(m-1)
-            M += 1/2 * spdiagm(N, N, k => a[k+1]*ones(N-k))
-            M += 1/2 * spdiagm(N, N, -k => a[k+1]*ones(N-k))
+            M += 1 / 2 * spdiagm(N, N, k => a[k+1] * ones(N - k))
+            M += 1 / 2 * spdiagm(N, N, -k => a[k+1] * ones(N - k))
         end
         # almost Hankel part
         for r = 2:m
             for j = 0:(r-2)
-                M[r-j, j+1] += 1/2 * a[r]
+                M[r-j, j+1] += 1 / 2 * a[r]
             end
         end
         return M
@@ -329,8 +329,8 @@ function newton(
     unext = uprev[:]
     unorm = norm(uprev, Inf)
     gcr_iter = Array{Int}(undef, pSolver.pNewton.max_iter + 1)
-    error = Array{Float64}(undef, pSolver.pNewton.max_iter + 1)
-    error[1] = unorm
+    newton_err = Array{Float64}(undef, pSolver.pNewton.max_iter + 1)
+    newton_err[1] = unorm
     k = 1
     dk = similar(unext)
     # pre-allocate GCR table
@@ -341,8 +341,8 @@ function newton(
     end
     Ap = similar(p)
     while (k <= pSolver.pNewton.max_iter)
-        if (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-            return true, gcr_iter[1:(k-1)], error[1:k], unext
+        if (newton_err[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
+            return true, gcr_iter[1:(k-1)], newton_err[1:k], unext
         end
         if (pSolver.matrix_free)
             rGCR, dk = mfgcr(feval, Tinv, unext, p, Ap, pSolver.pGCR)
@@ -353,11 +353,12 @@ function newton(
             dk = Jf \ (-feval(unext))
         end
         unext = unext + dk
-        error[k+1] = norm(dk, Inf)
+        newton_err[k+1] = norm(dk, Inf)
         k = k + 1
     end
-    converged = (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-    return converged, gcr_iter[1:(k-1)], error[1:k], unext
+    converged =
+        (newton_err[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
+    return converged, gcr_iter[1:(k-1)], newton_err[1:k], unext
 end
 
 """
