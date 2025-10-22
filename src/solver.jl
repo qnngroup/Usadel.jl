@@ -34,7 +34,8 @@ function solve_usadel_matsubara(
     max_q_steps::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    progress_bar::Bool,
+    progress_bar::Bool;
+    allow_unconverged::Bool = false,
 )::Tuple{Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
@@ -148,7 +149,12 @@ function solve_usadel_matsubara(
                     error_msg = "did not converge for t = $(t), q = $(q)"
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
                     error_msg *= "newton err = $(newton_err[ti, qi])"
-                    error(error_msg)
+                    if allow_unconverged
+                        println(error_msg)
+                        return u, reduce(&, converged_list), q_steps, gcr_iter, newton_err
+                    else
+                        error(error_msg)
+                    end
                 end
                 # finish progress bar so it finishes at 100%
                 for i = (qi+1):length(qlist)
@@ -407,7 +413,8 @@ function solve_usadel_matsubara_fixed_point(
     max_fixed_point_iter::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    progress_bar::Bool,
+    progress_bar::Bool;
+    allow_unconverged::Bool = false,
 )::Tuple{Array{Float64},Bool,Array{Array{Array{Int}}},Array{Array{Array{Float64}}}}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
@@ -476,7 +483,7 @@ function solve_usadel_matsubara_fixed_point(
             while k <= max_fixed_point_iter
                 if (err[k] <= max(pNewton.err_abs, pNewton.err_rel * err[1]))
                     gcr_iter[ti, qi] = gcr_iter[ti, qi][1:(k-1)]
-                    newton_err[ti, qi] = newton_err[ti, qi][1:k]
+                    newton_err[ti, qi] = newton_err[ti, qi][1:(k-1)]
                     break
                 end
                 # solve for greens function
@@ -523,23 +530,40 @@ function solve_usadel_matsubara_fixed_point(
             end
             converged = (err[k] <= max(pNewton.err_abs, pNewton.err_rel * err[1]))
             gcr_iter[ti, qi] = gcr_iter[ti, qi][1:(k-1)]
-            newton_err[ti, qi] = newton_err[ti, qi][1:k]
+            newton_err[ti, qi] = newton_err[ti, qi][1:(k-1)]
             u[:, ti, qi] = unext
             next!(
                 progress;
                 showvalues = [
                     (:t, round(t, sigdigits = 3)),
                     (:q, round(q, sigdigits = 3)),
-                    (:gcr_iter, gcr_iter[ti, qi]),
-                    (:newton_err, newton_err[ti, qi]),
+                    (:fp_iter, k - 1),
+                    (
+                        :gcr_iter,
+                        size(gcr_iter[ti, qi], 1) > 1 ?
+                        "$(gcr_iter[ti, qi][1])...$(gcr_iter[ti,qi][k-1])" :
+                        gcr_iter[ti, qi][1],
+                    ),
+                    (
+                        :newton_err,
+                        size(newton_err[ti, qi], 1) > 1 ?
+                        "$(round.(newton_err[ti, qi][1], sigdigits=3))...$(round.(newton_err[ti,qi][k-1], sigdigits=3))" :
+                        round.(newton_err[ti, qi][1], sigdigits = 3),
+                    ),
                 ],
             )
             if (!converged)
                 error_msg = "did not converge for t = $(t), q = $(q)\n"
                 error_msg *= "gcr iter = $(gcr_iter[ti, qi])\n"
                 error_msg *= "newton err = $(newton_err[ti, qi])\n"
+                error_msg *= "fixed-point iter = $(k-1)\n"
                 error_msg *= "final err = $(err[k])"
-                error(error_msg)
+                if allow_unconverged
+                    println(error_msg)
+                    return u, reduce(&, converged_list), gcr_iter, newton_err
+                else
+                    error(error_msg)
+                end
             end
         end
         converged_list[ti] = converged
