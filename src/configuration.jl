@@ -167,36 +167,51 @@ struct SolverParameters
     dct_c2g::Union{FFTW.Plan,SparseMatrixCSC{Float64,Int64}} # FFT plan for DCT-III on spatial coordinates (length N_grid)
     @doc """
         function SolverParameters(
-            N_grid::Int,
-            pJFNK::JFNKParameters,
+            pSolverImAx::SolverParameters,
             energies::Vector{Float64},
-            discretization::Symbol,
         )::SolverParameters
 
-    Constructor for quasiparticle energy solver.
+    Constructor for real-frequency solver.
     Specify desired energies ``E`` to solve over with `energies`.
 
-    Spatial discretization is configured with `N_grid` and `discretization`
-    options, which set the coarseness and discretization method.
-    If `discretization` is `:ultraspherical`, then uses ultrasperical spectral
-    discretization. If `discretization` is `:finitedifference`, then uses finite
-    difference scheme instead.
+    Uses settings of existing solver `pSolver`
+
     """
-    function SolverParameters(
-        N_grid::Int,
-        pJFNK::JFNKParameters,
-        energies::Vector{Float64},
-        discretization::Symbol,
-    )
-        return SolverParameters(
-            N_grid,
+    function SolverParameters(pSolver::SolverParameters, energies::Vector{Float64})
+        if pSolver.complex_theta
+            dct_g2c = pSolver.dct_g2c
+            dct_c2g = pSolver.dct_c2g
+        else
+            u = rand(ComplexF64, pSolver.N_grid)
+            # https://www.fftw.org/fftw3_doc/Planner-Flags.html
+            dct_g2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
+            dct_c2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
+        end
+        return new(
+            pSolver.N_grid,
             length(energies),
-            pJFNK,
+            pSolver.use_spectral,
+            pSolver.pJFNK,
+            pSolver.complex_theta,
             energies,
-            [0.0],
-            :unitspace,
-            true,
-            discretization,
+            pSolver.matsubara_weights,
+            pSolver.sum_type,
+            pSolver.neumann,
+            pSolver.dirichlet,
+            pSolver.bc_idx,
+            pSolver.x_int_Tn,
+            pSolver.D1,
+            pSolver.D1rc,
+            pSolver.D2,
+            pSolver.D2rc,
+            pSolver.S0,
+            pSolver.S1,
+            pSolver.S1S0,
+            pSolver.luS0,
+            pSolver.luS1,
+            pSolver.luS1S0,
+            dct_g2c,
+            dct_c2g,
         )
     end
     @doc """
@@ -247,9 +262,9 @@ struct SolverParameters
             matsubara_weights = ones(N_energy)
             N_max = monien_general(Int(round(log(N_energy))), 2.0, 1.0)[1][end]
             for i = 2:N_energy
-                dN = Int(round(exp((i-1)/N_max)))
+                dN = Int(round(exp((i - 1) / N_max)))
                 energies[i] = energies[i-1] + dN
-                if i+1 <= N_energy
+                if i + 1 <= N_energy
                     matsubara_weights[i+1] = dN^1.5
                 end
             end
@@ -320,7 +335,7 @@ struct SolverParameters
                 mult(md4, 5, 2) * diff(N_grid, 2) +
                 sconv(N_grid, 1) * mult(md3, 4, 1) * diff(N_grid, 1)
             # boundary condition indices
-            bc_idx = (N_grid-1, N_grid)
+            bc_idx = (N_grid - 1, N_grid)
         else
             # chebyshev_coeffs! and chebyshev_values! use type dispatch to either compute
             # a Chebyshev transform or do nothing. When the second argument is of type FFTW.Plan,
@@ -338,8 +353,12 @@ struct SolverParameters
             dirichlet = [[1; zeros(N_grid - 1)], [zeros(N_grid - 1); 1]]
             # derivative operators
             D1 =
-                (N_grid - 1) / 2 .*
-                spdiagm(N_grid, N_grid, -1 => -0.5*ones(N_grid-1), 1 => 0.5*ones(N_grid-1))
+                (N_grid - 1) / 2 .* spdiagm(
+                    N_grid,
+                    N_grid,
+                    -1 => -0.5 * ones(N_grid - 1),
+                    1 => 0.5 * ones(N_grid - 1),
+                )
             # add extra rows at top and bottom with neumann operators
             # these get overwritten by the boundary conditions in most cases,
             # but in the nonlinear diffusion equation for chi, this is important
@@ -350,9 +369,9 @@ struct SolverParameters
                 ((N_grid - 1) / 2)^2 .* spdiagm(
                     N_grid,
                     N_grid,
-                    -1 => ones(N_grid-1),
-                    0 => -2*ones(N_grid),
-                    1 => ones(N_grid-1),
+                    -1 => ones(N_grid - 1),
+                    0 => -2 * ones(N_grid),
+                    1 => ones(N_grid - 1),
                 )
             # add extra rows at top and bottom with second derivative boundary operators
             # this is not particularly useful actually so probably could be removed.

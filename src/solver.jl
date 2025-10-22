@@ -54,7 +54,7 @@ function solve_usadel_matsubara(
     pStackupKL = StackupParameters(
         pStackup.layers,
         pStackup.gamma,
-        1e9*ones(size(pStackup.gamma)),
+        1e9 * ones(size(pStackup.gamma)),
         pStackup.jdir,
     )
     Threads.@threads for ti = 1:length(tlist)
@@ -67,7 +67,7 @@ function solve_usadel_matsubara(
         if pSolver.pJFNK.matrix_free
             Jf_usadel = jf_approx(
                 uinit,
-                0.5*(qlist[end] + qlist[1]),
+                0.5 * (qlist[end] + qlist[1]),
                 t,
                 pSolver.N_grid,
                 pSolver,
@@ -136,8 +136,8 @@ function solve_usadel_matsubara(
             next!(
                 progress;
                 showvalues = [
-                    (:t, t),
-                    (:q, q),
+                    (:t, round(t, sigdigits = 3)),
+                    (:q, round(q, sigdigits = 3)),
                     (:q_steps, q_steps[ti, qi]),
                     (:gcr_iter, gcr_iter[ti, qi]),
                     (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
@@ -207,11 +207,11 @@ function solve_theta_realaxis(
     # allocate solution
     u = zeros(
         ComplexF64,
-        size_greens_func(pSolver, pStackup)*pStackup.num_layer,
+        size_greens_func(pSolver, pStackup) * pStackup.num_layer,
         length(tlist),
         length(qlist),
     )
-    N_order_param = Usadel.size_order_param(pSolver, pStackup)*pStackup.num_S
+    N_order_param = Usadel.size_order_param(pSolver, pStackup) * pStackup.num_S
     # progress bar
     progress = Progress(
         length(qlist) * length(tlist) * pSolver.N_energy;
@@ -229,75 +229,37 @@ function solve_theta_realaxis(
         t = tlist[ti]
         local Tinv, converged, greens_func_ne
         greens_func_ne =
-            Vector{Float64}(undef, size_order_param(pSolver, pStackup)*pStackup.num_layer)
+            Vector{Float64}(undef, size_order_param(pSolver, pStackup) * pStackup.num_layer)
         uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, 1], pSolver, pStackup)
-        # create preconditioner
-        Tinv =
-            Array{SparseArrays.UMFPACK.UmfpackLU{ComplexF64,Int64}}(undef, pSolver.N_energy)
-        if pSolver.pJFNK.matrix_free
-            Jf_re = jf_approx_realaxis(
-                uinit[(N_order_param+1):end],
-                uhat_matsubara[1:N_order_param, ti, 1],
-                0.5*(qlist[end] + qlist[1]),
-                t,
-                pSolver.N_grid,
-                pSolver,
-                pStackup,
-            )
-            for ne = 1:pSolver.N_energy
-                if pStackup.jdir == :normal
-                    slice_ne = union(
-                        slice_theta(pSolver, pStackup)[slice_greens_func_energy(
-                            pSolver,
-                            pStackup,
-                            ne,
-                        )],
-                        slice_chi(pSolver, pStackup)[slice_greens_func_energy(
-                            pSolver,
-                            pStackup,
-                            ne,
-                        )],
-                    )
-                else
-                    slice_ne = slice_theta(pSolver, pStackup)[slice_greens_func_energy(
-                        pSolver,
-                        pStackup,
-                        ne,
-                    )]
-                end
-                # slice_ne will be unitsteprange, so we can just take the start and end
-                slice_ne = (slice_ne[1]-N_order_param):(slice_ne[end]-N_order_param)
-                Tinv[ne] = lu(Jf_re[slice_ne, slice_ne])
-                #Tinv[ne] = lu(sparse((1.0+0im)I, slice_ne[end] - slice_ne[1] + 1, slice_ne[end] - slice_ne[1] + 1))
-            end
-        end
         for (qi, q) in enumerate(qlist)
             converged = false
             delta_qi = uhat_matsubara[1:N_order_param, ti, qi]
             u_guess = qi == 1 ? uinit[(N_order_param+1):end] : u[:, ti, qi-1]
             for ne = 1:pSolver.N_energy
+                pSolver_ne = SolverParameters(pSolver, [pSolver.energies[ne]])
+                slice_g_ne = slice_greens_func_energy(pSolver, pStackup, ne)
+                slice_ne = slice_theta(pSolver, pStackup)[slice_g_ne]
                 if pStackup.jdir == :normal
-                    slice_ne = union(
-                        slice_theta(pSolver, pStackup)[slice_greens_func_energy(
-                            pSolver,
-                            pStackup,
-                            ne,
-                        )],
-                        slice_chi(pSolver, pStackup)[slice_greens_func_energy(
-                            pSolver,
-                            pStackup,
-                            ne,
-                        )],
-                    )
-                else
-                    slice_ne = slice_theta(pSolver, pStackup)[slice_greens_func_energy(
-                        pSolver,
-                        pStackup,
-                        ne,
-                    )]
+                    slice_ne = union(slice_ne, slice_chi(pSolver, pStackup)[slice_g_ne])
                 end
+                # shift by N_order_param so that we're indexing into greens function vector
                 # slice_ne will be unitsteprange, so we can just take the start and end
                 slice_ne = (slice_ne[1]-N_order_param):(slice_ne[end]-N_order_param)
+                # create preconditioner
+                if pSolver.pJFNK.matrix_free
+                    Jf_re = jf_approx_realaxis(
+                        u_guess[slice_ne],
+                        uhat_matsubara[1:N_order_param, ti, 1],
+                        0.5 * (qlist[end] + qlist[1]),
+                        t,
+                        pSolver.N_grid,
+                        pSolver_ne,
+                        pStackup,
+                    )
+                    Tinv = lu(Jf_re)
+                else
+                    Tinv = lu(sparse(1.0I, 2, 2))
+                end
                 converged,
                 gcr_iter[ti, qi, ne],
                 newton_err[ti, qi, ne],
@@ -305,30 +267,28 @@ function solve_theta_realaxis(
                     (uguess) -> f_usadel_realaxis(
                         uguess,
                         delta_qi,
-                        ne,
                         t,
                         q,
                         qtilde[:, ti, qi],
-                        pSolver,
+                        pSolver_ne,
                         pStackup,
                     ),
-                    Tinv[ne],
-                    #u_guess[slice_ne],
-                    uinit[(N_order_param+1):end][slice_ne],
+                    Tinv,
+                    u_guess[slice_ne],
                     pSolver.pJFNK,
                 )
                 next!(
                     progress;
                     showvalues = [
-                        (:t, t),
-                        (:q, q),
+                        (:t, round(t, sigdigits = 3)),
+                        (:q, round(q, sigdigits = 3)),
                         (:E, round(pSolver.energies[ne], sigdigits = 3)),
                         (:gcr_iter, gcr_iter[ti, qi, ne]),
                         (:newton_err, round.(newton_err[ti, qi, ne], sigdigits = 3)),
                     ],
                 )
                 if (!converged)
-                    error_msg = "did not converge for E = $(pSolver.energies[ne]), q = $(q), t = $(t)"
+                    error_msg = "did not converge for E = $(round(pSolver.energies[ne], sigdigits=3)), q = $(q), t = $(t)"
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne])"
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
                     println(error_msg)
