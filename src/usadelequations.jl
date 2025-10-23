@@ -175,7 +175,7 @@ Uses two different Taylor expansions for ``Z \\gg 1`` and ``Z \\ll 1``.
 """
 
 @inline function _int_tn_transparency(Z::Number)::Number
-    if (1e-5 < abs(Z)) & (abs(Z) < 1e5)
+    if (1e-4 < abs(Z)) & (abs(Z) < 1e4)
         # closed form of integral cos(phi)^3/(cos(phi)^2+alpha^2)
         return 2 - 2 * Z * acoth(sqrt(Z^2 + 1)) / sqrt(1 + Z^(-2))
     elseif abs(Z) < 1
@@ -186,8 +186,9 @@ Uses two different Taylor expansions for ``Z \\gg 1`` and ``Z \\ll 1``.
         # taylor series expansion for large Z
         # Z^2*acoth(sqrt(1+Z^2)) -> sum(Z^2 / (2n + 1) / (1 + Z^2)^(n+1/2), n>=0)
         # just taking first terms
-        # Z^2*acoth(sqrt(1+Z^2)) -> Z^2/sqrt(1 + Z^2) + Z^2/(3(1 + Z^2)^(3/2))
-        return 2 / (1 + Z^2) - 2Z^2 / (3 * (1 + Z^2)^2)
+        # Z^2*acoth(sqrt(1+Z^2)) ->
+        #   Z^2/sqrt(1 + Z^2) + Z^2/(3(1 + Z^2)^(3/2)) + Z^2/(5(1 + Z^2)^(5/2))
+        return 2 / (1 + Z^2) - 2Z^2 / (3 * (1 + Z^2)^2) - 2Z^2 / (5 * (1 + Z^2)^3)
     end
 end
 

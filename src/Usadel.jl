@@ -8,8 +8,6 @@ using LinearAlgebra
 using SparseArrays
 using Trapz
 using Polynomials
-using SpecialFunctions
-using GenericLinearAlgebra
 using SparseIR
 
 # fundamental constants

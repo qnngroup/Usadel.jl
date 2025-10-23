@@ -1,6 +1,47 @@
 # monien quadrature methods
 
 """
+    function zeta(s::Float64, h::Float64, N::Int, p::Int)::Vector{BigFloat}
+
+Computes vector of zeta(s + h*j) for j = 0...N-1 with accuracy of ~ p bits.
+See algorithm 4.7.1 of Fredrik Johansson: "Fast and rigorous computation
+of special functions to high precision", PhD Thesis, Johannes Kepler
+Univeritat Linz (2014).
+
+Here we violate the assumption that h is a natural number, but it seems to work okay.
+"""
+function zeta_fast(s::Float64, h::Float64, N::Int, p::Int)::Vector{BigFloat}
+    n = BigInt(ceil(2 + p * log(2) / log(3 + sqrt(8)))) # approx p bits of accuracy
+    # c, d, z_i, t are all integers
+    c = 2^(2 * n - 1)
+    d = BigInt(c)
+    z = zeros(BigInt, N)
+    for k = n:-1:1
+        # approximate division
+        t = (-1)^(k + 1) * BigInt(floor(d / BigInt(k)^s))
+        z[1] += t
+        u = BigInt(k)^h
+        for j = 2:N
+            t = BigInt(floor(t / u))
+            if t == 0
+                break
+            end
+            z[j] += t
+        end
+        # exact integer division
+        c = c * k * (2 * k - 1)
+        c = c / (2 * (n - k + 1) * (n + k - 1))
+        d += c
+    end
+    # approximate division
+    w = zeros(BigFloat, N)
+    for j = 1:N
+        w[j] = z[j] / (d * (1 - 2^(1 - (BigFloat(s) + BigFloat(h) * (BigFloat(j) - 1)))))
+    end
+    return w
+end
+
+"""
     function pade(moments::Vector{BigFloat})::Tuple{Vector{BigFloat},Vector{BigFloat}}
 
 Computes polynomials ``P(z)`` and ``Q(z)`` of Pade rational approximation ``[M-1/M]`` of
@@ -21,7 +62,7 @@ function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{
         # q^j_1 <- c_(j+1)/c_j
         q[j] = moments[j+1] / moments[j]
     end
-    for i = 1:Int(floor(n/2))
+    for i = 1:Int(floor(n / 2))
         # save diagonal of q-d array into continued fraction c
         # this is just the top element of each column for the
         # current loop iteration with vectors q^j_i and e^j_(i-1)
@@ -92,16 +133,34 @@ function monien_general(
     # this is by far the slowest part, a faster implementation of zeta
     # would be nice
     N_moments = 3 + 2 * N
-    moments = Vector{BigFloat}(undef, N_moments)
-    for i = 1:N_moments
-        n = BigFloat(b) * BigFloat(i - 1) + BigFloat(a)
-        moments[i] = zeta(n)
-    end
+    moments = zeta_fast(a, b, N_moments, prec)
     P, Q = pade(moments)
     Qp = derivative(Q)
     Qp0 = Qp
-    # use GenericLinearAlgebra and Polynomials to get the real roots
-    x_k = real.(roots(Q))
+    # use Newton method to get roots
+    x_k = zeros(BigFloat, size(Q.coeffs, 1) - 1)
+    # newton gets ~2 digits / 6 bits per iteration. bits / 6
+    # should give more than enough iterations to converge
+    max_iter = 20 + Int(round(prec / 6))
+    for j = 1:size(x_k, 1)
+        z = (j == 1) ? BigFloat(1) : x_k[j-1]
+        local dz
+        for k = 1:max_iter
+            dz = Q(z) / Qp(z)
+            z -= dz
+            if abs(dz / z) < BigFloat(2)^(-prec * 0.95 + 20)
+                break
+            end
+        end
+        if abs(dz / z) > BigFloat(2)^(-prec * 0.95 + 20)
+            println("z = $(z)")
+            println("dz = $(dz)")
+            println("ERROR: Monien convergence failure. increase precision")
+        end
+        x_k[j] = z
+        Q = div(Q, Polynomial([-z, 1]))
+        Qp = derivative(Q)
+    end
     # verify that there are enough abscissae and that they are increasing
     if size(x_k, 1) != N
         error("didn't find enough real roots; try increasing precision")

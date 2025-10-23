@@ -76,7 +76,7 @@ using Test
         end
     end
     @testset "monien-general" begin
-        for b in [0.5, 1.0, 2.0]
+        for b in [0.5; 1.0; 2.0; 0.5 .^ rand(2:5, 20)]
             a = b
             while a <= 1
                 a += 1
