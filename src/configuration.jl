@@ -1,6 +1,3 @@
-# structs for configuring materials, stackups, and solver
-import Base: *
-
 """
 Struct for storing material properties
 """
@@ -128,10 +125,6 @@ struct StackupParameters
     end
 end
 
-function *(s::SparseIR.MatsubaraSampling, x::Vector{Float64})::Vector{Float64}
-    return real.(SparseIR.fit(s, x))
-end
-
 """
 Struct for configuring solver options
 """
@@ -148,7 +141,7 @@ struct SolverParameters
     sum_type::Symbol # :monien, :monieneven, :monienfrac, :unitspace, :expprune, or :sparseir
     # sampling for sparseir quadrature
     # Union type to make it easy to define for other quadrature methods
-    matsubara_transform::Union{SparseIR.MatsubaraSampling,Int}
+    matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int}
 
     neumann::Array{Vector{Float64}} # derivative of nth Chebyshev T polynomial at endpoints (N_grid)
     dirichlet::Array{Vector{Float64}} # evaluation of nth Chebyshev T polynomial at endpoints (N_grid)
@@ -204,7 +197,7 @@ struct SolverParameters
             energies,
             pSolver.matsubara_weights,
             pSolver.sum_type,
-            pSolver.matsubara_transform,
+            pSolver.matsubara_sampling,
             pSolver.neumann,
             pSolver.dirichlet,
             pSolver.bc_idx,
@@ -255,7 +248,7 @@ struct SolverParameters
         discretization::Symbol,
         quadrature::Symbol,
     )
-        matsubara_transform = 1
+        matsubara_sampling = 1
         if quadrature == :monienfrac
             energies, matsubara_weights = monien_general(N_energy, 1.5, 0.5)
         elseif quadrature == :monien
@@ -282,6 +275,10 @@ struct SolverParameters
             # binary search
             accuracy = 1e-2
             k = 1
+            beta = 1
+            # heuristic
+            wmax = 10 * N_energy^2
+            local ir_basis
             while k < 14
                 ir_basis = SparseIR.FiniteTempBasis{Fermionic}(
                     beta,
@@ -289,18 +286,19 @@ struct SolverParameters
                     accuracy;
                     max_size = 2*N_energy,
                 )
-                if size(ir_basis.u, 1) + 1 < 2 * N_energy
+                if size(ir_basis.u, 1) < 2 * N_energy
                     accuracy /= 10
                 else
                     break
                 end
                 k = k + 1
             end
-            if size(ir_basis.u, 1) + 1 != 2 * N_energy
-                error("failed to construct ir_basis with enough terms")
+            if size(ir_basis.u, 1) < 2 * N_energy
+                error("failed to construct ir_basis with enough terms, got $(ir_basis)")
             end
-            matsubara_transform = SparseIR.MatsubaraSampling(ir_basis; positive_only = true)
-            energies = Int.((Int.(sampling.sampling_points) .+ 1)/2)
+            matsubara_sampling = SparseIR.MatsubaraSampling(ir_basis; positive_only = true)
+            energies = (Int.(matsubara_sampling.sampling_points) .+ 1)/2
+            matsubara_weights = beta/2*ir_basis.u.(0)
         else
             throw(
                 ArgumentError(
@@ -315,7 +313,7 @@ struct SolverParameters
             N_energy,
             pJFNK,
             energies,
-            matsubara_transform,
+            matsubara_sampling,
             matsubara_weights,
             quadrature,
             false,
@@ -328,7 +326,7 @@ struct SolverParameters
         N_energy::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
-        matsubara_transform::Union{SparseIR.MatsubaraSampling,Int},
+        matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int},
         matsubara_weights::Vector{Float64},
         sum_type::Symbol,
         complex_theta::Bool,
@@ -434,7 +432,7 @@ struct SolverParameters
             energies,
             matsubara_weights,
             sum_type,
-            matsubara_transform,
+            matsubara_sampling,
             neumann,
             dirichlet,
             bc_idx,

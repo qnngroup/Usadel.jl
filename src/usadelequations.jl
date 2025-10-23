@@ -722,22 +722,31 @@ function f_self_consistency!(
     if pStackup.jdir == :normal
         f[s_phi] .= 0
     end
-    for ne = 1:(pSolver.N_energy)
-        omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+    if pSolver.sum_type == :sparseir
         if pStackup.jdir == :normal
-            s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+            summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, 2)
+        else
+            summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy)
         end
-        for layer = 1:(pStackup.num_layer)
-            if pStackup.is_N[layer]
-                continue
+    end
+    for layer = 1:(pStackup.num_layer)
+        if pStackup.is_N[layer]
+            continue
+        end
+        s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
+        if pStackup.jdir == :normal
+            s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+        end
+        for ne = 1:(pSolver.N_energy)
+            omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
+            s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+            if pStackup.jdir == :normal
+                s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
             end
             # slices
             s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
-            s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
             if pStackup.jdir == :normal
                 s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
-                s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
             end
             # temp vars
             temp_theta = uhat[s_theta_layer]
@@ -748,20 +757,53 @@ function f_self_consistency!(
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
             end
             for nx = 1:(pSolver.N_grid)
-                if pStackup.jdir == :normal
-                    f[s_delta_layer[nx]] +=
-                        pSolver.matsubara_weights[ne] * (
+                if pSolver.sum_type == :sparseir
+                    if pStackup.jdir == :normal
+                        summand[nx, ne, 1] =
                             uhat[s_delta_layer[nx]] / omega_n -
                             sin(temp_theta[nx]) * cos(temp_chi[nx] - uhat[s_phi_layer[nx]])
-                        )
-                    f[s_phi_layer[nx]] +=
-                        pSolver.matsubara_weights[ne] *
-                        sin(temp_theta[nx]) *
-                        sin(temp_chi[nx] - uhat[s_phi_layer[nx]])
+                        summand[nx, ne, 2] =
+                            sin(temp_theta[nx]) * sin(temp_chi[nx] - uhat[s_phi_layer[nx]])
+                    else
+                        summand[nx, ne] =
+                            uhat[s_delta_layer[nx]] / omega_n - sin(temp_theta[nx])
+                    end
                 else
-                    f[s_delta_layer[nx]] +=
-                        pSolver.matsubara_weights[ne] *
-                        (uhat[s_delta_layer[nx]] / omega_n - sin(temp_theta[nx]))
+                    if pStackup.jdir == :normal
+                        f[s_delta_layer[nx]] +=
+                            pSolver.matsubara_weights[ne] * (
+                                uhat[s_delta_layer[nx]] / omega_n -
+                                sin(temp_theta[nx]) *
+                                cos(temp_chi[nx] - uhat[s_phi_layer[nx]])
+                            )
+                        f[s_phi_layer[nx]] +=
+                            pSolver.matsubara_weights[ne] *
+                            sin(temp_theta[nx]) *
+                            sin(temp_chi[nx] - uhat[s_phi_layer[nx]])
+                    else
+                        f[s_delta_layer[nx]] +=
+                            pSolver.matsubara_weights[ne] *
+                            (uhat[s_delta_layer[nx]] / omega_n - sin(temp_theta[nx]))
+                    end
+                end
+            end
+        end
+        if pSolver.sum_type == :sparseir
+            for nx = 1:(pSolver.N_grid)
+                if pStackup.jdir == :normal
+                    f[s_delta_layer[nx]] = real(
+                        SparseIR.fit(pSolver.matsubara_sampling, summand[nx, :, 1])' *
+                        pSolver.matsubara_weights,
+                    )
+                    f[s_phi_layer[nx]] = real(
+                        SparseIR.fit(pSolver.matsubara_sampling, summand[nx, :, 2])' *
+                        pSolver.matsubara_weights,
+                    )
+                else
+                    f[s_delta_layer[nx]] = real(
+                        SparseIR.fit(pSolver.matsubara_sampling, summand[nx, :])' *
+                        pSolver.matsubara_weights,
+                    )
                 end
             end
         end
