@@ -175,7 +175,7 @@ function _sparse_ir_est_accuracy(
     # heuristic
     wmax = 10 * N_energy^2
     local ir_basis
-    while k < 14
+    while k < 20
         ir_basis = SparseIR.FiniteTempBasis{Fermionic}(
             beta,
             wmax,

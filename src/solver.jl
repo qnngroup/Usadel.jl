@@ -36,6 +36,7 @@ function solve_usadel_matsubara(
     pStackup::StackupParameters,
     progress_bar::Bool;
     allow_unconverged::Bool = false,
+    suppress_warning::Bool = false,
 )::Tuple{Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
@@ -150,7 +151,9 @@ function solve_usadel_matsubara(
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
                     error_msg *= "newton err = $(newton_err[ti, qi])"
                     if allow_unconverged
-                        println(error_msg)
+                        if !suppress_warning
+                            println(error_msg)
+                        end
                         return u, reduce(&, converged_list), q_steps, gcr_iter, newton_err
                     else
                         error(error_msg)
@@ -415,6 +418,7 @@ function solve_usadel_matsubara_fixed_point(
     pStackup::StackupParameters,
     progress_bar::Bool;
     allow_unconverged::Bool = false,
+    suppress_warning::Bool = false,
 )::Tuple{Array{Float64},Bool,Array{Array{Array{Int}}},Array{Array{Array{Float64}}}}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
@@ -559,7 +563,9 @@ function solve_usadel_matsubara_fixed_point(
                 error_msg *= "fixed-point iter = $(k-1)\n"
                 error_msg *= "final err = $(err[k])"
                 if allow_unconverged
-                    println(error_msg)
+                    if !suppress_warning
+                        println(error_msg)
+                    end
                     return u, reduce(&, converged_list), gcr_iter, newton_err
                 else
                     error(error_msg)
