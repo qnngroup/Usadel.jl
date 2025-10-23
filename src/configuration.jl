@@ -126,6 +126,95 @@ struct StackupParameters
 end
 
 """
+    function _unit_space_setup(
+        N_energy::Int,
+    )::Tuple{Vector{Float64}, Vector{Float64}}
+
+Set up unit-spaced "quadrature" for naive truncated Matsubara sum.
+"""
+
+function _unit_space_setup(N_energy::Int)::Tuple{Vector{Float64},Vector{Float64}}
+    matsubara_weights = ones(N_energy)
+    energies = collect(range(1, N_energy, N_energy))
+    return energies, matsubara_weights
+end
+
+"""
+    function _exp_prune_setup(
+        N_energy::Int,
+    )::Tuple{Vector{Float64}, Vector{Float64}}
+
+Set up exponentially-pruned Matsubara quadrature. Weighting is
+determined heuristically to roughly match Monien weights/abscissae.
+"""
+function _exp_prune_setup(
+    N_energy::Int,
+    N_max::Float64,
+)::Tuple{Vector{Float64},Vector{Float64}}
+    energies = ones(N_energy)
+    matsubara_weights = ones(N_energy)
+    for i = 2:N_energy
+        dN = Int(round(exp((i - 1) / N_max)))
+        energies[i] = energies[i-1] + dN
+        if i + 1 <= N_energy
+            matsubara_weights[i+1] = dN^1.5
+        end
+    end
+    return energies, matsubara_weights
+end
+
+function _sparse_ir_est_accuracy(
+    N_energy::Int,
+    accuracy_init::Float64,
+)::Tuple{SparseIR.FiniteTempBasis{Fermionic},Float64}
+    # search for required accuracy to get N points
+    # runtime should be dominated by the final basis calculation
+    accuracy = accuracy_init
+    k = 1
+    beta = 1
+    # heuristic
+    wmax = 10 * N_energy^2
+    local ir_basis
+    while k < 14
+        ir_basis = SparseIR.FiniteTempBasis{Fermionic}(
+            beta,
+            wmax,
+            accuracy;
+            max_size = 2 * N_energy,
+        )
+        if size(ir_basis.u, 1) < 2 * N_energy
+            accuracy /= 10
+        else
+            break
+        end
+        k = k + 1
+    end
+    if size(ir_basis.u, 1) < 2 * N_energy
+        error("failed to construct ir_basis with enough terms, got $(ir_basis)")
+    end
+    return ir_basis, accuracy
+end
+
+"""
+    function _sparse_ir_setup(
+        sparse_ir::SparseIR.FiniteTempBasis{Fermionic},
+    )::Tuple{SparseIR.MatsubaraSampling, Vector{Float64}, Vector{Float64}}
+
+Set up Sparse-IR quadrature. Uses orthogonal polynomial representation
+on imaginary axis. Must call [\\_sparse\\_ir\\_est\\_accuracy](@ref) first
+to get `sparse\\_ir` basis.
+"""
+function _sparse_ir_setup(
+    ir_basis::SparseIR.FiniteTempBasis{Fermionic},
+)::Tuple{SparseIR.MatsubaraSampling,Vector{Float64},Vector{Float64}}
+    beta = 1
+    matsubara_sampling = SparseIR.MatsubaraSampling(ir_basis; positive_only = true)
+    energies = (Int.(matsubara_sampling.sampling_points) .+ 1) / 2
+    matsubara_weights = beta / 2 * ir_basis.u.(0)
+    return matsubara_sampling, energies, matsubara_weights
+end
+
+"""
 Struct for configuring solver options
 """
 struct SolverParameters
@@ -256,49 +345,13 @@ struct SolverParameters
         elseif quadrature == :monieneven
             energies, matsubara_weights = monien_general(N_energy, 2.0, 2.0)
         elseif quadrature == :unitspace
-            matsubara_weights = ones(N_energy)
-            energies = collect(range(1, N_energy, N_energy))
+            energies, matsubara_weights = _unit_space_setup(N_energy)
         elseif quadrature == :expprune
-            # use exponentially pruned Matsubara frequencies
-            # weighting is determined heuristically to roughly match Monien weights/abscissae
-            energies = ones(N_energy)
-            matsubara_weights = ones(N_energy)
-            N_max = monien_general(Int(round(log(N_energy))), 2.0, 1.0)[1][end]
-            for i = 2:N_energy
-                dN = Int(round(exp((i - 1) / N_max)))
-                energies[i] = energies[i-1] + dN
-                if i + 1 <= N_energy
-                    matsubara_weights[i+1] = dN^1.5
-                end
-            end
+            N_max = monien_general(max(1, Int(round(log(N_energy)))), 2.0, 1.0)[1][end]
+            energies, matsubara_weights = _exp_prune_setup(N_energy, N_max)
         elseif quadrature == :sparseir
-            # binary search
-            accuracy = 1e-2
-            k = 1
-            beta = 1
-            # heuristic
-            wmax = 10 * N_energy^2
-            local ir_basis
-            while k < 14
-                ir_basis = SparseIR.FiniteTempBasis{Fermionic}(
-                    beta,
-                    wmax,
-                    accuracy;
-                    max_size = 2*N_energy,
-                )
-                if size(ir_basis.u, 1) < 2 * N_energy
-                    accuracy /= 10
-                else
-                    break
-                end
-                k = k + 1
-            end
-            if size(ir_basis.u, 1) < 2 * N_energy
-                error("failed to construct ir_basis with enough terms, got $(ir_basis)")
-            end
-            matsubara_sampling = SparseIR.MatsubaraSampling(ir_basis; positive_only = true)
-            energies = (Int.(matsubara_sampling.sampling_points) .+ 1)/2
-            matsubara_weights = beta/2*ir_basis.u.(0)
+            ir_basis, _ = _sparse_ir_est_accuracy(N_energy, 1e-2)
+            matsubara_sampling, energies, matsubara_weights = _sparse_ir_setup(ir_basis)
         else
             throw(
                 ArgumentError(
