@@ -395,8 +395,8 @@ end
 """
     function _calculate_spectral_current(
         uhat::Array{Float64},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Tuple{Array{Float64}, Array{Float64}}
@@ -412,8 +412,8 @@ See also [calculate\\_current\\_inplane](@ref) and
 """
 function _calculate_spectral_current(
     uhat::Array{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Tuple{Array{Float64},Array{Float64}}
@@ -443,7 +443,7 @@ function _calculate_spectral_current(
                 else
                     D = (2 / pStackup.l[layer]) * pSolver.D1
                 end
-                pSolver.luS0 \ (D * dchi)
+                dchi = pSolver.luS0 \ (D * dchi)
                 chebyshev_values!(dchi, pSolver.dct_c2g)
             end
             for nx = 1:pSolver.N_grid
@@ -475,8 +475,8 @@ end
 """
     function calculate_current_inplane(
         uhat::Array{Float64},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Float64
@@ -489,8 +489,8 @@ temperature ``t`` and gauge-invariant momentum ``q``.
 """
 function calculate_current_inplane(
     uhat::Array{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
@@ -500,7 +500,7 @@ function calculate_current_inplane(
     #   Kupriyanov, Lukichev (LowTempPhys 1980)
     #   Maki (ProgTheorPhys 1963,1964)
     j0 = (1.765^1.5) * 1.491
-    j_sum, _ = _calculate_spectral_current(uhat, q, t, pSolver, pStackup)
+    j_sum, _ = _calculate_spectral_current(uhat, t, q, pSolver, pStackup)
     for layer = 1:(pStackup.num_layer-1)
         # divide current at interfaces by 2 so we average contribution of the two overlapping gridpoints
         j_sum[end, layer] /= 2
@@ -525,8 +525,8 @@ end
 """
     function calculate_current_normal(
         uhat::Array{Float64},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Float64
@@ -538,12 +538,12 @@ and gauge-invariant momentum ``q``.
 """
 function calculate_current_normal(
     uhat::Array{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
-    j_sum, _ = _calculate_spectral_current(uhat, q, t, pSolver, pStackup)
+    j_sum, _ = _calculate_spectral_current(uhat, t, q, pSolver, pStackup)
     return j_sum[1, 1]
 end
 
@@ -575,10 +575,10 @@ function calculate_current(
         for (qi, q) in enumerate(qlist)
             if pStackup.jdir == :normal
                 current[qi, ti] =
-                    calculate_current_normal(uhat[:, ti, qi], q, t, pSolver, pStackup)
+                    calculate_current_normal(uhat[:, ti, qi], t, q, pSolver, pStackup)
             else
                 current[qi, ti] =
-                    calculate_current_inplane(uhat[:, ti, qi], q, t, pSolver, pStackup)
+                    calculate_current_inplane(uhat[:, ti, qi], t, q, pSolver, pStackup)
             end
         end
     end

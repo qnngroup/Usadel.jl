@@ -143,7 +143,7 @@ function solve_usadel_matsubara(
                 end
             end
             # get current
-            current = abs(calculate_current_inplane(u[:, ti, qi], q, t, pSolver, pStackup))
+            current = abs(calculate_current_inplane(u[:, ti, qi], t, q, pSolver, pStackup))
             next!(
                 progress;
                 showvalues = [
