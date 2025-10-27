@@ -335,7 +335,7 @@ struct SolverParameters
 
     """
     function SolverParameters(pSolver::SolverParameters, energies::Vector{Float64})
-        if pSolver.complex_theta
+        if (pSolver.complex_theta) | (!pSolver.use_spectral)
             dct_g2c = pSolver.dct_g2c
             dct_c2g = pSolver.dct_c2g
         else

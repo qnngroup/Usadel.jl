@@ -78,8 +78,8 @@ function solve_usadel_matsubara(
         if pSolver.pJFNK.matrix_free
             Jf_usadel = jf_approx(
                 uinit,
-                0.5 * (qlist[end] + qlist[1]),
                 t,
+                0.5 * (qlist[end] + qlist[1]),
                 pSolver.N_grid,
                 pSolver,
                 pStackup,
@@ -143,7 +143,7 @@ function solve_usadel_matsubara(
                 end
             end
             # get current
-            current = abs(calculate_current(u[:, ti, qi], q, t, pSolver, pStackup))
+            current = abs(calculate_current_inplane(u[:, ti, qi], q, t, pSolver, pStackup))
             next!(
                 progress;
                 showvalues = [
@@ -268,9 +268,9 @@ function solve_theta_realaxis(
                 if pSolver.pJFNK.matrix_free
                     Jf_re = jf_approx_realaxis(
                         uguess[slice_ne],
-                        uhat_matsubara[1:N_order_param, ti, 1],
-                        0.5 * (qlist[end] + qlist[1]),
+                        uhat_matsubara[1:N_order_param, ti, qi],
                         t,
+                        q,
                         pSolver.N_grid,
                         pSolver_ne,
                         pStackup,
@@ -389,8 +389,8 @@ function solve_usadel_matsubara_fixed_point(
         if pSolver.pJFNK.matrix_free
             Jf_usadel = jf_approx(
                 uinit,
-                0.5 * (qlist[end] + qlist[1]),
                 t,
+                0.5 * (qlist[end] + qlist[1]),
                 pSolver.N_grid,
                 pSolver,
                 pStackup,

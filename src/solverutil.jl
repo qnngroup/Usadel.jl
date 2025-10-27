@@ -377,13 +377,12 @@ function generate_uinit_realaxis(
         end
         for nx = 1:pSolver.N_grid
             for ne = 1:pSolver.N_energy
-                theta[nx, ne, layer] = (pi / 4) + 0.0im
-                #if pStackup.is_N[layer]
-                #    theta[nx, ne, layer] = atan(1e-6im / pSolver.energies[ne])
-                #else
-                #    theta[nx, ne, layer] =
-                #        atan(1im * uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
-                #end
+                if pStackup.is_N[layer]
+                    theta[nx, ne, layer] = atan(1e-6im / pSolver.energies[ne])
+                else
+                    theta[nx, ne, layer] =
+                        atan(1im * uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
+                end
                 if pStackup.jdir == :normal
                     chi[nx, ne, layer] = uhat_matsubara[s_chi_layer[nx]]
                 end
@@ -394,7 +393,87 @@ function generate_uinit_realaxis(
 end
 
 """
-    function calculate_current(
+    function _calculate_spectral_current(
+        uhat::Array{Float64},
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Tuple{Array{Float64}, Array{Float64}}
+
+Calculates spatially-varying frequency-dependent
+spectral current as well as total
+(frequency-integrated) current. Takes as arguments
+a solution vector ``\\hat{u}`` at a given reduced
+temperature ``t`` and gauge-invariant momentum ``q``.
+
+See also [calculate\\_current\\_inplane](@ref) and
+[calculate\\_current\\_normal](@ref).
+"""
+function _calculate_spectral_current(
+    uhat::Array{Float64},
+    q::Float64,
+    t::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Tuple{Array{Float64},Array{Float64}}
+    j_energy = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
+    j_sum = zeros(pSolver.N_grid, pStackup.num_layer)
+    theta = Array{Float64}(undef, pSolver.N_grid)
+    s_theta = slice_theta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        dchi = Array{Float64}(undef, pSolver.N_grid)
+        s_chi = slice_chi(pSolver, pStackup)
+    end
+    for ne = 1:pSolver.N_energy
+        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+        if pStackup.jdir == :normal
+            s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+        end
+        for layer = 1:pStackup.num_layer
+            DrNr = pStackup.Dr[layer] * pStackup.Nr[layer]
+            s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+            theta = uhat[s_theta_layer]
+            chebyshev_values!(theta, pSolver.dct_c2g)
+            if pStackup.jdir == :normal
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+                dchi = uhat[s_chi_layer]
+                if isinf(pStackup.l[layer])
+                    D = (layer == 1 ? -1 : 1) * pSolver.D1rc
+                else
+                    D = (2 / pStackup.l[layer]) * pSolver.D1
+                end
+                pSolver.luS0 \ (D * dchi)
+                chebyshev_values!(dchi, pSolver.dct_c2g)
+            end
+            for nx = 1:pSolver.N_grid
+                qx = pStackup.jdir == :normal ? dchi[nx] : q
+                j_energy[nx, ne, layer] = DrNr * qx * sin(theta[nx]) .^ 2
+            end
+        end
+    end
+    # compute sum
+    for layer = 1:pStackup.num_layer
+        if pSolver.sum_type == :sparseir
+            for nx = 1:pSolver.N_grid
+                j_sum[nx, layer] += real(
+                    SparseIR.fit(pSolver.matsubara_sampling, j_energy[nx, :, layer])' *
+                    pSolver.matsubara_weights,
+                )
+            end
+        else
+            for ne = 1:pSolver.N_energy
+                j_sum[:, layer] += pSolver.matsubara_weights[ne] * j_energy[:, ne, layer]
+            end
+        end
+    end
+    # scale to get in correct units
+    k = 4 * pi * t
+    return j_sum * k, j_energy * k
+end
+
+"""
+    function calculate_current_inplane(
         uhat::Array{Float64},
         q::Float64,
         t::Float64,
@@ -402,65 +481,70 @@ end
         pStackup::StackupParameters,
     )::Float64
 
-Calculates out-of-plane current from a solution vector ``\\hat{u}`` at a
-given reduced temperature ``t`` and gauge-invariant momentum ``q``.
+Calculates current density parallel to interface
+(in units of ``j_0``, where j0 is the depairing
+current density at ``T = 0`` of the highest-Tc layer).
+Takes in solution vector ``\\hat{u}`` at a given reduced
+temperature ``t`` and gauge-invariant momentum ``q``.
 """
-function calculate_current(
+function calculate_current_inplane(
     uhat::Array{Float64},
     q::Float64,
     t::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
-    sin2_theta = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
-    theta_layer = Array{Float64}(undef, pSolver.N_grid)
-    total = Array{Float64}(undef, pSolver.N_grid, pStackup.num_layer)
-    s_theta = slice_theta(pSolver, pStackup)
-    for ne = 1:pSolver.N_energy
-        omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
-        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
-        for layer = 1:pStackup.num_layer
-            s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
-            theta_layer = uhat[s_theta_layer]
-            chebyshev_values!(theta_layer, pSolver.dct_c2g)
-            l = pStackup.l[layer] / pStackup.l_tot
-            DrNr = pStackup.Dr[layer] * pStackup.Nr[layer]
-            sin2_theta[:, ne, layer] = sin.(theta_layer) .^ 2 .* (l * DrNr)
-        end
-    end
-    # compute sum
-    for nx = 1:pSolver.N_grid
-        total[nx, :] .= 0
-        for ne = 1:pSolver.N_energy
-            for layer = 1:pStackup.num_layer
-                total[nx, layer] +=
-                    pSolver.matsubara_weights[ne] * sin2_theta[nx, ne, layer]
-            end
-        end
-    end
-    for layer = 1:(pStackup.num_layer-1)
-        # divide current at interfaces by 2 so we average contribution of the two overlapping gridpoints
-        total[end, layer] /= 2
-        total[1, layer+1] /= 2
-    end
-    sum_sin2_theta = sum(total, dims = 2)[:, 1]
-    if pSolver.use_spectral
-        # perform integration by transforming to coefficient space and using
-        # analytic expression for integral of Chebyshev basis polynomials
-        j = q * t * (sum_sin2_theta)
-        chebyshev_coeffs!(j, pSolver.dct_g2c)
-        current = sum(pSolver.x_int_Tn .* j) / 2
-    else
-        current = q * t * trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta)
-    end
-    current *= 4 * pi
     # scale by zero-temperature depairing current
     # see:
     #   Clem, Kogan (PRB 2012)
     #   Kupriyanov, Lukichev (LowTempPhys 1980)
     #   Maki (ProgTheorPhys 1963,1964)
-    current /= (1.765^1.5) * 1.491
-    return current
+    j0 = (1.765^1.5) * 1.491
+    j_sum, _ = _calculate_spectral_current(uhat, q, t, pSolver, pStackup)
+    for layer = 1:(pStackup.num_layer-1)
+        # divide current at interfaces by 2 so we average contribution of the two overlapping gridpoints
+        j_sum[end, layer] /= 2
+        j_sum[1, layer+1] /= 2
+    end
+    current = 0
+    for layer = 1:pStackup.num_layer
+        j = j_sum[:, layer]
+        if pSolver.use_spectral
+            # perform integration by transforming to coefficient space and using
+            # analytic expression for integral of Chebyshev basis polynomials
+            chebyshev_coeffs!(j, pSolver.dct_g2c)
+            current += (pSolver.x_int_Tn' * j) * (pStackup.l[layer] / 2)
+        else
+            current += trapz(range(-1, 1, pSolver.N_grid), j) * (pStackup.l[layer] / 2)
+        end
+    end
+    # convert back to a current density in units of j0
+    return current / (pStackup.l_tot * j0)
+end
+
+"""
+    function calculate_current_normal(
+        uhat::Array{Float64},
+        q::Float64,
+        t::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Float64
+
+Calculates current density flowing normal to interface at
+the leftmost interface. Takes as arguments a solution
+vector ``\\hat{u}`` at a given reduced temperature ``t``
+and gauge-invariant momentum ``q``.
+"""
+function calculate_current_normal(
+    uhat::Array{Float64},
+    q::Float64,
+    t::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Float64
+    j_sum, _ = _calculate_spectral_current(uhat, q, t, pSolver, pStackup)
+    return j_sum[1, 1]
 end
 
 """
@@ -472,9 +556,12 @@ end
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Calculates out-of-plane current for several solution vectors ``\\hat{u}`` at
-reduced temperatures given by `tlist` and gauge-invariant momenta given by
-`qlist`.
+Calculates out-of-plane current for several solution
+vectors ``\\hat{u}`` at reduced temperatures given by
+`tlist` and gauge-invariant momenta given by `qlist`.
+
+See also [calculate\\_current\\_inplane](@ref) and
+[calculate\\_current\\_normal](@ref).
 """
 function calculate_current(
     uhat::Array{Float64},
@@ -486,7 +573,13 @@ function calculate_current(
     current = zeros(length(qlist), length(tlist))
     for (ti, t) in enumerate(tlist)
         for (qi, q) in enumerate(qlist)
-            current[qi, ti] = calculate_current(uhat[:, ti, qi], q, t, pSolver, pStackup)
+            if pStackup.jdir == :normal
+                current[qi, ti] =
+                    calculate_current_normal(uhat[:, ti, qi], q, t, pSolver, pStackup)
+            else
+                current[qi, ti] =
+                    calculate_current_inplane(uhat[:, ti, qi], q, t, pSolver, pStackup)
+            end
         end
     end
     return current

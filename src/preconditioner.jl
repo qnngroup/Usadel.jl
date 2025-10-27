@@ -1,8 +1,8 @@
 """
     function jf_approx(
         uhat::Array{<:Number},
-        q::Float64,
         t::Float64,
+        q::Float64,
         mult_bandlimit::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
@@ -21,25 +21,25 @@ when performing iterative solves.
 """
 function jf_approx(
     uhat::Array{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     mult_bandlimit::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::SparseMatrixCSC{Float64,Int}
     N = size_u(pSolver, pStackup)
     Jf = spzeros(N, N)
-    jf_approx_diffusion!(Jf, uhat, q, t, mult_bandlimit, pSolver, pStackup)
-    jf_approx_boundary_conditions!(Jf, uhat, q, t, mult_bandlimit, pSolver, pStackup)
-    jf_approx_self_consistency!(Jf, uhat, q, t, mult_bandlimit, pSolver, pStackup)
+    jf_approx_diffusion!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_boundary_conditions!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_self_consistency!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
     return Jf
 end
 
 """
     function jf_approx_realaxis(
         uhat::Array{ComplexF64},
-        q::Float64,
         t::Float64,
+        q::Float64,
         mult_bandlimit::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
@@ -51,8 +51,8 @@ real frequency axis. See also [jf\\_approx](@ref).
 function jf_approx_realaxis(
     uhat_greens_func::Array{ComplexF64},
     uhat_order_param::Array{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     mult_bandlimit::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
@@ -60,8 +60,8 @@ function jf_approx_realaxis(
     uhat = [uhat_order_param; uhat_greens_func]
     N = size_u(pSolver, pStackup)
     Jf = spzeros(eltype(uhat), N, N)
-    jf_approx_diffusion!(Jf, uhat, q, t, mult_bandlimit, pSolver, pStackup)
-    jf_approx_boundary_conditions!(Jf, uhat, q, t, mult_bandlimit, pSolver, pStackup)
+    jf_approx_diffusion!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_boundary_conditions!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
     N_order = size_order_param(pSolver, pStackup) * pStackup.num_S
     return Jf[(N_order+1):end, (N_order+1):end]
 end
@@ -70,8 +70,8 @@ end
     function jf_approx_diffusion!(
         Jf::SparseMatrixCSC{<:Number, Int},
         uhat::Array{<:Number},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )
@@ -81,8 +81,8 @@ Estimate jacobian for diffusion equation. See also [jf\\_approx](@ref).
 function jf_approx_diffusion!(
     Jf::SparseMatrixCSC{<:Number,Int},
     uhat::Array{<:Number},
-    q::Float64,
     t::Float64,
+    q::Float64,
     mult_bandlimit::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
@@ -239,8 +239,8 @@ end
     function jf_approx_boundary_conditions!(
         Jf::SparseMatrixCSC{<:Number, Int},
         uhat::Array{<:Number},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )
@@ -250,8 +250,8 @@ Estimate jacobian for boundary conditions. See also [jf\\_approx](@ref).
 function jf_approx_boundary_conditions!(
     Jf::SparseMatrixCSC{<:Number,Int},
     uhat::Array{<:Number},
-    q::Float64,
     t::Float64,
+    q::Float64,
     mult_bandlimit::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
@@ -494,8 +494,8 @@ end
     function jf_approx_self_consistency!(
         Jf::SparseMatrixCSC{Float64, Int},
         uhat::Array{Float64},
-        q::Float64,
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )
@@ -505,8 +505,8 @@ Estimate jacobian for self-consistency equation. See also [jf\\_approx](@ref).
 function jf_approx_self_consistency!(
     Jf::SparseMatrixCSC{Float64,Int},
     uhat::Array{Float64},
-    q::Float64,
     t::Float64,
+    q::Float64,
     mult_bandlimit::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
