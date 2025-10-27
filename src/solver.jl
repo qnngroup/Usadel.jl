@@ -5,7 +5,9 @@
         max_q_steps::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-        progress_bar::Bool,
+        progress_bar::Bool;
+        allow_unconverged::Bool = false,
+        suppress_warning::Bool = false,
     )::Tuple{Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently, given a list
@@ -15,6 +17,13 @@ fails to converge. `max_q_steps` sets the maximum number of adaptive steps
 for each value of `q` in `qlist`.
 
 If `progress_bar` is `true`, then displays a progress bar.
+If `allow_unconverged` is `true`, then doesn't error when the iterative
+method fails to converge and instead returns the result, printing a warning
+that the result is unconverged.
+If `suppress_warning` is also `true` in addition to `allow_unconverged`, then
+the warning will be suppressed.
+It is strongly recommended to never set `allow_unconverged` to `true` unless
+you are benchmarking different solver methods.
 
 Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
 If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
@@ -176,7 +185,8 @@ end
 
 """
     function solve_theta_realaxis(
-        order_param::Vector{Float64},
+        uhat_matsubara::Array{Float64},
+        qtilde::Array{Float64},
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
         pSolver::SolverParameters,
@@ -310,103 +320,32 @@ function solve_theta_realaxis(
 end
 
 """
-    function _f_usadel_theta(
-        uhat_greens_func::Vector{Float64},
-        uhat_order_param::Vector{Float64},
-        t::Float64,
-        q::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Vector{Float64}
-
-Helper for [solve\\_usadel\\_matsubara\\_fixed\\_point](@ref).
-Can be used to solve diffusion equation and boundary
-conditions for ``\\Theta`` and ``\\chi`` holding
-``\\Delta`` and ``\\varphi`` constant.
-"""
-
-function _f_usadel_theta(
-    uhat_greens_func::Vector{Float64},
-    uhat_order_param::Vector{Float64},
-    t::Float64,
-    q::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Vector{Float64}
-    uhat = [uhat_order_param; uhat_greens_func]
-    f = zeros(Float64, size(uhat))
-    temp_f = Vector{Float64}(undef, pSolver.N_grid)
-    temp_1 = similar(temp_f)
-    temp_2 = similar(temp_f)
-    temp_3 = similar(temp_f)
-    # determine bulk phase evolution rate (qtilde) to conserve current
-    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
-    # apply diffusion, boundary conditions, and self-consistency equation to f
-    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    f_boundary_conditions!(
-        f,
-        uhat,
-        t,
-        q,
-        qtilde,
-        pSolver,
-        pStackup,
-        temp_f,
-        temp_1,
-        temp_2,
-        temp_3,
-    )
-    f_greens_func = f[(size_order_param(pSolver, pStackup)*pStackup.num_S+1):end]
-    return f_greens_func
-end
-
-"""
-    function _f_usadel_delta(
-        uhat_order_param::Vector{Float64},
-        uhat_greens_func::Vector{Float64},
-        t::Float64,
-        q::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Vector{Float64}
-
-Helper for [solve\\_usadel\\_matsubara\\_fixed\\_point](@ref).
-Can be used to solve self-consistency equation for ``\\Delta``
-and ``\\varphi`` holding ``\\Theta`` and ``\\chi`` constant.
-"""
-function _f_usadel_delta(
-    uhat_order_param::Vector{Float64},
-    uhat_greens_func::Vector{Float64},
-    t::Float64,
-    q::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Vector{Float64}
-    uhat = [uhat_order_param; uhat_greens_func]
-    f = zeros(Float64, size(uhat))
-    temp_f = Vector{Float64}(undef, pSolver.N_grid)
-    temp_1 = similar(temp_f)
-    temp_2 = similar(temp_f)
-    temp_3 = similar(temp_f)
-    # apply diffusion, boundary conditions, and self-consistency equation to f
-    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    f_order_param = f[1:size_order_param(pSolver, pStackup)*pStackup.num_S]
-    return f_order_param
-end
-
-"""
     function solve_usadel_matsubara_fixed_point(
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
         max_fixed_point_iter::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-        progress_bar::Bool,
+        progress_bar::Bool;
+        allow_unconverged::Bool = false,
+        suppress_warning::Bool = false,
     )::Tuple{Array{Float64},Bool,Array{Array{Array{Int}}},Array{Array{Array{Float64}}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently with a fixed-point
 iteration scheme. Used for comparing efficacy of fixed-point iteration to the
 simultaneous Newton solve implemented by [solve\\_usadel\\_matsubara](@ref).
+
+This method should not be used unless you are benchmarking different solver
+methods as it is much slower and does not have any benefits over the simultaneous
+solver implemented in [solve\\_usadel\\_matsubara](@ref).
+
+If `allow_unconverged` is `true`, then doesn't error when the iterative
+method fails to converge and instead returns the result, printing a warning
+that the result is unconverged.
+If `suppress_warning` is also `true` in addition to `allow_unconverged`, then
+the warning will be suppressed.
+It is strongly recommended to never set `allow_unconverged` to `true` unless
+you are benchmarking different solver methods.
 
 See also [\\_f\\_usadel\\_theta](@ref) and [\\_f\\_usadel\\_delta](@ref).
 """

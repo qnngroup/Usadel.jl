@@ -9,10 +9,15 @@
     )::SparseMatrixCSC{<:Number,Int}
 
 Approximate sparse Jacobian for Usadel equations
-Excludes far off-diagonal terms (i.e. coupling between
-``\\Delta`` or ``\\varphi`` and ``\\Theta`` or ``\\chi``).
-This is done in order to keep ``J_F`` sparse so that its
-LU factors are sparse as well.
+Excludes lower off-diagonal terms (i.e. contributions from
+``\\partial\\Delta`` or ``\\partial\\varphi`` to diffusion
+equation and boundary conditions).
+This is done in order to keep ``J_F`` roughly upper triangular
+(minus a few terms below the main diagonal due to the bandedness of the
+derivative operator and nonlinear contributions from ``\\Theta`` and ``\\chi``
+in the diffusion equation).  This means that the LU factors of ``J_F``
+are sparse, which allows fast application of the preconditioner
+when performing iterative solves.
 """
 function jf_approx(
     uhat::Array{Float64},
@@ -41,7 +46,7 @@ end
     )::SparseMatrixCSC{ComplexF64,Int}
 
 Approximate sparse Jacobian for Usadel equations on
-real frequency axis.
+real frequency axis. See also [jf\\_approx](@ref).
 """
 function jf_approx_realaxis(
     uhat_greens_func::Array{ComplexF64},
@@ -71,7 +76,7 @@ end
         pStackup::StackupParameters,
     )
 
-Estimate jacobian for diffusion equation
+Estimate jacobian for diffusion equation. See also [jf\\_approx](@ref).
 """
 function jf_approx_diffusion!(
     Jf::SparseMatrixCSC{<:Number,Int},
@@ -240,7 +245,7 @@ end
         pStackup::StackupParameters,
     )
 
-Estimate jacobian for boundary conditions
+Estimate jacobian for boundary conditions. See also [jf\\_approx](@ref).
 """
 function jf_approx_boundary_conditions!(
     Jf::SparseMatrixCSC{<:Number,Int},
@@ -317,7 +322,7 @@ function jf_approx_boundary_conditions!(
                         s_theta_energy[slice_greens_func_layer(pSolver, layer + 1)]
                     # enforce current continuity on right interface
                     Jf[s_theta_layer[pSolver.bc_idx[2]], s_theta_layer] =
-                        -sigma[1]*(
+                        -sigma[1] * (
                             sin(chi_right[1]) *
                             cos(2 * theta_right[1]) *
                             dchi_right[1] *
@@ -327,7 +332,7 @@ function jf_approx_boundary_conditions!(
                             pSolver.neumann[2]
                         )
                     Jf[s_theta_layer[pSolver.bc_idx[2]], s_theta_layer_right] =
-                        sigma[2]*(
+                        sigma[2] * (
                             sin(chi_right[2]) *
                             cos(2 * theta_right[2]) *
                             dchi_right[2] *
@@ -340,38 +345,34 @@ function jf_approx_boundary_conditions!(
                         s_chi_layer_right =
                             s_chi_energy[slice_greens_func_layer(pSolver, layer + 1)]
                         Jf[s_theta_layer[pSolver.bc_idx[2]], s_chi_layer] =
-                            -(
-                                sigma[1]/2
-                            )*(
+                            -(sigma[1] / 2) * (
                                 (
-                                    2*sin(chi_right[1])*dtheta_right[1] +
+                                    2 * sin(chi_right[1]) * dtheta_right[1] +
                                     cos(chi_right[1]) *
                                     sin(2 * theta_right[1]) *
                                     dchi_right[1]
                                 ) * pSolver.dirichlet[2] +
                                 sin(chi_right[1]) *
-                                sin(2*theta_right[1]) *
+                                sin(2 * theta_right[1]) *
                                 (2 / pStackup.l[layer]) *
                                 pSolver.neumann[2]
                             )
                         Jf[s_theta_layer[pSolver.bc_idx[2]], s_chi_layer_right] =
-                            (
-                                sigma[2]/2
-                            )*(
+                            (sigma[2] / 2) * (
                                 (
-                                    2*sin(chi_right[2])*dtheta_right[2] +
+                                    2 * sin(chi_right[2]) * dtheta_right[2] +
                                     cos(chi_right[2]) *
                                     sin(2 * theta_right[2]) *
                                     dchi_right[2]
                                 ) * pSolver.dirichlet[1] +
                                 sin(chi_right[2]) *
-                                sin(2*theta_right[2]) *
+                                sin(2 * theta_right[2]) *
                                 (2 / pStackup.l[layer+1]) *
                                 pSolver.neumann[1]
                             )
                         # second equation (imaginary part)
                         Jf[s_chi_layer[pSolver.bc_idx[2]], s_theta_layer] =
-                            sigma[1]*(
+                            sigma[1] * (
                                 cos(chi_right[1]) *
                                 cos(2 * theta_right[1]) *
                                 dchi_right[1] *
@@ -381,7 +382,7 @@ function jf_approx_boundary_conditions!(
                                 pSolver.neumann[2]
                             )
                         Jf[s_chi_layer[pSolver.bc_idx[2]], s_theta_layer_right] =
-                            -sigma[2]*(
+                            -sigma[2] * (
                                 cos(chi_right[2]) *
                                 cos(2 * theta_right[2]) *
                                 dchi_right[2] *
@@ -391,32 +392,28 @@ function jf_approx_boundary_conditions!(
                                 pSolver.neumann[1]
                             )
                         Jf[s_chi_layer[pSolver.bc_idx[2]], s_chi_layer] =
-                            (
-                                sigma[1]/2
-                            )*(
+                            (sigma[1] / 2) * (
                                 (
-                                    2*cos(chi_right[1])*dtheta_right[1] -
+                                    2 * cos(chi_right[1]) * dtheta_right[1] -
                                     sin(chi_right[1]) *
                                     sin(2 * theta_right[1]) *
                                     dchi_right[1]
                                 ) * pSolver.dirichlet[2] +
                                 cos(chi_right[1]) *
-                                sin(2*theta_right[1]) *
+                                sin(2 * theta_right[1]) *
                                 (2 / pStackup.l[layer]) *
                                 pSolver.neumann[2]
                             )
                         Jf[s_chi_layer[pSolver.bc_idx[2]], s_chi_layer_right] =
-                            -(
-                                sigma[2]/2
-                            )*(
+                            -(sigma[2] / 2) * (
                                 (
-                                    2*cos(chi_right[2])*dtheta_right[2] -
+                                    2 * cos(chi_right[2]) * dtheta_right[2] -
                                     sin(chi_right[2]) *
                                     sin(2 * theta_right[2]) *
                                     dchi_right[2]
                                 ) * pSolver.dirichlet[1] +
                                 cos(chi_right[2]) *
-                                sin(2*theta_right[2]) *
+                                sin(2 * theta_right[2]) *
                                 (2 / pStackup.l[layer+1]) *
                                 pSolver.neumann[1]
                             )
@@ -430,7 +427,7 @@ function jf_approx_boundary_conditions!(
                     s_theta_layer_left =
                         s_theta_energy[slice_greens_func_layer(pSolver, layer - 1)]
                     # enforce transparency on left interface
-                    bc_idx = pSolver.bc_idx[layer==pStackup.num_layer ? 2 : 1]
+                    bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
                     Jf[s_theta_layer[bc_idx], s_theta_layer_left] =
                         gamma * (2 / pStackup.l[layer-1]) * pSolver.neumann[2] +
                         0.5 *
@@ -503,7 +500,7 @@ end
         pStackup::StackupParameters,
     )
 
-Estimate jacobian for self-consistency equation
+Estimate jacobian for self-consistency equation. See also [jf\\_approx](@ref).
 """
 function jf_approx_self_consistency!(
     Jf::SparseMatrixCSC{Float64,Int},
@@ -526,7 +523,7 @@ function jf_approx_self_consistency!(
     if pSolver.use_spectral
         Jf_chebyshev_values =
             cos.(
-                (pi/pSolver.N_grid) .* (0:(pSolver.N_grid-1)) *
+                (pi / pSolver.N_grid) .* (0:(pSolver.N_grid-1)) *
                 ((0:(pSolver.N_grid-1)) .+ 0.5)',
             )'
         reverse!(Jf_chebyshev_values, dims = 1)

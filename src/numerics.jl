@@ -5,8 +5,16 @@
 
 """
 Struct for configuring iterative solver.
-Specify convergence tolerance with `err_rel` and `err_abs`.
-Maximum iterations are set with `max_iter`.
+
+Criteria for convergence is `du < max(err_abs, norm(u0) * err_rel)`
+where `u0` is the initial guess and `du` is the change in the
+solution between iterations.
+
+# Fields
+
+  - `err_rel::Float64` - relative change in solution
+  - `err_abs::Float64` - absolute change in solution
+  - `max_iter::Int` - maximum number of iterations
 """
 struct IterativeParameters
     err_rel::Float64
@@ -16,17 +24,17 @@ end
 
 """
 Struct for configuring Newton-Krylov method.
-`pNewton` and `pGCR` are `IterativeParameters` structs.
-`Jf_fd` and `Jf_threshold` are used for constructing a sparse Jacobian used by
-the preconditioning scheme. See [theta_jacobian](@ref) for more details. If
-`matrix_free` then use Newton-Krylov method, otherwise use Newton-LU (i.e. for
-Newton linear subsolve step, use an exact method).
+
+# Fields
+
+  - `pNewton::IterativeParameters` - configuration for Newton method
+  - `pGCR::IterativeParameters` - configuration for Krylov linear solve.
+  - `matrix_free::Bool` - if `true`, use Newton-Krylov with finite-difference
+    jacobian-vector product, otherwise use exact Newton.
 """
 struct JFNKParameters
     pNewton::IterativeParameters
     pGCR::IterativeParameters
-    Jf_fd::Float64
-    Jf_threshold::Float64
     matrix_free::Bool
 end
 
@@ -60,7 +68,7 @@ end
 """
     function mult(ahat::Vector{<:Number}, m::Int64, lambda::Int64)::SparseMatrixCSC{<:Number,Int}
 
-Multiplication matrix ``M_{\\lambda}[a]`` of size ``N \\times N`` and order `lambda` using
+Multiplication matrix ``M_{\\lambda}[a]`` of size ``N \\times N`` and order ``\\lambda`` using
 Chebyshev ``T`` coefficients given by `ahat` where ``N`` is the number of elements in `ahat`.
 `m` allows the user to bandlimit the coefficients of `ahat`.
 """

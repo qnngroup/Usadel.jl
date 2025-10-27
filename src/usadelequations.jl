@@ -168,12 +168,11 @@ end
     @inline function _int_tn_transparency(Z::Float64)::Float64
 
 Analytically computes the integral:
-    ``\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+Z^2}``
+``\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+Z^2}``
 
 Uses closed form in terms of ``coth^{-1}`` when ``Z`` is not too large or too small.
 Uses two different Taylor expansions for ``Z \\gg 1`` and ``Z \\ll 1``.
 """
-
 @inline function _int_tn_transparency(Z::Number)::Number
     if (1e-4 < abs(Z)) & (abs(Z) < 1e4)
         # closed form of integral cos(phi)^3/(cos(phi)^2+alpha^2)
@@ -200,7 +199,7 @@ end
     )::Number
 
 Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
-See also [bc\\_transparency](@ref) and [_int_tn_transparency](@ref). Note that
+See also [bc\\_transparency](@ref) and [\\_int\\_tn\\_transparency](@ref). Note that
 this is not the usual definition of the matrix current ``I`` used in the
 literature, and instead is a real-valued integral that appears in both the
 real and imaginary components of the full Tanaka-Nazarov boundary condition.
@@ -902,4 +901,88 @@ function f_usadel_realaxis(
     )
     f_greens_func = f[(size_order_param(pSolver, pStackup)*pStackup.num_S+1):end]
     return f_greens_func
+end
+
+"""
+    function _f_usadel_theta(
+        uhat_greens_func::Vector{Float64},
+        uhat_order_param::Vector{Float64},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Vector{Float64}
+
+Used only for [solve\\_usadel\\_matsubara\\_fixed\\_point](@ref).
+Can be used to solve diffusion equation and boundary
+conditions for ``\\Theta`` and ``\\chi`` holding
+``\\Delta`` and ``\\varphi`` constant.
+"""
+function _f_usadel_theta(
+    uhat_greens_func::Vector{Float64},
+    uhat_order_param::Vector{Float64},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Vector{Float64}
+    uhat = [uhat_order_param; uhat_greens_func]
+    f = zeros(Float64, size(uhat))
+    temp_f = Vector{Float64}(undef, pSolver.N_grid)
+    temp_1 = similar(temp_f)
+    temp_2 = similar(temp_f)
+    temp_3 = similar(temp_f)
+    # determine bulk phase evolution rate (qtilde) to conserve current
+    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
+    # apply diffusion, boundary conditions, and self-consistency equation to f
+    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_boundary_conditions!(
+        f,
+        uhat,
+        t,
+        q,
+        qtilde,
+        pSolver,
+        pStackup,
+        temp_f,
+        temp_1,
+        temp_2,
+        temp_3,
+    )
+    f_greens_func = f[(size_order_param(pSolver, pStackup)*pStackup.num_S+1):end]
+    return f_greens_func
+end
+
+"""
+    function _f_usadel_delta(
+        uhat_order_param::Vector{Float64},
+        uhat_greens_func::Vector{Float64},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Vector{Float64}
+
+Used only for [solve\\_usadel\\_matsubara\\_fixed\\_point](@ref).
+Can be used to solve self-consistency equation for ``\\Delta``
+and ``\\varphi`` holding ``\\Theta`` and ``\\chi`` constant.
+"""
+function _f_usadel_delta(
+    uhat_order_param::Vector{Float64},
+    uhat_greens_func::Vector{Float64},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Vector{Float64}
+    uhat = [uhat_order_param; uhat_greens_func]
+    f = zeros(Float64, size(uhat))
+    temp_f = Vector{Float64}(undef, pSolver.N_grid)
+    temp_1 = similar(temp_f)
+    temp_2 = similar(temp_f)
+    temp_3 = similar(temp_f)
+    # apply diffusion, boundary conditions, and self-consistency equation to f
+    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_order_param = f[1:size_order_param(pSolver, pStackup)*pStackup.num_S]
+    return f_order_param
 end

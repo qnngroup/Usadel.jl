@@ -92,7 +92,7 @@ end
         pStackup::StackupParameters,
     )::Vector{<:Number}
 
-Helper function for [generate\\_uinit](@ref) and [generate\\_thetainit](@ref).
+Helper function for [generate\\_uinit](@ref).
 Uses arrays of ``\\Delta(x_n)``, ``\\varphi(x_n)``, ``\\Theta(x_n)``, and
 ``\\chi(x_n)`` to construct an unknown vector ``\\hat{u}``.
 """
@@ -145,7 +145,7 @@ end
 
 Helper for [generate\\_uinit](@ref) used to smoothly interpolate variables between
 estimated bulk and interfacial values. Generates values of 2nd-order interpolating
-polynomial that takes on the values left (x=-1) and right (x=1) and extremum.
+polynomial that takes on the values left (``x=-1``) and right (``x=1``) and extremum.
 """
 function _quad_interpolate(
     left_bulk::Float64,
@@ -213,7 +213,7 @@ function generate_uinit(
     delta_bulk = zeros(pStackup.num_layer)
     theta_bulk = zeros(pSolver.N_energy, pStackup.num_layer)
     omega_n = pi * t * (2 * pSolver.energies .- 1)
-    theta_approx(delta, omega) = asin(delta/sqrt(delta^2 + omega^2))
+    theta_approx(delta, omega) = asin(delta / sqrt(delta^2 + omega^2))
     # estimate bulk values for delta
     for layer = 1:pStackup.num_layer
         t_eff = t / pStackup.Tr[layer]
@@ -235,7 +235,7 @@ function generate_uinit(
             # at 1 coherence length. if length is very small, then the effect of
             # proximitization will be small, so weight less strongly.
             w_i = pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
-            g_i = i == 0 ? 1 : 1/(2 + pStackup.gamma[layer+(i==-1 ? -1 : 0)])
+            g_i = i == 0 ? 1 : 1 / (2 + pStackup.gamma[layer+(i == -1 ? -1 : 0)])
             w += g_i * w_i
             delta_bulk[layer] += w_i * g_i * delta_bulk_unproximitized[layer+i]
         end
@@ -282,13 +282,13 @@ function generate_uinit(
                 theta_r_bulk = theta_approx(delta_bulk[right_layer], omega_n[ne])
                 theta_intf[1, interface, ne] =
                     (
-                        theta_l_bulk*sigma_l +
-                        theta_r_bulk*sigma_r +
+                        theta_l_bulk * sigma_l +
+                        theta_r_bulk * sigma_r +
                         gamma * sigma_l * sigma_r * theta_l_bulk
                     ) / (sigma_l + sigma_r + gamma * sigma_l * sigma_r)
                 theta_intf[2, interface, ne] =
                     theta_r_bulk +
-                    (theta_l_bulk*sigma_l - theta_r_bulk*sigma_l) /
+                    (theta_l_bulk * sigma_l - theta_r_bulk * sigma_l) /
                     (sigma_l + sigma_r + gamma * sigma_l * sigma_r)
             end
         end
@@ -404,9 +404,6 @@ end
 
 Calculates out-of-plane current from a solution vector ``\\hat{u}`` at a
 given reduced temperature ``t`` and gauge-invariant momentum ``q``.
-
-If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
-through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 """
 function calculate_current(
     uhat::Array{Float64},
@@ -478,9 +475,6 @@ end
 Calculates out-of-plane current for several solution vectors ``\\hat{u}`` at
 reduced temperatures given by `tlist` and gauge-invariant momenta given by
 `qlist`.
-
-If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
-through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 """
 function calculate_current(
     uhat::Array{Float64},

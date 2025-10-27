@@ -13,4 +13,6 @@ makedocs(
         isdefined(Base, :get_extension) ? Base.get_extension(Usadel, :UsadelPlot) :
         Usadel.UsadelPlot,
     ],
+    # https://discourse.julialang.org/t/basic-documenter-jl-pages-open-a-local-folder/125016/2
+    format = Documenter.HTML(prettyurls = false),
 )

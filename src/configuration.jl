@@ -1,5 +1,16 @@
 """
 Struct for storing material properties
+
+# Fields
+
+  - `n::Float64` - carrier density [``{\\rm m}^{-3}``]
+  - `rho::Float64` - resitivity [``\\Omega\\cdot {\\rm m}``]
+  - `d::Float64` - thickness [``{\\rm m}``]
+  - `D::Float64` - diffusivity [``{\\rm m}^2\\cdot {\\rm s}^{-1}``]
+  - `vf::Float64` - fermi velocity [``{\\rm m}\\cdot {\\rm s}^{-1}``]
+  - `xi::Float64` - coherence length [``{\\rm m}``]
+  - `N0::Float64` - single-spin electron density of states at fermi level in normal state [``{\\rm J}^{-1}\\cdot{\\rm m}^{-3}``]
+  - `Tc::Float64` - critical temperature [``{\\rm K}``]
 """
 struct Material
     n::Float64 # carrier density /m^3
@@ -35,6 +46,24 @@ end
 
 """
 Struct for storing properties of a stackup
+
+all units normalized to ``\\xi``, ``D``, ``T_c`` of layer with highest ``T_c``.
+
+# Fields
+
+  - `l::Vector{Float64}` - dimensionless thickness of layers [``\\xi``]
+  - `l_tot::Float64 - total thickness of all layers [``\\xi``]
+  - `Dr::Vector{Float64}` - dimensionless ratio of diffusivity ``D`` for each layer
+  - `Nr::Vector{Float64}` - dimensionless ratio of single-spin electron DOS ``N`` at fermi level in normal state for each layer
+  - `Tr::Vector{Float64}` - dimensionless ratio of critical temperatures ``T_c`` for each layer
+  - `layers::Vector{Material}` - each `Material`
+  - `gamma::Vector{Float64}` - unitless boundary transparency for each interface
+  - `Z::Vector{Float64}` - [Blonder-Tinkham-Klapwijk](https://doi.org/10.1103/PhysRevB.25.4515) parameter for transparency of each interface
+  - `is_N::Vector{Bool}` - whether or not each layer is a normal metal (``T_c = 0``)
+  - `num_N::Int` - number of N layers
+  - `num_S::Int` - number of S layers
+  - `num_layer::Int` - number of layers
+  - `jdir::Symbol` - direction of current flow `:normal` or `:inplane`
 """
 struct StackupParameters
     # all units normalized to xi, Tc of layer with highest Tc
@@ -163,6 +192,16 @@ function _exp_prune_setup(
     return energies, matsubara_weights
 end
 
+"""
+    function _sparse_ir_est_accuracy(
+        N_energy::Int,
+        accuracy_init::Float64,
+    )::Tuple{SparseIR.FiniteTempBasis{Fermionic},Float64}
+
+Estimate required accuracy for N-point basis. This is required
+to do a fair comparison between SparseIR sparse Matsubara sampling
+and other imaginary axis techniques.
+"""
 function _sparse_ir_est_accuracy(
     N_energy::Int,
     accuracy_init::Float64,
@@ -202,7 +241,7 @@ end
 
 Set up Sparse-IR quadrature. Uses orthogonal polynomial representation
 on imaginary axis. Must call [\\_sparse\\_ir\\_est\\_accuracy](@ref) first
-to get `sparse\\_ir` basis.
+to get `sparse_ir` basis.
 """
 function _sparse_ir_setup(
     ir_basis::SparseIR.FiniteTempBasis{Fermionic},
@@ -216,6 +255,34 @@ end
 
 """
 Struct for configuring solver options
+
+# Fields
+
+  - `N_grid::Int` - number of gridpoints
+  - `N_energy::Int` - total number of energies to solve at
+  - `use_spectral::Bool` - if true, use spectral representation for spatial dimension
+  - `pJFNK::JFNKParameters` - parameters for matrix free newton solver
+  - `complex_theta::Bool` - if true, treat theta as complex and use imaginary energy
+  - `energies::Vector{Float64}` - list of energies. unitspaced if `use_energy_quadrature` is false, otherwise quadrature points
+  - `matsubara_weights::Vector{Float64}` - list of weights for Matsubara sum
+  - `sum_type::Symbol` - `:monien`, `:monieneven`, `:monienfrac`, `:unitspace`, `:expprune, or `:sparseir`
+  - `matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int}` - sampling for sparseir quadrature. Union type to make it easy to define for other quadrature methods.
+  - `neumann::Array{Vector{Float64}}` - derivative of nth Chebyshev T polynomial at endpoints.
+  - `dirichlet::Array{Vector{Float64}}` - evaluation of nth Chebyshev T polynomial at endpoints.
+  - `bc_idx::Tuple{Int,Int} ` - indices for boundary conditions (last two rows of each submatrix for ultraspherical, first and last for finite difference)
+  - `x_int_Tn::Array{Float64}` - integral of nth Chebyshev T polynomial from ``[-1,1]`` for `N_grid` points
+  - `D1::SparseMatrixCSC{Float64,Int}` - Ultraspherical differentiation matrix
+  - `D1rc::SparseMatrixCSC{Float64,Int}` - D1 with chain rule for Rational Chebyshev coordinate remapping
+  - `D2::SparseMatrixCSC{Float64,Int}` - Ultraspherical laplacian
+  - `D2rc::SparseMatrixCSC{Float64,Int}` - D2 with chain rule for Rational Chebyshev coordinate remapping
+  - `S0::SparseMatrixCSC{Float64,Int}` - Chebyshev T (C0) -> Ultraspherical 1 (C1) conversion matrix
+  - `S1::SparseMatrixCSC{Float64,Int}` - Ultraspherical 1 (C1) -> Ultraspherical 2 (C2) conversion matrix
+  - `S1S0::SparseMatrixCSC{Float64,Int}` - Chebyshev T (C0) -> Ultraspherical 2 (C2) conversion matrix
+  - `luS0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64}` - LU factors of S0
+  - `luS1::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64}` - LU factors of S1
+  - `luS1S0::SparseArrays.UMFPACK.UmfpackLU{Float64,Int64}` - LU factors of S1S0
+  - `dct_g2c::Union{FFTW.Plan,Int}` - FFT plan for DCT-II on spatial coordinates (length `N_grid`). Union to allow reuse of code for finite-difference
+  - `dct_c2g::Union{FFTW.Plan,Int}` - FFT plan for DCT-III on spatial coordinates (length `N_grid`). Union to allow reuse of code for finite-difference
 """
 struct SolverParameters
     N_grid::Int # number of gridpoints
@@ -316,9 +383,11 @@ struct SolverParameters
 
     Constructor for Matsubara self-consistent solver. If `quadrature` is either
     `:monien`, `:monieneven`, or `:monienfrac`, then Matsubara sum will be
-    approximated with Monien discrete Gauss quadrature using the 2009 technique
+    approximated with Monien discrete Gauss quadrature using the
+    [2009 technique](https://doi.org/10.1090/S0025-5718-09-02289-3)
     that works only for summands with asymptotic expansions in even powers of
-    ``n^{-1}`` for `:monieneven`, or the more general 2016 technique for summands
+    ``n^{-1}`` for `:monieneven`, or the more general
+    [2016 technique](https://doi.org/10.4171/owr/2015/32) for summands
     that can be expanded in integer powers of ``n^{-1}``. See [monien\\_general](@ref)
     for more details. If `quadrature` is `:unitspace`, then use a evenly-spaced sum
     with a cutoff of `N_energy`. For `quadrature = :expprune`, uses exponential pruning

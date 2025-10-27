@@ -1,14 +1,17 @@
 # monien quadrature methods
 
 """
-    function zeta(s::Float64, h::Float64, N::Int, p::Int)::Vector{BigFloat}
+    function zeta_fast(s::Float64, h::Float64, N::Int, p::Int)::Vector{BigFloat}
 
-Computes vector of zeta(s + h*j) for j = 0...N-1 with accuracy of ~ p bits.
-See algorithm 4.7.1 of Fredrik Johansson: "Fast and rigorous computation
-of special functions to high precision", PhD Thesis, Johannes Kepler
-Univeritat Linz (2014).
+Computes vector of ``\\zeta(s + h\\cdot j)`` for ``j = 0\\dots N-1`` with accuracy of
+~``p`` bits.  See algorithm 4.7.1 of Fredrik Johansson's PhD Thesis
+["Fast and rigorous computation of special functions to high precision"]
+(https://research.jku.at/en/publications/fast-and-rigorous-computation-of-special-functions-to-high-precis/),
+PhD Thesis, Johannes Kepler Univeritat Linz (2014) [alt link](https://fredrikj.net/thesis/thesis.pdf).
 
-Here we violate the assumption that h is a natural number, but it seems to work okay.
+Here we violate the assumption that `h` is a natural number, but
+it seems to work okay. The correct approach would be to implement
+Euler Maclaurin as discussed in section 4.8 of Johansson's thesis.
 """
 function zeta_fast(s::Float64, h::Float64, N::Int, p::Int)::Vector{BigFloat}
     n = BigInt(ceil(2 + p * log(2) / log(3 + sqrt(8)))) # approx p bits of accuracy
@@ -115,7 +118,7 @@ continued fraction expansion of moment generating function for the scalar produc
 ``\\sum_{k=1}^{\\infty}\\frac{1}{k^a}p_n(1/k^b)p_m(1/k^b)``
 
 The weights are calculated as ``P(z)/Q'(z)`` at the abscissae.
-Root-finding of denominator ``Q(z)`` is done with `GenericLinearAlgebra`+`Polynomials`.
+Root-finding of denominator ``Q(z)`` is done with a Newton method.
 Use `b=1`, `a=2` for Monien 2016, `b=2`, `a=2` for
 [Monien 2009](https://arxiv.org/abs/math/0611057).
 """
