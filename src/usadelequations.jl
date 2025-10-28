@@ -170,7 +170,7 @@ end
 Analytically computes the integral:
 ``\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+Z^2}``
 
-Uses closed form in terms of ``coth^{-1}`` when ``Z`` is not too large or too small.
+Uses closed form in terms of ``\\coth^{-1}`` when ``Z`` is not too large or too small.
 Uses two different Taylor expansions for ``Z \\gg 1`` and ``Z \\ll 1``.
 """
 @inline function _int_tn_transparency(Z::Number)::Number
@@ -233,7 +233,7 @@ end
 
 Computes current conservation boundary condition.
 
-``\\sigma_1G_1\\partial_x G_1 = \\sigma_2G_2\\partial_xG_2``
+``\\sigma_1\\hat G_1\\partial_x \\hat G_1 = \\sigma_2\\hat G_2\\partial_x\\hat G_2``
 """
 @inline function bc_current_conservation(
     sigma::Vector{Float64},
@@ -277,7 +277,7 @@ end
 Computes boundary condition for drop in pair amplitude due to current
 across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
 
-``\\gamma\\xi_cG_1\\partial_x G_1 = \\langle I \\rangle``
+``\\gamma\\xi_c\\hat G_1\\partial_x\\hat G_1 = \\langle \\hat I \\rangle``
 """
 @inline function bc_transparency(
     gamma::Float64,

@@ -15,7 +15,7 @@ using LaTeXStrings
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\Theta``
+Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns ``\\Theta``
 """
 function Usadel.plot_def_f_theta(
     delta::Array{Float64},
@@ -30,31 +30,6 @@ function Usadel.plot_def_f_theta(
 end
 
 """
-    function Usadel.plot_def_f_sin_theta(
-        delta::Array{Float64},
-        theta::Array{Float64},
-        t::Float64,
-        ie::Int,
-        layer::Int,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Array{Float64}
-
-Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\sin\\Theta``
-"""
-function Usadel.plot_def_f_sin_theta(
-    delta::Array{Float64},
-    theta::Array{Float64},
-    t::Float64,
-    ie::Int,
-    layer::Int,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Array{Float64}
-    return sin.(theta)
-end
-
-"""
     function Usadel.plot_def_f_delta(
         delta::Array{Float64},
         theta::Array{Float64},
@@ -65,7 +40,7 @@ end
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\Delta``
+Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns ``\\Delta``
 """
 function Usadel.plot_def_f_delta(
     delta::Array{Float64},
@@ -80,7 +55,7 @@ function Usadel.plot_def_f_delta(
 end
 
 """
-    function Usadel.plot_def_f_d2_theta(
+    function Usadel.plot_def_f_matsubara_summand(
         delta::Array{Float64},
         theta::Array{Float64},
         t::Float64,
@@ -90,45 +65,9 @@ end
         pStackup::StackupParameters,
     )::Array{Float64}
 
-Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\partial_x^2\\Theta``
+Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns ``\\Delta - \\omega_n\\sin\\Theta``
 """
-function Usadel.plot_def_f_d2_theta(
-    delta::Array{Float64},
-    theta::Array{Float64},
-    t::Float64,
-    ie::Int,
-    layer::Int,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Array{Float64}
-    temp = zeros(pSolver.N_grid)
-    if pSolver.use_spectral
-        temp = theta
-        Usadel.chebyshev_coeffs!(temp, pSolver.dct_g2c)
-        temp = pSolver.S1S0 \ (pSolver.D2 * (temp .* (2 / pStackup.l[layer])^2))
-        Usadel.chebyshev_values!(temp, pSolver.dct_c2g)
-    else
-        temp =
-            (-2 .* theta .+ [theta[2:end]; 0] .+ [0; theta[1:(end-1)]]) .*
-            ((pSolver.N_grid - 1) / pStackup.l[layer])^2.0
-    end
-    return temp
-end
-
-"""
-    function Usadel.plot_def_f_sc_summand(
-        delta::Array{Float64},
-        theta::Array{Float64},
-        t::Float64,
-        ie::Int,
-        layer::Int,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Array{Float64}
-
-Function for use with [Usadel.plot\\_f!](@ref). Returns ``\\Delta - \\omega_n\\sin\\Theta``
-"""
-function Usadel.plot_def_f_sc_summand(
+function Usadel.plot_def_f_matsubara_summand(
     delta::Array{Float64},
     theta::Array{Float64},
     t::Float64,
@@ -151,7 +90,7 @@ function Usadel.plot_def_f_sc_summand(
 end
 
 """
-    function Usadel.plot_f!(
+    function Usadel.plot_f_uhat!(
         p::Plots.Plot,
         u::Array{Float64},
         tlist::Vector{Float64},
@@ -175,10 +114,10 @@ If `logscale`, will logscale the y axis. `f` must be a function with the followi
 
 `(Array{Float64}, Array{Float64}, Float64, Int, Int, SolverParameters, StackupParameters) -> Array{Float64}`
 
-See [plot\\_def\\_f\\_sc\\_summand](@ref) for an example. Set the ylabel with `custom_ylabel`,
+See [plot\\_def\\_f\\_matsubara\\_summand](@ref) for an example. Set the ylabel with `custom_ylabel`,
 and set the color palette with `colors`.
 """
-function Usadel.plot_f!(
+function Usadel.plot_f_uhat!(
     p::Plots.Plot,
     u::Array{Float64},
     tlist::Vector{Float64},

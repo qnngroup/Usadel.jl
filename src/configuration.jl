@@ -52,7 +52,7 @@ all units normalized to ``\\xi``, ``D``, ``T_c`` of layer with highest ``T_c``.
 # Fields
 
   - `l::Vector{Float64}` - dimensionless thickness of layers [``\\xi``]
-  - `l_tot::Float64 - total thickness of all layers [``\\xi``]
+  - `l_tot::Float64` - total thickness of all layers [``\\xi``]
   - `Dr::Vector{Float64}` - dimensionless ratio of diffusivity ``D`` for each layer
   - `Nr::Vector{Float64}` - dimensionless ratio of single-spin electron DOS ``N`` at fermi level in normal state for each layer
   - `Tr::Vector{Float64}` - dimensionless ratio of critical temperatures ``T_c`` for each layer

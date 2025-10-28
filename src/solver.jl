@@ -184,7 +184,7 @@ function solve_usadel_matsubara(
 end
 
 """
-    function solve_theta_realaxis(
+    function solve_usadel_realaxis(
         uhat_matsubara::Array{Float64},
         qtilde::Array{Float64},
         tlist::AbstractArray{Float64},
@@ -214,7 +214,7 @@ whether or not the solver converged. Also returns, for each `ti`, `qi` pair:
 the number of GCR iterations for each Newton iteration and the relative error
 in `uhat` for each Newton iteration.
 """
-function solve_theta_realaxis(
+function solve_usadel_realaxis(
     uhat_matsubara::Array{Float64},
     qtilde::Array{Float64},
     tlist::AbstractArray{Float64},

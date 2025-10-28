@@ -194,11 +194,13 @@ end
 
 Generates initial guess ``\\hat{u}`` for imaginary (Matsubara) frequency
 assuming a reduced temperature ``t``. Uses BCS temperature fit
-for bulk values of ``\\Delta`` and ``\\Theta`` at the center of each layer
-and uses eqn 5 of [Martinis 2000](https://doi.org/10.1016/S0168-9002(99)01320-0)
-to estimate their interfacial values.
+for bulk values of ``\\Delta`` and ``\\Theta`` at the center of each layer.
+Interfacial values are fit using a heuristic.
 
-For now, just initializes ``\\varphi = \\chi = 0``.
+For now, just initializes ``\\varphi = \\chi``.  Assumes
+``\\partial_z\\varphi = q`` at the left-most interface, and initializes
+``\\varphi`` and ``\\chi`` according to current conservation based on
+the initialized pair density ``\\sin^2\\Theta``.
 """
 function generate_uinit(
     t::Float64,
@@ -482,8 +484,8 @@ end
     )::Float64
 
 Calculates current density parallel to interface
-(in units of ``j_0``, where j0 is the depairing
-current density at ``T = 0`` of the highest-Tc layer).
+(in units of ``j_0``, where ``j_0`` is the depairing
+current density at ``T = 0`` of the highest-``T_c`` layer).
 Takes in solution vector ``\\hat{u}`` at a given reduced
 temperature ``t`` and gauge-invariant momentum ``q``.
 """

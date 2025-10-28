@@ -36,6 +36,65 @@ struct JFNKParameters
     pNewton::IterativeParameters
     pGCR::IterativeParameters
     matrix_free::Bool
+    @doc """
+        function JFNKParameters(
+            newton_iter::Int,
+            krylov_iter::Int;
+            rel_tol::Float64 = 1e-9,
+        )::JFNKParameters
+
+    Construct convergence parameters for matrix-free
+    Newton-Krylov solver with `newton_iter` max Newton
+    iterations and `krylov_iter` max GCR iterations for
+    Krylov linear solve step. `rel_tol` convergence
+    criteria for relative change in solution is
+    set to default of `1e-9`.
+    """
+    function JFNKParameters(
+        newton_iter::Int,
+        krylov_iter::Int;
+        rel_tol::Float64 = 1e-9,
+    )::JFNKParameters
+        return new(
+            IterativeParameters(rel_tol, 0, newton_iter),
+            IterativeParameters(rel_tol, 0, krylov_iter),
+            true,
+        )
+    end
+    @doc """
+        function JFNKParameters(; rel_tol::Float64 = 1e-9)::JFNKParameters
+
+    Construct convergence parameters for matrix-free
+    Newton-Krylov solver. `rel_tol` is convergence
+    criteria for relative change in solution is
+    set to default of `1e-9`. `pNewton.max_iter` is set
+    to 20 and `pGCR.max_iter` is set to 100.
+    """
+    function JFNKParameters(; rel_tol::Float64 = 1e-9)::JFNKParameters
+        return new(
+            IterativeParameters(rel_tol, 0, 20),
+            IterativeParameters(rel_tol, 0, 100),
+            true,
+        )
+    end
+    @doc """
+        function JFNKParameters(
+            newton_iter::Int;
+            rel_tol::Float64 = 1e-9,
+        )::JFNKParameters
+
+    Construct convergence parameters for exact Newton
+    solver. `newton_iter` sets maximum number of Newton
+    iterations. `rel_tol` is convergence criteria for
+    relative change in solution is set to default of `1e-9`.
+    """
+    function JFNKParameters(newton_iter::Int; rel_tol::Float64 = 1e-9)::JFNKParameters
+        return new(
+            IterativeParameters(rel_tol, 0, newton_iter),
+            IterativeParameters(rel_tol, 0, 1),
+            false,
+        )
+    end
 end
 
 """

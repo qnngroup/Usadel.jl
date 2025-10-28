@@ -6,10 +6,8 @@ Below is the API listing of the methods made available by `UsadelPlot.jl`
 ```@docs
 plot_def_f_theta
 plot_def_f_delta
-plot_def_f_sin_theta
-plot_def_f_d2_theta
-plot_def_f_sc_summand
-plot_f!
+plot_def_f_matsubara_summand
+plot_f_uhat!
 plot_dos!
 plot_iq!
 ```
