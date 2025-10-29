@@ -545,8 +545,14 @@ function calculate_current_normal(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
+    # scale by zero-temperature depairing current
+    # see:
+    #   Clem, Kogan (PRB 2012)
+    #   Kupriyanov, Lukichev (LowTempPhys 1980)
+    #   Maki (ProgTheorPhys 1963,1964)
+    j0 = (1.765^1.5) * 1.491
     j_sum, _ = _calculate_spectral_current(uhat, t, q, pSolver, pStackup)
-    return j_sum[1, 1]
+    return j_sum[1, 1] / j0
 end
 
 """
