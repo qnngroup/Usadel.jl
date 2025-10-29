@@ -70,7 +70,7 @@ function solve_usadel_matsubara(
     )
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, current_peak, converged
+        local converged
         current_peak = 0
         # generate initial guess
         uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
@@ -79,7 +79,7 @@ function solve_usadel_matsubara(
             Jf_usadel = jf_approx(
                 uinit,
                 t,
-                0.5 * (qlist[end] + qlist[1]),
+                qlist[min(length(qlist), 2)],
                 pSolver.N_grid,
                 pSolver,
                 pStackup,
@@ -224,12 +224,7 @@ function solve_usadel_realaxis(
     progress_bar::Bool,
 )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
-    u = zeros(
-        ComplexF64,
-        size_greens_func(pSolver, pStackup) * pStackup.num_layer,
-        length(tlist),
-        length(qlist),
-    )
+    u = zeros(ComplexF64, size_u(pSolver, pStackup), length(tlist), length(qlist))
     N_order_param = Usadel.size_order_param(pSolver, pStackup) * pStackup.num_S
     # progress bar
     progress = Progress(
@@ -246,24 +241,23 @@ function solve_usadel_realaxis(
     converged_list = Array{Bool}(undef, length(tlist))
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv, converged, greens_func_ne
-        greens_func_ne =
-            Vector{Float64}(undef, size_order_param(pSolver, pStackup) * pStackup.num_layer)
+        local converged
         uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, 1], pSolver, pStackup)
         for (qi, q) in enumerate(qlist)
             converged = false
-            delta_qi = uhat_matsubara[1:N_order_param, ti, qi]
-            uguess = qi == 1 ? uinit[(N_order_param+1):end] : u[:, ti, qi-1]
+            u[1:N_order_param, ti, qi] = uhat_matsubara[1:N_order_param, ti, qi]
+            uguess =
+                qi == 1 ? uinit[(N_order_param+1):end] : u[N_order_param+1:end, ti, qi-1]
             for ne = 1:pSolver.N_energy
                 pSolver_ne = SolverParameters(pSolver, [pSolver.energies[ne]])
                 slice_g_ne = slice_greens_func_energy(pSolver, pStackup, ne)
-                slice_ne = slice_theta(pSolver, pStackup)[slice_g_ne]
+                slice_u = slice_theta(pSolver, pStackup)[slice_g_ne]
                 if pStackup.jdir == :normal
-                    slice_ne = union(slice_ne, slice_chi(pSolver, pStackup)[slice_g_ne])
+                    slice_u = union(slice_u, slice_chi(pSolver, pStackup)[slice_g_ne])
                 end
                 # shift by N_order_param so that we're indexing into greens function vector
-                # slice_ne will be unitsteprange, so we can just take the start and end
-                slice_ne = (slice_ne[1]-N_order_param):(slice_ne[end]-N_order_param)
+                # slice_u will be unitsteprange, so we can just take the start and end
+                slice_ne = (slice_u[1]-N_order_param):(slice_u[end]-N_order_param)
                 # create preconditioner
                 if pSolver.pJFNK.matrix_free
                     Jf_re = jf_approx_realaxis(
@@ -282,10 +276,10 @@ function solve_usadel_realaxis(
                 converged,
                 gcr_iter[ti, qi, ne],
                 newton_err[ti, qi, ne],
-                u[slice_ne, ti, qi] = newton(
+                u[slice_u, ti, qi] = newton(
                     (uh_t) -> f_usadel_realaxis(
                         uh_t,
-                        delta_qi,
+                        u[1:N_order_param, ti, qi],
                         t,
                         q,
                         qtilde[:, ti, qi],
@@ -382,7 +376,7 @@ function solve_usadel_matsubara_fixed_point(
     )
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, Tinv_greens_func, Tinv_order_param, converged
+        local converged
         # generate initial guess
         uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
         # create preconditioner

@@ -262,7 +262,7 @@ Struct for configuring solver options
   - `N_energy::Int` - total number of energies to solve at
   - `use_spectral::Bool` - if true, use spectral representation for spatial dimension
   - `pJFNK::JFNKParameters` - parameters for matrix free newton solver
-  - `complex_theta::Bool` - if true, treat theta as complex and use imaginary energy
+  - `realaxis::Bool` - if true, treat theta as complex and use imaginary energy
   - `energies::Vector{Float64}` - list of energies. unitspaced if `use_energy_quadrature` is false, otherwise quadrature points
   - `matsubara_weights::Vector{Float64}` - list of weights for Matsubara sum
   - `sum_type::Symbol` - `:monien`, `:monieneven`, `:monienfrac`, `:unitspace`, `:expprune, or `:sparseir`
@@ -291,7 +291,7 @@ struct SolverParameters
 
     pJFNK::JFNKParameters # parameters for matrix free newton solver
 
-    complex_theta::Bool # if true, treat theta as complex and use imaginary energy
+    realaxis::Bool # if true, treat theta as complex and use imaginary energy
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
     sum_type::Symbol # :monien, :monieneven, :monienfrac, :unitspace, :expprune, or :sparseir
@@ -335,10 +335,9 @@ struct SolverParameters
 
     """
     function SolverParameters(pSolver::SolverParameters, energies::Vector{Float64})
-        if (pSolver.complex_theta) | (!pSolver.use_spectral)
-            dct_g2c = pSolver.dct_g2c
-            dct_c2g = pSolver.dct_c2g
-        else
+        dct_g2c = pSolver.dct_g2c
+        dct_c2g = pSolver.dct_c2g
+        if (!pSolver.realaxis) & (pSolver.use_spectral)
             u = rand(ComplexF64, pSolver.N_grid)
             # https://www.fftw.org/fftw3_doc/Planner-Flags.html
             dct_g2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
@@ -349,7 +348,7 @@ struct SolverParameters
             length(energies),
             pSolver.use_spectral,
             pSolver.pJFNK,
-            pSolver.complex_theta,
+            pSolver.realaxis,
             energies,
             pSolver.matsubara_weights,
             pSolver.sum_type,
@@ -451,7 +450,7 @@ struct SolverParameters
         matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int},
         matsubara_weights::Vector{Float64},
         sum_type::Symbol,
-        complex_theta::Bool,
+        realaxis::Bool,
         discretization::Symbol,
     )
         if (discretization == :ultraspherical) | (discretization == :finitedifference)
@@ -461,7 +460,7 @@ struct SolverParameters
         end
         # define operators for ultraspherical spectral method
         if use_spectral
-            u = rand(complex_theta ? ComplexF64 : Float64, N_grid)
+            u = rand(realaxis ? ComplexF64 : Float64, N_grid)
             # https://www.fftw.org/fftw3_doc/Planner-Flags.html
             pDCTg2c = FFTW.plan_r2r!(u, FFTW.REDFT10, 1, flags = FFTW.EXHAUSTIVE)
             pDCTc2g = FFTW.plan_r2r!(u, FFTW.REDFT01, 1, flags = FFTW.EXHAUSTIVE)
@@ -550,7 +549,7 @@ struct SolverParameters
             N_energy,
             use_spectral,
             pJFNK,
-            complex_theta,
+            realaxis,
             energies,
             matsubara_weights,
             sum_type,

@@ -48,7 +48,7 @@ function plot_def_f_phi() end
 function plot_def_f_dos() end
 function plot_def_f_matsubara_summand() end
 function plot_dos!() end
-function plot_iq!() end
+function plot_jq!() end
 export plot_f_uhat!
 export plot_def_f_theta
 export plot_def_f_chi
@@ -57,6 +57,6 @@ export plot_def_f_phi
 export plot_def_f_dos
 export plot_def_f_matsubara_summand
 export plot_dos!
-export plot_iq!
+export plot_jq!
 
 end

@@ -436,7 +436,7 @@ Applies ``\\hat{\\Theta}`` differential equation
     end
     for ne = 1:pSolver.N_energy
         omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-        E = pSolver.complex_theta ? -1im * pSolver.energies[ne] : omega_n
+        E = pSolver.realaxis ? -1im * pSolver.energies[ne] : omega_n
         s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
         if pStackup.jdir == :normal
             s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
@@ -564,6 +564,10 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
         s_chi = slice_chi(pSolver, pStackup)
     end
     for ne = 1:pSolver.N_energy
+        # Emag used for conditioning
+        Emag =
+            pSolver.realaxis ? pSolver.energies[ne] :
+            pi * t * (2 * pSolver.energies[ne] - 1)
         s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
         if pStackup.jdir == :normal
             s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
@@ -644,18 +648,20 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         dchi_right,
                         chi_right,
                     )
-                    f[s_theta_layer[pSolver.bc_idx[2]]] = bc[1]
+                    f[s_theta_layer[pSolver.bc_idx[2]]] = bc[1] * Emag
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[pSolver.bc_idx[2]]] = bc[2]
+                        f[s_chi_layer[pSolver.bc_idx[2]]] = bc[2] * Emag
                     end
                 end
                 if layer > 1
                     # enforce transparency on left interface
-                    bc = bc_transparency(
-                        # gamma, dtheta, theta, dchi, chi, Z, pSolver
+                    gamma =
                         pStackup.Nr[layer-1] *
                         pStackup.Dr[layer-1] *
-                        pStackup.gamma[layer-1] / 2,
+                        pStackup.gamma[layer-1] / 2
+                    bc = bc_transparency(
+                        # gamma, dtheta, theta, dchi, chi, Z, pSolver,
+                        gamma,
                         dtheta_left,
                         theta_left,
                         dchi_left,
@@ -667,11 +673,10 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     # but for the final layer, we put the vacuum condition on the second-to-last
                     # row in case it's not required (e.g. in the case of Rational Chebyshev basis
                     # for the semi-infinite interval).
-                    f[s_theta_layer[pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]]] =
-                        bc[1]
+                    bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
+                    f[s_theta_layer[bc_idx]] = bc[1] * Emag
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[pSolver.bc_idx[layer == pStackup.num_layer ? 2 :
-                                                     1]]] = bc[2]
+                        f[s_chi_layer[bc_idx]] = bc[2] * Emag
                     end
                 end
             end

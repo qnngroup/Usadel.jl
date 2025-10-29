@@ -95,6 +95,22 @@ struct JFNKParameters
             false,
         )
     end
+    @doc """
+        function JFNKParameters(
+            pNewton::IterativeParameters,
+            pGCR::IterativeParameters,
+            matrix_free::Bool,
+        )
+
+    Basic constructor, most flexible.
+    """
+    function JFNKParameters(
+        pNewton::IterativeParameters,
+        pGCR::IterativeParameters,
+        matrix_free::Bool,
+    )
+        return new(pNewton, pGCR, matrix_free)
+    end
 end
 
 """

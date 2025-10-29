@@ -1,0 +1,40 @@
+"""
+    function Usadel.plot_jq!(
+        p::Plots.Plot,
+        uhat::Array{Float64},
+        tlist::Vector{Float64},
+        qlist::Vector{Float64},
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Nothing
+
+Plots the current-momentum relation. Provide a plot handle `p`,
+a solution `uhat`, list of temperatures and momenta `tlist`, `qlist`,
+and solver/stackup parameters `pSolver`, `pStackup`.
+
+Current is normalized to zero-temperature depairing current of
+highest ``T_c`` layer.
+"""
+function Usadel.plot_jq!(
+    p::Plots.Plot,
+    uhat::Array{Float64},
+    tlist::Vector{Float64},
+    qlist::Vector{Float64},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Nothing
+    current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)
+    for (ti, t) in enumerate(tlist)
+        plot!(
+            p,
+            qlist,
+            current[:, ti],
+            markershape = :circle,
+            markersize = 2,
+            label = L"t = %$(t)",
+        )
+    end
+    xlabel!(p, L"q\xi_c")
+    ylabel!(p, L"j/j_0")
+    return nothing
+end
