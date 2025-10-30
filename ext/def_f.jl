@@ -159,9 +159,7 @@ function Usadel.plot_def_f_dos(
     end
     # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
     _, _, theta, _ = split_uhat(uhat, pSolver, pStackup)
-    ylabel =
-        pSolver.realaxis ? L"\operatorname{Re}\cos(\Theta(z,\omega))" :
-        L"\Theta(z,i\omega_n)"
+    ylabel = L"\operatorname{Re}\cos(\Theta(z,\omega))"
     return Float64.(real.(cos.(theta))), ylabel
 end
 
@@ -192,10 +190,8 @@ function Usadel.plot_def_f_pairpot(
     end
     # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
     _, _, theta, chi = split_uhat(uhat, pSolver, pStackup)
-    ylabel =
-        pSolver.realaxis ? L"\operatorname{Im}\sin(\Theta(z,\omega))" :
-        L"\Theta(z,i\omega_n)"
-    return Float64.(imag.(exp.(1im * chi) .* sin.(theta))), ylabel
+    ylabel = L"\operatorname{Im}\sin(\Theta(z,\omega))"
+    return Float64.(imag.(sin.(theta))), ylabel
 end
 
 """

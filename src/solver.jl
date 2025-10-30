@@ -260,12 +260,7 @@ function solve_usadel_realaxis(
         local converged
         for (qi, q) in enumerate(qlist)
             converged = false
-            uinit = generate_uinit_realaxis(
-                uhat_matsubara[:, ti, qi],
-                pSolver,
-                pSolverMatsubara,
-                pStackup,
-            )
+            uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, qi], pSolver, pStackup)
             u[1:N_order_param, ti, qi] = uhat_matsubara[1:N_order_param, ti, qi]
             uguess = uinit[(N_order_param+1):end]
             #uguess =
@@ -275,7 +270,7 @@ function solve_usadel_realaxis(
                 slice_g_ne = slice_greens_func_energy(pSolver, pStackup, ne)
                 slice_u = slice_theta(pSolver, pStackup)[slice_g_ne]
                 if pStackup.jdir == :normal
-                    slice_u = union(slice_u, slice_chi(pSolver, pStackup)[slice_g_ne])
+                    slice_u = sort(union(slice_u, slice_chi(pSolver, pStackup)[slice_g_ne]))
                 end
                 # shift by N_order_param so that we're indexing into greens function vector
                 # slice_u will be unitsteprange, so we can just take the start and end
@@ -416,7 +411,7 @@ function solve_usadel_matsubara_fixed_point(
                 pStackup,
             )
             Tinv_usadel = lu(Jf_usadel)
-            Tinv_greens_func = lu(Jf_usadel[N_order_param+1:end, N_order_param+1:end])
+            Tinv_greens_func = lu(Jf_usadel[(N_order_param+1):end, (N_order_param+1):end])
             Tinv_order_param = lu(Jf_usadel[1:N_order_param, 1:N_order_param])
         else
             Tinv_usadel = lu(sparse(1.0I, 2, 2))
@@ -450,7 +445,7 @@ function solve_usadel_matsubara_fixed_point(
                     break
                 end
                 # solve for greens function
-                converged, gcr_iter_theta, newton_err_theta, unext[N_order_param+1:end] =
+                converged, gcr_iter_theta, newton_err_theta, unext[(N_order_param+1):end] =
                     newton(
                         (uh_t) -> _f_usadel_theta(
                             uh_t,
@@ -461,7 +456,7 @@ function solve_usadel_matsubara_fixed_point(
                             pStackup,
                         ),
                         Tinv_greens_func,
-                        unext[N_order_param+1:end],
+                        unext[(N_order_param+1):end],
                         pSolver.pJFNK,
                     )
                 if (!converged)
@@ -472,7 +467,7 @@ function solve_usadel_matsubara_fixed_point(
                     newton(
                         (uh_t) -> _f_usadel_delta(
                             uh_t,
-                            unext[N_order_param+1:end],
+                            unext[(N_order_param+1):end],
                             t,
                             q,
                             pSolver,

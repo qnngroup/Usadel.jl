@@ -882,7 +882,7 @@ function f_usadel_realaxis(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Vector{ComplexF64}
-    uhat = [uhat_order_param; uhat_greens_func]
+    uhat = [uhat_order_param .+ 0im; uhat_greens_func]
     f = zeros(ComplexF64, size(uhat))
     temp_f = Vector{ComplexF64}(undef, pSolver.N_grid)
     temp_1 = similar(temp_f)
@@ -987,6 +987,6 @@ function _f_usadel_delta(
     temp_3 = similar(temp_f)
     # apply diffusion, boundary conditions, and self-consistency equation to f
     f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
-    f_order_param = f[1:size_order_param(pSolver, pStackup)*pStackup.num_S]
+    f_order_param = f[1:(size_order_param(pSolver, pStackup)*pStackup.num_S)]
     return f_order_param
 end

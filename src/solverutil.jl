@@ -60,7 +60,7 @@ end
         uhat::Vector{<:Number},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::Tuple{Array{Float64},Array{Float64},Array{Float64},Array{Float64}}
+    )::Tuple{Array{Float64},Array{Float64},Array{<:Number},Array{<:Number}}
 
 Convert unknown vector ``\\hat{u}`` into arrays of ``\\Delta``, ``\\varphi``, ``\\Theta`` and ``\\chi``.
 If current direction is `:inplane`, then ``\\varphi`` and ``\\chi`` will be zero.
@@ -242,7 +242,7 @@ function generate_uinit(
             # at 1 coherence length. if length is very small, then the effect of
             # proximitization will be small, so weight less strongly.
             w_i = pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
-            g_i = i == 0 ? 1 : 1 / (2 + pStackup.gamma[layer+(i == -1 ? -1 : 0)])
+            g_i = i == 0 ? 1 : 1 / (2 + pStackup.gamma[layer+(i==-1 ? -1 : 0)])
             w += g_i * w_i
             delta_bulk[layer] += w_i * g_i * delta_bulk_unproximitized[layer+i]
         end
@@ -364,31 +364,25 @@ Matsubara solver.
 function generate_uinit_realaxis(
     uhat_matsubara::Vector{Float64},
     pSolver::SolverParameters,
-    pSolverMatsubara::SolverParameters,
     pStackup::StackupParameters,
 )::Vector{ComplexF64}
     delta = zeros(pSolver.N_grid, pStackup.num_layer)
     phi = zeros(pSolver.N_grid, pStackup.num_layer)
     theta = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     chi = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
-    chi_temp = Array{Float64}(undef, pSolver.N_grid)
     # theta[nx] = atan(1im * delta[nx], omega)
     # determine theta
     s_delta = slice_delta(pSolver, pStackup)
     if pStackup.jdir == :normal
-        s_chi = slice_chi(pSolver, pStackup)
         s_phi = slice_phi(pSolver, pStackup)
-        # just take chi at the final matsubara freq
-        s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, 1)]
     end
     for layer = 1:pStackup.num_layer
         s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
         if pStackup.jdir == :normal
             s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
-            s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
         end
         for ne = 1:pSolver.N_energy
-            theta[:, ne, layer] .= (1 + 1im) / (1 + abs(pSolver.energies[ne]))
+            theta[:, ne, layer] .= (1 + 1im) / (2 + abs(pSolver.energies[ne]))
             #if pStackup.is_N[layer]
             #    theta[:, ne, layer] .= 1 / (1 + pSolver.energies[ne])#atan(1e-6im / pSolver.energies[ne])
             #else
@@ -403,9 +397,7 @@ function generate_uinit_realaxis(
             #    end
             #end
             if pStackup.jdir == :normal
-                chi_temp = uhat_matsubara[s_chi_layer]
-                chebyshev_values!(chi_temp, pSolverMatsubara.dct_c2g)
-                chi[:, ne, layer] .= chi_temp
+                chi[:, ne, layer] .= uhat_matsubara[s_phi_layer]
             end
         end
         delta[:, layer] = uhat_matsubara[s_delta_layer]
