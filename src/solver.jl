@@ -8,7 +8,7 @@
         progress_bar::Bool;
         allow_unconverged::Bool = false,
         suppress_warning::Bool = false,
-    )::Tuple{Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+    )::Tuple{Array{Float64},Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently, given a list
 of reduced temperatures `tlist` and gauge-invariant momenta `qlist`. Uses
@@ -32,10 +32,13 @@ through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 The material configuration and geometry is specified with `pStackup`.
 
 Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
-temperature index `ti` and gauge-invariant momentum index `qi`), and whether
-or not the solver converged. Also returns, for each `ti`, `qi` pair: the number
-of adaptive `q` steps taken, the number of GCR iterations for each Newton
-iteration, and the relative error in `uhat` for each Newton iteration.
+temperature index `ti` and gauge-invariant momentum index `qi`), ``\\tilde q``
+(`qtilde[:, ti, qi]` is the phase gradient on either end of the structure at
+temperature `ti` and gauge-invariant momentum index `qi`.
+`qtilde[1, ti, qi] = qlist[qi]`), and whether or not the solver converged.
+Also returns, for each `ti`, `qi` pair: the number of adaptive `q` steps taken,
+the number of GCR iterations for each Newton iteration, and the relative error
+in `uhat` for each Newton iteration.
 """
 function solve_usadel_matsubara(
     tlist::AbstractArray{Float64},
@@ -46,9 +49,18 @@ function solve_usadel_matsubara(
     progress_bar::Bool;
     allow_unconverged::Bool = false,
     suppress_warning::Bool = false,
-)::Tuple{Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+)::Tuple{
+    Array{Float64},
+    Array{Float64},
+    Bool,
+    Array{Int},
+    Array{Array{Int}},
+    Array{Array{Float64}},
+}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
+    # allocate q_tilde (needed as input to real-axis solver)
+    qtilde = Array{Float64}(undef, 2, length(tlist), length(qlist))
     # progress bar
     progress = Progress(
         length(qlist) * length(tlist);
@@ -177,10 +189,11 @@ function solve_usadel_matsubara(
             if current > current_peak
                 current_peak = current
             end
+            qtilde[:, ti, qi] = get_qtilde(u[:, ti, qi], q, pSolver, pStackup)
         end
         converged_list[ti] = converged
     end
-    return u, reduce(&, converged_list), q_steps, gcr_iter, newton_err
+    return u, qtilde, reduce(&, converged_list), q_steps, gcr_iter, newton_err
 end
 
 """
@@ -191,7 +204,8 @@ end
         qlist::AbstractArray{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-        progress_bar::Bool,
+        progress_bar::Bool;
+        allow_unconverged::Bool = false,
     )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Usadel equations in terms of real energies normalized to the gap energy
@@ -221,11 +235,12 @@ function solve_usadel_realaxis(
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    progress_bar::Bool,
+    progress_bar::Bool;
+    allow_unconverged::Bool = false,
 )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
     u = zeros(ComplexF64, size_u(pSolver, pStackup), length(tlist), length(qlist))
-    N_order_param = Usadel.size_order_param(pSolver, pStackup) * pStackup.num_S
+    N_order_param = size_order_param(pSolver, pStackup) * pStackup.num_S
     # progress bar
     progress = Progress(
         length(qlist) * length(tlist) * pSolver.N_energy;
@@ -246,8 +261,9 @@ function solve_usadel_realaxis(
         for (qi, q) in enumerate(qlist)
             converged = false
             u[1:N_order_param, ti, qi] = uhat_matsubara[1:N_order_param, ti, qi]
-            uguess =
-                qi == 1 ? uinit[(N_order_param+1):end] : u[N_order_param+1:end, ti, qi-1]
+            uguess = uinit[(N_order_param+1):end]
+            #uguess =
+            #    qi == 1 ? uinit[(N_order_param+1):end] : u[N_order_param+1:end, ti, qi-1]
             for ne = 1:pSolver.N_energy
                 pSolver_ne = SolverParameters(pSolver, [pSolver.energies[ne]])
                 slice_g_ne = slice_greens_func_energy(pSolver, pStackup, ne)
@@ -279,7 +295,7 @@ function solve_usadel_realaxis(
                 u[slice_u, ti, qi] = newton(
                     (uh_t) -> f_usadel_realaxis(
                         uh_t,
-                        u[1:N_order_param, ti, qi],
+                        Float64.(u[1:N_order_param, ti, qi]),
                         t,
                         q,
                         qtilde[:, ti, qi],
@@ -304,6 +320,10 @@ function solve_usadel_realaxis(
                     error_msg = "did not converge for E = $(round(pSolver.energies[ne], sigdigits=3)), q = $(q), t = $(t)"
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne])"
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
+                    if allow_unconverged
+                        println(error_msg)
+                        return u, reduce(&, converged_list), gcr_iter, newton_err
+                    end
                     error(error_msg)
                 end
             end

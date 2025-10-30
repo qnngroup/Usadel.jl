@@ -47,6 +47,8 @@ function plot_def_f_delta() end
 function plot_def_f_phi() end
 function plot_def_f_dos() end
 function plot_def_f_matsubara_summand() end
+function plot_def_f_j_energy() end
+function plot_def_f_j_total() end
 function plot_dos!() end
 function plot_jq!() end
 export plot_f_uhat!
@@ -56,6 +58,8 @@ export plot_def_f_delta
 export plot_def_f_phi
 export plot_def_f_dos
 export plot_def_f_matsubara_summand
+export plot_def_f_j_energy
+export plot_def_f_j_total
 export plot_dos!
 export plot_jq!
 

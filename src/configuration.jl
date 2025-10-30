@@ -348,7 +348,7 @@ struct SolverParameters
             length(energies),
             pSolver.use_spectral,
             pSolver.pJFNK,
-            pSolver.realaxis,
+            true,
             energies,
             pSolver.matsubara_weights,
             pSolver.sum_type,

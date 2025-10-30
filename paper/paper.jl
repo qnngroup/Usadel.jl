@@ -937,7 +937,7 @@ function benchmark_fixed_point_vs_simultaneous()
     tlist = [0.1]
 
     # compute reference uhat, allowing solver to converge
-    uhat_ref, converged, _, _, newton_err = solve_usadel_matsubara(
+    uhat_ref, _, converged, _, _, newton_err = solve_usadel_matsubara(
         tlist,
         qlist,
         1,
@@ -956,7 +956,7 @@ function benchmark_fixed_point_vs_simultaneous()
         pJFNK_cutoff = JFNKParameters(pNewton_cutoff, pGCR, 1e-9, 1e-10, true)
         pSolver_cutoff =
             SolverParameters(N_grid, N_energy, pJFNK_cutoff, :ultraspherical, :monienfrac)
-        uhat_cutoff, _, _, _, _ = solve_usadel_matsubara(
+        uhat_cutoff, _, _, _, _, _ = solve_usadel_matsubara(
             tlist,
             qlist,
             1,

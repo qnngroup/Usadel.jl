@@ -1,7 +1,7 @@
 """
     function Usadel.plot_f_uhat!(
         p::Plots.Plot,
-        uhat::Array{Float64},
+        uhat::Array{<:Number},
         tlist::Vector{Float64},
         qlist::Vector{Float64},
         tselect::Int,
@@ -22,14 +22,14 @@ Pass in an instance of a plot `p`, a solution `u`, list of temperatures and supe
 If `vs_energy`, will use ``\\omega_n`` for the x axis, otherwise uses ``x``.
 If `logscale`, will logscale the y axis. `f` must be a function with the following signature:
 
-`(Array{Float64}, Array{Float64}, Float64, Int, Int, SolverParameters, StackupParameters) -> Array{Float64}`
+`(Vector{<:Number}, Float64, Float64, SolverParameters, StackupParameters) -> Array{Float64}`
 
 See [plot\\_def\\_f\\_matsubara\\_summand](@ref) for an example. Set the ylabel with `custom_ylabel`,
 and set the color palette with `colors`.
 """
 function Usadel.plot_f_uhat!(
     p::Plots.Plot,
-    uhat::Array{Float64},
+    uhat::Array{<:Number},
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     tselect::Int,
@@ -43,7 +43,8 @@ function Usadel.plot_f_uhat!(
     linewidth = 1.5,
 )::Nothing
     t = tlist[tselect]
-    plot_qty, ylabel = f(uhat[:, tselect, qselect], t, pSolver, pStackup)
+    q = qlist[qselect]
+    plot_qty, ylabel = f(uhat[:, tselect, qselect], t, q, pSolver, pStackup)
     z_0 = 0
     x_n =
         pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
@@ -75,9 +76,9 @@ function Usadel.plot_f_uhat!(
                     label = label,
                     legend = :bottomleft,
                     yaxis = logscale ? :log : :identity,
-                    xaxis = :log,
+                    #xaxis = :log,
                     color = nx,
-                    palette = colors[((layer-1)*length(z)+1):(layer*length(z))],
+                    #palette = colors[((layer-1)*length(z)+1):(layer*length(z))],
                     framestyle = :box,
                     markershape = markercycle[layer%4],
                     markersize = 1,

@@ -70,10 +70,15 @@ function split_uhat(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Tuple{Array{Float64},Array{Float64},Array{<:Number},Array{<:Number}}
-    delta = split_order_param(uhat[slice_delta(pSolver, pStackup)], pSolver, pStackup)
+    delta =
+        split_order_param(Float64.(uhat[slice_delta(pSolver, pStackup)]), pSolver, pStackup)
     theta = split_greens_func(uhat[slice_theta(pSolver, pStackup)], pSolver, pStackup)
     if pStackup.jdir == :normal
-        phi = split_order_param(uhat[slice_phi(pSolver, pStackup)], pSolver, pStackup)
+        phi = split_order_param(
+            Float64.(uhat[slice_phi(pSolver, pStackup)]),
+            pSolver,
+            pStackup,
+        )
         chi = split_greens_func(uhat[slice_chi(pSolver, pStackup)], pSolver, pStackup)
     else
         phi = zeros(pSolver.N_grid, pStackup.num_layer)
@@ -370,24 +375,31 @@ function generate_uinit_realaxis(
     s_delta = slice_delta(pSolver, pStackup)
     if pStackup.jdir == :normal
         s_chi = slice_chi(pSolver, pStackup)
+        s_phi = slice_phi(pSolver, pStackup)
         s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, 1)]
     end
     for layer = 1:pStackup.num_layer
         s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
         if pStackup.jdir == :normal
+            s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
             s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
         end
         for nx = 1:pSolver.N_grid
             for ne = 1:pSolver.N_energy
-                if pStackup.is_N[layer]
-                    theta[nx, ne, layer] = atan(1e-6im / pSolver.energies[ne])
-                else
-                    theta[nx, ne, layer] =
-                        atan(1im * uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
-                end
+                theta[nx, ne, layer] = (pi / 4) + 1.0im
+                #if pStackup.is_N[layer]
+                #    theta[nx, ne, layer] = atan(1e-6im / pSolver.energies[ne])
+                #else
+                #    theta[nx, ne, layer] =
+                #        atan(1im * uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
+                #end
                 if pStackup.jdir == :normal
                     chi[nx, ne, layer] = uhat_matsubara[s_chi_layer[nx]]
                 end
+            end
+            delta[nx, layer] = uhat_matsubara[s_delta_layer[nx]]
+            if pStackup.jdir == :normal
+                phi[nx, layer] = uhat_matsubara[s_phi_layer[nx]]
             end
         end
     end

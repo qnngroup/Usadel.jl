@@ -2,6 +2,7 @@
     function Usadel.plot_def_f_theta(
         uhat::Vector{<:Number},
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
@@ -12,6 +13,7 @@ with shape `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 function Usadel.plot_def_f_theta(
     uhat::Vector{<:Number},
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Tuple{Array{<:Number},LaTeXString}
@@ -25,6 +27,7 @@ end
     function Usadel.plot_def_f_chi(
         uhat::Vector{<:Number},
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
@@ -35,6 +38,7 @@ with shape `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 function Usadel.plot_def_f_chi(
     uhat::Vector{<:Number},
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Tuple{Array{<:Number},LaTeXString}
@@ -48,6 +52,7 @@ end
     function Usadel.plot_def_f_delta(
         uhat::Vector{<:Number},
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
@@ -58,6 +63,7 @@ with shape `(pSolver.N_grid, pStackup.num_layer)`.
 function Usadel.plot_def_f_delta(
     uhat::Vector{<:Number},
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Tuple{Array{<:Number},LaTeXString}
@@ -70,6 +76,7 @@ end
     function Usadel.plot_def_f_phi(
         uhat::Vector{<:Number},
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
@@ -80,6 +87,7 @@ with shape `(pSolver.N_grid, pStackup.num_layer)`.
 function Usadel.plot_def_f_phi(
     uhat::Vector{<:Number},
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Tuple{Array{<:Number},LaTeXString}
@@ -94,9 +102,41 @@ function Usadel.plot_def_f_phi(
 end
 
 """
+    function Usadel.plot_def_f_dos(
+        uhat::Vector{<:Number},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Tuple{Array{<:Number}, LaTeXString}
+
+Function for use with [Usadel.plot\\_f\\_uhat!](@ref).
+Returns ``\\operatorname{Re}\\cos(\\Theta)``
+"""
+function Usadel.plot_def_f_dos(
+    uhat::Vector{<:Number},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Tuple{Array{Float64},LaTeXString}
+    if !pSolver.realaxis
+        error(
+            "cannot plot DOS for imaginary axis solutions. ",
+            "Please solve with solve_usadel_realaxis first",
+        )
+    end
+    # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
+    _, _, theta, _ = split_uhat(uhat, pSolver, pStackup)
+    ylabel = pSolver.realaxis ? L"\\Re\\cos(\Theta(z,\omega))" : L"\Theta(z,i\omega_n)"
+    return Float64.(real.(cos.(theta))), ylabel
+end
+
+"""
     function Usadel.plot_def_f_matsubara_summand(
         uhat::Vector{<:Number},
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
@@ -107,6 +147,7 @@ Returns ``|\\Delta| - \\omega_ne^{i(\\chi-\\varphi)}\\sin\\Theta``.
 function Usadel.plot_def_f_matsubara_summand(
     uhat::Vector{<:Number},
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Tuple{Array{<:Number},LaTeXString}
@@ -139,30 +180,50 @@ function Usadel.plot_def_f_matsubara_summand(
 end
 
 """
-    function Usadel.plot_def_f_dos(
+    function Usadel.plot_def_f_j_energy(
         uhat::Vector{<:Number},
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref).
-Returns ``\\operatorname{Re}\\cos(\\Theta)``
+Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns
+supercurrent density ``j_{\\omega_n}`` with shape
+`(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 """
-function Usadel.plot_def_f_dos(
-    uhat::Vector{ComplexF64},
+function Usadel.plot_def_f_j_energy(
+    uhat::Vector{<:Number},
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Tuple{Array{Float64},LaTeXString}
-    if !pSolver.realaxis
-        error(
-            "cannot plot DOS for imaginary axis solutions. ",
-            "Please solve with solve_usadel_realaxis first",
-        )
-    end
-    # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
-    _, _, theta, _ = split_uhat(uhat, pSolver, pStackup)
-    ylabel = pSolver.realaxis ? L"\\Re\\cos(\Theta(z,\omega))" : L"\Theta(z,i\omega_n)"
-    return theta, ylabel
+)::Tuple{Array{<:Number},LaTeXString}
+    _, j_energy = Usadel._calculate_spectral_current(uhat, t, q, pSolver, pStackup)
+    ylabel = L"j_{\omega_n}"
+    return j_energy, ylabel
+end
+
+"""
+    function Usadel.plot_def_f_j_total(
+        uhat::Vector{<:Number},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Tuple{Array{<:Number}, LaTeXString}
+
+Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns supercurrent
+density ``j`` with shape `(pSolver.N_grid, pStackup.num_layer)`.
+"""
+function Usadel.plot_def_f_j_total(
+    uhat::Vector{<:Number},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Tuple{Array{<:Number},LaTeXString}
+    j_total, _ = Usadel._calculate_spectral_current(uhat, t, q, pSolver, pStackup)
+    ylabel = L"j"
+    return j_total, ylabel
 end
