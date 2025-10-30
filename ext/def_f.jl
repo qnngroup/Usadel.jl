@@ -49,6 +49,37 @@ function Usadel.plot_def_f_chi(
 end
 
 """
+    function Usadel.plot_def_f_phase_diff(
+        uhat::Vector{<:Number},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Tuple{Array{<:Number}, LaTeXString}
+
+Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns ``\\chi-\\varphi``
+with shape `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
+"""
+function Usadel.plot_def_f_phase_diff(
+    uhat::Vector{<:Number},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Tuple{Array{<:Number},LaTeXString}
+    # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
+    _, phi, _, chi = split_uhat(uhat, pSolver, pStackup)
+    ylabel = pSolver.realaxis ? L"(\chi-\varphi)(z,\omega)" : L"(\chi-\varphi)(z,i\omega_n)"
+    dphase = similar(chi)
+    for layer = 1:pStackup.num_layer
+        for ne = 1:pSolver.N_energy
+            dphase[:, ne, layer] = chi[:, ne, layer] - phi[:, layer]
+        end
+    end
+    return dphase, ylabel
+end
+
+"""
     function Usadel.plot_def_f_delta(
         uhat::Vector{<:Number},
         t::Float64,
@@ -128,8 +159,43 @@ function Usadel.plot_def_f_dos(
     end
     # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
     _, _, theta, _ = split_uhat(uhat, pSolver, pStackup)
-    ylabel = pSolver.realaxis ? L"\\Re\\cos(\Theta(z,\omega))" : L"\Theta(z,i\omega_n)"
+    ylabel =
+        pSolver.realaxis ? L"\operatorname{Re}\cos(\Theta(z,\omega))" :
+        L"\Theta(z,i\omega_n)"
     return Float64.(real.(cos.(theta))), ylabel
+end
+
+"""
+    function Usadel.plot_def_f_pairpot(
+        uhat::Vector{<:Number},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Tuple{Array{<:Number}, LaTeXString}
+
+Function for use with [Usadel.plot\\_f\\_uhat!](@ref).
+Returns ``\\operatorname{Im}\\sin(\\Theta)``
+"""
+function Usadel.plot_def_f_pairpot(
+    uhat::Vector{<:Number},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Tuple{Array{Float64},LaTeXString}
+    if !pSolver.realaxis
+        error(
+            "cannot plot pair potential for imaginary axis solutions. ",
+            "Please solve with solve_usadel_realaxis first",
+        )
+    end
+    # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
+    _, _, theta, chi = split_uhat(uhat, pSolver, pStackup)
+    ylabel =
+        pSolver.realaxis ? L"\operatorname{Im}\sin(\Theta(z,\omega))" :
+        L"\Theta(z,i\omega_n)"
+    return Float64.(imag.(exp.(1im * chi) .* sin.(theta))), ylabel
 end
 
 """

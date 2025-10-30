@@ -45,7 +45,9 @@ function plot_def_f_theta() end
 function plot_def_f_chi() end
 function plot_def_f_delta() end
 function plot_def_f_phi() end
+function plot_def_f_phase_diff() end
 function plot_def_f_dos() end
+function plot_def_f_pairpot() end
 function plot_def_f_matsubara_summand() end
 function plot_def_f_j_energy() end
 function plot_def_f_j_total() end
@@ -56,7 +58,9 @@ export plot_def_f_theta
 export plot_def_f_chi
 export plot_def_f_delta
 export plot_def_f_phi
+export plot_def_f_phase_diff
 export plot_def_f_dos
+export plot_def_f_pairpot
 export plot_def_f_matsubara_summand
 export plot_def_f_j_energy
 export plot_def_f_j_total

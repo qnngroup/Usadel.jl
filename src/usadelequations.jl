@@ -478,12 +478,11 @@ Applies ``\\hat{\\Theta}`` differential equation
                     temp_f[nx] = 0
                 else
                     temp_f[nx] = 2 * uhat[s_delta_layer[nx]] * cos(temp_theta[nx])
+                    if pStackup.jdir == :normal
+                        temp_f[nx] *= cos(uhat[s_phi_layer[nx]] - temp_chi[nx])
+                    end
                 end
-                qx = q
-                if pStackup.jdir == :normal
-                    temp_f[nx] *= cos(uhat[s_phi_layer[nx]] - temp_chi[nx])
-                    qx = temp_dchi[nx]
-                end
+                qx = pStackup.jdir == :normal ? temp_dchi[nx] : q
                 temp_f[nx] -=
                     sin(temp_theta[nx]) *
                     (2 * E + (pStackup.Dr[layer] * qx^2) * cos(temp_theta[nx]))

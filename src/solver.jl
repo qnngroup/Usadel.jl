@@ -234,6 +234,7 @@ function solve_usadel_realaxis(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
     pSolver::SolverParameters,
+    pSolverMatsubara::SolverParameters,
     pStackup::StackupParameters,
     progress_bar::Bool;
     allow_unconverged::Bool = false,
@@ -257,9 +258,14 @@ function solve_usadel_realaxis(
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
         local converged
-        uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, 1], pSolver, pStackup)
         for (qi, q) in enumerate(qlist)
             converged = false
+            uinit = generate_uinit_realaxis(
+                uhat_matsubara[:, ti, qi],
+                pSolver,
+                pSolverMatsubara,
+                pStackup,
+            )
             u[1:N_order_param, ti, qi] = uhat_matsubara[1:N_order_param, ti, qi]
             uguess = uinit[(N_order_param+1):end]
             #uguess =

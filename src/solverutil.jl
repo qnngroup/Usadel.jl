@@ -364,18 +364,21 @@ Matsubara solver.
 function generate_uinit_realaxis(
     uhat_matsubara::Vector{Float64},
     pSolver::SolverParameters,
+    pSolverMatsubara::SolverParameters,
     pStackup::StackupParameters,
 )::Vector{ComplexF64}
     delta = zeros(pSolver.N_grid, pStackup.num_layer)
     phi = zeros(pSolver.N_grid, pStackup.num_layer)
     theta = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     chi = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
+    chi_temp = Array{Float64}(undef, pSolver.N_grid)
     # theta[nx] = atan(1im * delta[nx], omega)
     # determine theta
     s_delta = slice_delta(pSolver, pStackup)
     if pStackup.jdir == :normal
         s_chi = slice_chi(pSolver, pStackup)
         s_phi = slice_phi(pSolver, pStackup)
+        # just take chi at the final matsubara freq
         s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, 1)]
     end
     for layer = 1:pStackup.num_layer
@@ -384,23 +387,30 @@ function generate_uinit_realaxis(
             s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
             s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
         end
-        for nx = 1:pSolver.N_grid
-            for ne = 1:pSolver.N_energy
-                theta[nx, ne, layer] = (pi / 4) + 1.0im
-                #if pStackup.is_N[layer]
-                #    theta[nx, ne, layer] = atan(1e-6im / pSolver.energies[ne])
-                #else
-                #    theta[nx, ne, layer] =
-                #        atan(1im * uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
-                #end
-                if pStackup.jdir == :normal
-                    chi[nx, ne, layer] = uhat_matsubara[s_chi_layer[nx]]
-                end
-            end
-            delta[nx, layer] = uhat_matsubara[s_delta_layer[nx]]
+        for ne = 1:pSolver.N_energy
+            theta[:, ne, layer] .= (1 + 1im) / (1 + abs(pSolver.energies[ne]))
+            #if pStackup.is_N[layer]
+            #    theta[:, ne, layer] .= 1 / (1 + pSolver.energies[ne])#atan(1e-6im / pSolver.energies[ne])
+            #else
+            #    for nx=1:pSolver.N_grid
+            #        if abs(pSolver.energies[ne]) < uhat_matsubara[s_delta_layer[nx]]
+            #            theta[nx, ne, layer] =
+            #                pi/2 + 1im * atanh(pSolver.energies[ne] / uhat_matsubara[s_delta_layer[nx]])
+            #        else
+            #            theta[nx, ne, layer] =
+            #                1im * atanh(uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
+            #        end
+            #    end
+            #end
             if pStackup.jdir == :normal
-                phi[nx, layer] = uhat_matsubara[s_phi_layer[nx]]
+                chi_temp = uhat_matsubara[s_chi_layer]
+                chebyshev_values!(chi_temp, pSolverMatsubara.dct_c2g)
+                chi[:, ne, layer] .= chi_temp
             end
+        end
+        delta[:, layer] = uhat_matsubara[s_delta_layer]
+        if pStackup.jdir == :normal
+            phi[:, layer] = uhat_matsubara[s_phi_layer]
         end
     end
     return generate_uhat(delta, phi, theta, chi, pSolver, pStackup)
