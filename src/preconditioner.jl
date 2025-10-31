@@ -447,15 +447,17 @@ function jf_approx_boundary_conditions!(
                     # enforce transparency on left interface
                     bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
                     Jf[s_theta_layer[bc_idx], s_theta_layer_left] =
-                        gamma * (2 / pStackup.l[layer-1]) * pSolver.neumann[2] +
-                        0.5 *
                         (
-                            cos(dchi_left[2] - dchi_left[1]) *
-                            sin(theta_left[2]) *
-                            sin(theta_left[1]) + cos(theta_left[2]) * cos(theta_left[1])
-                        ) *
-                        pSolver.dirichlet[2] *
-                        Emag
+                            gamma * (2 / pStackup.l[layer-1]) * pSolver.neumann[2] +
+                            0.5 *
+                            (
+                                cos(dchi_left[2] - dchi_left[1]) *
+                                sin(theta_left[2]) *
+                                sin(theta_left[1]) +
+                                cos(theta_left[2]) * cos(theta_left[1])
+                            ) *
+                            pSolver.dirichlet[2]
+                        ) * Emag
                     Jf[s_theta_layer[bc_idx], s_theta_layer] =
                         -0.5 *
                         (
