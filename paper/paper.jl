@@ -751,46 +751,35 @@ function fig4()
     pStackup = make_stackups()[4]
     # solver config
     N_grid = 256
-    N_energy = 10
-    N_angle = 10
-    pNewton = IterativeParameters(1e-9, 0, 20)
-    pGCR = IterativeParameters(1e-9, 0, 500)
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
-    pSolver =
-        SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
-    # solve
-    u, converged, _, _, _ =
-        solve_usadel_matsubara([0.9], [0.0], 20, pSolver, pStackup, false)
-    theta = u[Usadel.slice_theta(pSolver, pStackup)]
+    pJFNK = JFNKParameters(20, 500, rel_tol = 1e-9)
+    N_energy_list = [5, 20]
     p = plot()
-    N = Int(ceil(pSolver.N_energy * 1.2))
-    colors = palette(cgrad(:default), N, rev = true)[(end-pSolver.N_energy):end]
-    for ne = pSolver.N_energy:-1:1
-        ne_slice = Usadel.slice_theta_ne(pSolver, pStackup, ne)
-        # just do first layer
-        thetahat = theta[ne_slice[Usadel.slice_theta_layer(pSolver, 1)]]
-        plot!(p, abs.(thetahat ./ thetahat[1]), color = ne, palette = colors, yaxis = :log)
+    for (N_energy, colorscheme) in zip([5, 20], [:OrRd, :BuPu])
+        pSolver =
+            SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
+        # solve
+        u, converged, _, _, _ =
+            solve_usadel_matsubara([0.9], [0.0], 20, pSolver, pStackup, false)
+        theta = u[Usadel.slice_theta(pSolver, pStackup)]
+        N = Int(ceil(pSolver.N_energy * 1.2))
+        colors = palette(cgrad(colorscheme), N, rev = true)[(end-pSolver.N_energy):end]
+        for ne = pSolver.N_energy:-1:1
+            ne_slice = Usadel.slice_theta_ne(pSolver, pStackup, ne)
+            # just do first layer
+            thetahat = theta[ne_slice[Usadel.slice_theta_layer(pSolver, 1)]]
+            plot!(
+                p,
+                abs.(thetahat ./ thetahat[1]),
+                color = ne,
+                palette = colors,
+                yaxis = :log,
+            )
+        end
     end
     xlabel!(p, L"k")
     ylabel!(p, L"\hat\Theta_k(\omega_n)/\hat\Theta_k(\omega_0)")
     plot!(p, legend = false, yticks = 10.0 .^ (-20:4:0), ylim = (1e-21, 1e1))
-    p2 = plot()
-    plot_f!(
-        p2,
-        u,
-        [0.1],
-        [0.0],
-        1,
-        pSolver,
-        pStackup,
-        false,
-        false,
-        plot_def_f_theta,
-        L"\Theta(x,\omega_n)",
-        colors = colors,
-    )
-    plot!(p2, legend = false)
-    return plot(p, p2)
+    return p
 end
 
 function unitspace(N)
@@ -806,10 +795,7 @@ function sparseir(N, accuracy)
     Usadel._sparse_ir_setup(ir_basis)
     return nothing
 end
-#function monieneven(N)
-#    Usadel.monien_general(N, 2.0, 2.0)
-#    nothing
-#end
+
 function monien(N)
     Usadel.monien_general(N, 2.0, 1.0)
     return nothing
@@ -947,7 +933,7 @@ function benchmark_fixed_point_vs_simultaneous()
         allow_unconverged = false,
     )
 
-    N_newton_list = 1:length(newton_err[1, 1])-1
+    N_newton_list = 1:(length(newton_err[1, 1])-1)
     error_simultaneous = zeros(length(N_newton_list))
     time_simultaneous = similar(error_simultaneous)
 

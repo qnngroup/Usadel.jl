@@ -15,4 +15,5 @@ makedocs(
     ],
     # https://discourse.julialang.org/t/basic-documenter-jl-pages-open-a-local-folder/125016/2
     format = Documenter.HTML(prettyurls = false),
+    remotes = nothing,
 )
