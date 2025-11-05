@@ -746,20 +746,19 @@ function fig3_gendata(benchmark = true)
     )
 end
 
-function fig4()
+function plot_chebyshev_convergence()
     # stackup config
     pStackup = make_stackups()[4]
     # solver config
     N_grid = 256
     pJFNK = JFNKParameters(20, 500, rel_tol = 1e-9)
-    N_energy_list = [5, 20]
+    N_energy_list = [2, 10]
     p = plot()
     for (N_energy, colorscheme) in zip([5, 20], [:OrRd, :BuPu])
-        pSolver =
-            SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
+        pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
         # solve
         u, converged, _, _, _ =
-            solve_usadel_matsubara([0.9], [0.0], 20, pSolver, pStackup, false)
+            solve_usadel_matsubara([0.1], [0.0], 1, pSolver, pStackup, false)
         theta = u[Usadel.slice_theta(pSolver, pStackup)]
         N = Int(ceil(pSolver.N_energy * 1.2))
         colors = palette(cgrad(colorscheme), N, rev = true)[(end-pSolver.N_energy):end]
