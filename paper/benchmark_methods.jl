@@ -38,9 +38,7 @@ function run_benchmark(
     for (istack, pStackup) in enumerate(pStackups)
         # compute reference solution
         println("computing benchmark for stackup $(istack)/$(length(pStackups))")
-        println(pSolverRef.N_grid)
-        println(pSolverRef.N_energy)
-        u_ref, converged, _, _, _ =
+        u_ref, _, converged, _, _, _ =
             solve_usadel_matsubara(tlist, qlist, 20, pSolverRef, pStackup, false)
         if !converged
             error("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
@@ -49,19 +47,18 @@ function run_benchmark(
             # compute trial solution
             println("    solving once to get solution")
             println("    N_grid = $(pSolver.N_grid), N_energy = $(pSolver.N_energy)")
+            println("    sum_type = $(pSolver.sum_type)")
             println("    spectral = $(pSolver.use_spectral)")
-            println(
-                "    weights, nodes = [$(pSolver.matsubara_weights[1])...$(pSolver.matsubara_weights[end])], [$(pSolver.energies[1])...$(pSolver.energies[end])], ",
-            )
             try
-                u, converged, _, _, _ =
+                u, _, converged, _, _, _ =
                     solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
                 # compute err by comparing Theta(omega_0)
                 println("      computing err")
                 for (ti, t) in enumerate(tlist)
                     for (qi, q) in enumerate(qlist)
-                        _, theta_ref = split_uhat(u_ref[:, ti, qi], pSolverRef, pStackup)
-                        _, theta = split_uhat(u[:, ti, qi], pSolver, pStackup)
+                        _, _, theta_ref, _ =
+                            split_uhat(u_ref[:, ti, qi], pSolverRef, pStackup)
+                        _, _, theta, _ = split_uhat(u[:, ti, qi], pSolver, pStackup)
                         # only compare first Matsubara frequency
                         theta_ref = theta_ref[:, 1, :]
                         theta = theta[:, 1, :]
@@ -132,37 +129,33 @@ function compare_discretization(
     tlist,
     qlist,
     N_energy,
-    N_angle,
+    lgN_max_US,
+    lgN_max_FD,
     quadrature,
     benchmark,
 )
     # grid discretization sweep
-    N_grid_US = 2 .^ (2:1:7)
-    N_grid_FD = 2 .^ (3:1:9)
+    N_grid_US = 2 .^ (2:1:lgN_max_US)
+    N_grid_FD = 2 .^ (3:1:lgN_max_FD)
     # solver options
-    pNewton = IterativeParameters(1e-9, 0, 20)
-    pGCR = IterativeParameters(1e-9, 0, 150)
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
-    # configurations for reference solutions
-    pSolverRef = SolverParameters(
-        2 * N_grid_US[end],
-        N_energy,
-        N_angle,
-        pJFNK,
-        :ultraspherical,
-        quadrature,
+    pJFNK = JFNKParameters(
+        IterativeParameters(1e-9, 0, 20),
+        IterativeParameters(1e-9, 0, 50),
+        true,
     )
+    # configurations for reference solutions
+    pSolverRef =
+        SolverParameters(2 * N_grid_US[end], N_energy, pJFNK, :ultraspherical, quadrature)
     # generate solver trials
     pSolverTrials = Array{SolverParameters}(undef, length(N_grid_US) + length(N_grid_FD))
     n = 1
     for N in N_grid_US
-        pSolverTrials[n] =
-            SolverParameters(N, N_energy, N_angle, pJFNK, :ultraspherical, quadrature)
+        pSolverTrials[n] = SolverParameters(N, N_energy, pJFNK, :ultraspherical, quadrature)
         n += 1
     end
     for N in N_grid_FD
         pSolverTrials[n] =
-            SolverParameters(N, N_energy, N_angle, pJFNK, :finitedifference, quadrature)
+            SolverParameters(N, N_energy, pJFNK, :finitedifference, quadrature)
         n += 1
     end
     error, performance =
@@ -179,51 +172,25 @@ function compare_quadrature(
     N_grid,
     N_energy_max,
     N_energy_ref,
-    N_angle,
     discretization,
     benchmark,
 )
     # energy discretization sweep
     log2_max = log2(N_energy_max)
-    N_unitspace = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
-    N_monieneven = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
-    N_monien = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
-    N_monienfrac = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
+    methods = [:monienfrac, :monien, :monieneven, :unitspace, :expprune, :sparseir]
+    N_energy_list = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
     # solver options
-    pNewton = IterativeParameters(1e-9, 0, 20)
-    pGCR = IterativeParameters(1e-9, 0, 1000)
-    pJFNK = JFNKParameters(pNewton, pGCR, 1e-7, 1e-9, true)
+    pJFNK = JFNKParameters()
     # configurations for reference solutions
-    pSolverRef =
-        SolverParameters(N_grid, N_energy_ref, N_angle, pJFNK, discretization, :monienfrac)
+    pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, discretization, :monienfrac)
     # generate solver trials
-    pSolverTrials = Array{SolverParameters}(
-        undef,
-        length(N_monienfrac) +
-        length(N_monien) +
-        length(N_monieneven) +
-        length(N_unitspace),
-    )
+    pSolverTrials = Array{SolverParameters}(undef, length(N_energy_list) * length(methods))
     n = 1
-    for N in N_monienfrac
-        pSolverTrials[n] =
-            SolverParameters(N_grid, N, N_angle, pJFNK, discretization, :monienfrac)
-        n += 1
-    end
-    for N in N_monien
-        pSolverTrials[n] =
-            SolverParameters(N_grid, N, N_angle, pJFNK, discretization, :monien)
-        n += 1
-    end
-    for N in N_monieneven
-        pSolverTrials[n] =
-            SolverParameters(N_grid, N, N_angle, pJFNK, discretization, :monieneven)
-        n += 1
-    end
-    for N in N_unitspace
-        pSolverTrials[n] =
-            SolverParameters(N_grid, N, N_angle, pJFNK, discretization, :unitspace)
-        n += 1
+    for N in N_energy_list
+        for method in methods
+            pSolverTrials[n] = SolverParameters(N_grid, N, pJFNK, discretization, method)
+            n += 1
+        end
     end
     error, performance =
         run_benchmark(pSolverRef, pSolverTrials, pStackups, tlist, qlist, benchmark)
@@ -255,7 +222,7 @@ function plot_benchmark(fname, benchmarked, vs_memory)
         error = file["error"]
         performance = file["performance"]
         N = max(Int(ceil(length(tlist) * 1.7)), 3)
-        palettes = [:GnBu, :OrRd, :RdPu, :BuPu]
+        palettes = [:Blues, :Greens, :Oranges, :Purples, :Reds, :PuRd]
         colors = [palette(cgrad(p), N)[(end-length(tlist)):end] for p in palettes]
         # first get the various different configurations we want to group together
         # based on use_spectral and quadrature rule type
@@ -307,6 +274,13 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                         )
                     end
                     for i = 1:length(sweeps)
+                        if (sweep_key[i][2] != :monienfrac) &
+                           (sweep_key[i][2] != :sparseir) & (sweep_key[i][2] != :monien)
+                            continue
+                        end
+                        if t != 0.5
+                            continue
+                        end
                         plot!(
                             p,
                             errors[sweep_key[i]],
@@ -318,6 +292,7 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                             yaxis = :log,
                             xticks = 10.0 .^ (-16:4:0),
                             yticks = 10.0 .^ (-3:1:4),
+                            label = string(sweep_key[i][2]) * " t = $t",
                         )
                         if vs_memory
                             plot!(
@@ -356,10 +331,12 @@ function plot_benchmark(fname, benchmarked, vs_memory)
     if vs_memory
         xlabel!(p2, "error")
         plot!(p2, legend = false)
-        return plot(p, p2, layout = (2, 1))
+        p3 = plot(p, p2, layout = (2, 1))
     else
-        return p
+        p3 = p
     end
+    plot!(p3, title = fname)
+    return p3
 end
 
 function benchmark_fixed_point_vs_simultaneous()

@@ -265,7 +265,7 @@ Struct for configuring solver options
   - `realaxis::Bool` - if true, treat theta as complex and use imaginary energy
   - `energies::Vector{Float64}` - list of energies. unitspaced if `use_energy_quadrature` is false, otherwise quadrature points
   - `matsubara_weights::Vector{Float64}` - list of weights for Matsubara sum
-  - `sum_type::Symbol` - `:monien`, `:monieneven`, `:monienfrac`, `:unitspace`, `:expprune, or `:sparseir`
+  - `sum_type::Symbol` - `:monien`, `:monieneven`, `:monienfrac`, `:unitspace`, `:expprune`, or `:sparseir`
   - `matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int}` - sampling for sparseir quadrature. Union type to make it easy to define for other quadrature methods.
   - `neumann::Array{Vector{Float64}}` - derivative of nth Chebyshev T polynomial at endpoints.
   - `dirichlet::Array{Vector{Float64}}` - evaluation of nth Chebyshev T polynomial at endpoints.
