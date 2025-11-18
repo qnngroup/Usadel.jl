@@ -23,7 +23,7 @@ function main_fig_quadrature_gendata(benchmark = true)
         [0.0],
         N_grid,
         30,
-        35,
+        32,
         discretization,
         benchmark,
     )

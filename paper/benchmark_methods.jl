@@ -138,11 +138,8 @@ function compare_discretization(
     N_grid_US = 2 .^ (2:1:lgN_max_US)
     N_grid_FD = 2 .^ (3:1:lgN_max_FD)
     # solver options
-    pJFNK = JFNKParameters(
-        IterativeParameters(1e-9, 0, 20),
-        IterativeParameters(1e-9, 0, 50),
-        true,
-    )
+    # solver options (20 Newton iterations, 50 Krylov iterations)
+    pJFNK = JFNKParameters(20, 50)
     # configurations for reference solutions
     pSolverRef =
         SolverParameters(2 * N_grid_US[end], N_energy, pJFNK, :ultraspherical, quadrature)
@@ -179,8 +176,8 @@ function compare_quadrature(
     log2_max = log2(N_energy_max)
     methods = [:monienfrac, :monien, :monieneven, :unitspace, :expprune, :sparseir]
     N_energy_list = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
-    # solver options
-    pJFNK = JFNKParameters()
+    # solver options (20 Newton iterations, 50 Krylov iterations)
+    pJFNK = JFNKParameters(20, 50)
     # configurations for reference solutions
     pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, discretization, :monienfrac)
     # generate solver trials
@@ -274,12 +271,15 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                         )
                     end
                     for i = 1:length(sweeps)
-                        if (sweep_key[i][2] != :monienfrac) &
-                           (sweep_key[i][2] != :sparseir) & (sweep_key[i][2] != :monien)
-                            continue
+                        label_disc = (sweep_key[i][1] ? "US " : "FD ")
+                        if !isgridsweep[sweep_key[i]]
+                            label_disc =
+                                label_disc * "(Ng=$(sweeps[sweep_key[i]][1].N_grid)) "
                         end
-                        if t != 0.5
-                            continue
+                        label_sum = string(sweep_key[i][2]) * " "
+                        if isgridsweep[sweep_key[i]]
+                            label_sum =
+                                label_sum * "(Ne=$(sweeps[sweep_key[i]][1].N_energy)) "
                         end
                         plot!(
                             p,
@@ -292,7 +292,7 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                             yaxis = :log,
                             xticks = 10.0 .^ (-16:4:0),
                             yticks = 10.0 .^ (-3:1:4),
-                            label = string(sweep_key[i][2]) * " t = $t",
+                            label = label_disc * label_sum * "t = $t",
                         )
                         if vs_memory
                             plot!(
@@ -307,6 +307,7 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                                 yaxis = :log,
                                 xticks = 10.0 .^ (-16:4:0),
                                 yticks = 10.0 .^ (1:1:6),
+                                label = label_disc * label_sum * "t = $t",
                             )
                         end
                     end
