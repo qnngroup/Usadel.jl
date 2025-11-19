@@ -562,6 +562,10 @@ function jf_approx_self_consistency!(
     else
         Jf_chebyshev_values = sparse(1.0I, pSolver.N_grid, pSolver.N_grid)
     end
+    if pSolver.sum_type == :sparseir
+        decomp = pSolver.matsubara_sampling.matrix_svd
+        sparseir_operator = (decomp.V * ((1 ./ decomp.S) .* decomp.UrealT))
+    end
     for layer = 1:(pStackup.num_layer)
         if pStackup.is_N[layer]
             continue
@@ -576,13 +580,16 @@ function jf_approx_self_consistency!(
         Jf[s_delta_layer, s_delta_layer] =
             log(t / pStackup.Tr[layer]) * sparse(1.0I, pSolver.N_grid, pSolver.N_grid)
         for ne = 1:(pSolver.N_energy)
+            if pSolver.sum_type == :sparseir
+                weight = sparseir_operator[:, ne]' * pSolver.matsubara_weights
+            else
+                weight = pSolver.matsubara_weights[ne]
+            end
             omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
             s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
             s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
             Jf[s_delta_layer, s_delta_layer] +=
-                2 * pi * t / omega_n *
-                pSolver.matsubara_weights[ne] *
-                sparse(1.0I, pSolver.N_grid, pSolver.N_grid)
+                2 * pi * t / omega_n * weight * sparse(1.0I, pSolver.N_grid, pSolver.N_grid)
             temp_theta = uhat[s_theta_layer]
             chebyshev_values!(temp_theta, pSolver.dct_c2g)
             if pStackup.jdir == :normal
@@ -595,14 +602,14 @@ function jf_approx_self_consistency!(
                     2 *
                     pi *
                     t *
-                    pSolver.matsubara_weights[ne] *
+                    weight *
                     spdiagm(sin.(temp_chi .- uhat[s_phi_layer]) .* sin.(temp_theta))
                 # nu_theta
                 Jf[s_delta_layer, s_theta_layer] -=
                     2 *
                     pi *
                     t *
-                    pSolver.matsubara_weights[ne] *
+                    weight *
                     spdiagm(cos.(temp_chi .- uhat[s_phi_layer]) .* cos.(temp_theta)) *
                     Jf_chebyshev_values
                 # nu_chi
@@ -610,31 +617,26 @@ function jf_approx_self_consistency!(
                     2 *
                     pi *
                     t *
-                    pSolver.matsubara_weights[ne] *
+                    weight *
                     spdiagm(sin.(temp_chi .- uhat[s_phi_layer]) .* sin.(temp_theta)) *
                     Jf_chebyshev_values
                 # nu_phi
                 Jf[s_phi_layer, s_phi_layer] +=
-                    -pSolver.matsubara_weights[ne] *
+                    -weight *
                     spdiagm(cos.(temp_chi .- uhat[s_phi_layer]) .* sin.(temp_theta))
                 # nu_theta
                 Jf[s_phi_layer, s_theta_layer] +=
-                    pSolver.matsubara_weights[ne] *
+                    weight *
                     spdiagm(sin.(temp_chi .- uhat[s_phi_layer]) .* cos.(temp_theta)) *
                     Jf_chebyshev_values
                 # nu_chi
                 Jf[s_phi_layer, s_chi_layer] +=
-                    pSolver.matsubara_weights[ne] *
+                    weight *
                     spdiagm(cos.(temp_chi .- uhat[s_phi_layer]) .* sin.(temp_theta)) *
                     Jf_chebyshev_values
             else
                 Jf[s_delta_layer, s_theta_layer] -=
-                    2 *
-                    pi *
-                    t *
-                    pSolver.matsubara_weights[ne] *
-                    spdiagm(cos.(temp_theta)) *
-                    Jf_chebyshev_values
+                    2 * pi * t * weight * spdiagm(cos.(temp_theta)) * Jf_chebyshev_values
             end
         end
     end

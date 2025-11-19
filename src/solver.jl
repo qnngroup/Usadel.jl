@@ -175,7 +175,7 @@ function solve_usadel_matsubara(
                         if !suppress_warning
                             println(error_msg)
                         end
-                        return u, reduce(&, converged_list), q_steps, gcr_iter, newton_err
+                        return u, false, q_steps, gcr_iter, newton_err
                     else
                         error(error_msg)
                     end
@@ -323,7 +323,7 @@ function solve_usadel_realaxis(
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
                     if allow_unconverged
                         println(error_msg)
-                        return u, reduce(&, converged_list), gcr_iter, newton_err
+                        return u, false, gcr_iter, newton_err
                     end
                     error(error_msg)
                 end
@@ -520,7 +520,7 @@ function solve_usadel_matsubara_fixed_point(
                     if !suppress_warning
                         println(error_msg)
                     end
-                    return u, reduce(&, converged_list), gcr_iter, newton_err
+                    return u, false, gcr_iter, newton_err
                 else
                     error(error_msg)
                 end
