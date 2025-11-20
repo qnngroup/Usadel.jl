@@ -563,6 +563,9 @@ function jf_approx_self_consistency!(
         Jf_chebyshev_values = sparse(1.0I, pSolver.N_grid, pSolver.N_grid)
     end
     if pSolver.sum_type == :sparseir
+        # this will need to be redefined eventually, since it looks like after v1.1.4,
+        # they've dropped the .matrix_svd field when migrating over to using C
+        # with a Julia API (instead of native Julia implementation).
         decomp = pSolver.matsubara_sampling.matrix_svd
         sparseir_operator = (decomp.V * ((1 ./ decomp.S) .* decomp.UrealT))
     end

@@ -49,16 +49,23 @@ function run_benchmark(
             println("    N_grid = $(pSolver.N_grid), N_energy = $(pSolver.N_energy)")
             println("    sum_type = $(pSolver.sum_type)")
             println("    spectral = $(pSolver.use_spectral)")
-            try
-                u, _, converged, _, _, _ =
-                    solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
-                # compute err by comparing Theta(omega_0)
-                println("      computing err")
-                for (ti, t) in enumerate(tlist)
+            # compute err by comparing Theta(omega_0)
+            println("      computing err")
+            for (ti, t) in enumerate(tlist)
+                tlist_short = [t]
+                try
+                    u, _, converged, _, gcr_iter, _ = solve_usadel_matsubara(
+                        tlist_short,
+                        qlist,
+                        20,
+                        pSolver,
+                        pStackup,
+                        false,
+                    )
                     for (qi, q) in enumerate(qlist)
                         _, _, theta_ref, _ =
                             split_uhat(u_ref[:, ti, qi], pSolverRef, pStackup)
-                        _, _, theta, _ = split_uhat(u[:, ti, qi], pSolver, pStackup)
+                        _, _, theta, _ = split_uhat(u[:, 1, qi], pSolver, pStackup)
                         # only compare first Matsubara frequency
                         theta_ref = theta_ref[:, 1, :]
                         theta = theta[:, 1, :]
@@ -91,33 +98,36 @@ function run_benchmark(
                             err[istack, isolve, ti, qi] /= norm_ref
                         end
                     end
-                    println(
-                        "      maximum err (t=$t) $(maximum(err[istack, isolve, ti, :]))",
-                    )
-                    println(
-                        "      minimum err (t=$t) $(minimum(err[istack, isolve, ti, :]))",
-                    )
+                catch TaskFailedException
+                    println("      FAILED TO CONVERGE for t=$t")
+                    err[istack, isolve, ti, :] .= NaN
+                    performance[istack, isolve, :] .= nothing
                 end
-                # benchmark
-                if benchmark
-                    println("      benchmarking")
-                    for (ti, t) in enumerate(tlist)
-                        tlist_short = [t]
-                        performance[istack, isolve, ti] = @benchmark solve_usadel_matsubara(
-                            $tlist_short,
-                            $qlist,
-                            20,
-                            $pSolver,
-                            $pStackup,
-                            false,
-                        )
-                        display(performance[istack, isolve, ti])
-                    end
+                if length(qlist) > 1
+                    err_q = err[istack, isolve, ti, :]
+                    println("      maximum err (t=$t) $(maximum(err_q))")
+                    println("      minimum err (t=$t) $(minimum(err_q))")
+                else
+                    println("      err (t=$t) $(err[istack, isolve, ti, 1])")
                 end
-            catch TaskFailedException
-                println("  FAILED TO CONVERGE")
-                err[istack, isolve, :, :] .= NaN
-                performance[istack, isolve, :] .= nothing
+                println("      gcr iter    (t=$t) $(sum(sum.(gcr_iter)))")
+                println("      newton iter (t=$t) $(length(gcr_iter)))")
+            end
+            # benchmark
+            if benchmark
+                println("      benchmarking")
+                for (ti, t) in enumerate(tlist)
+                    tlist_short = [t]
+                    performance[istack, isolve, ti] = @benchmark solve_usadel_matsubara(
+                        $tlist_short,
+                        $qlist,
+                        20,
+                        $pSolver,
+                        $pStackup,
+                        false,
+                    )
+                    display(performance[istack, isolve, ti])
+                end
             end
         end
     end
@@ -175,7 +185,8 @@ function compare_quadrature(
     # energy discretization sweep
     log2_max = log2(N_energy_max)
     methods = [:monienfrac, :monien, :monieneven, :unitspace, :expprune, :sparseir]
-    N_energy_list = unique(Int.(round.(2 .^ range(1, log2_max, 7))))
+    N_energy_list = unique(Int.(round.(2 .^ range(1, log2_max, 10))))
+    # expprune/sparseir need different N_energy_list
     # solver options (20 Newton iterations, 50 Krylov iterations)
     pJFNK = JFNKParameters(20, 50)
     # configurations for reference solutions
@@ -185,7 +196,13 @@ function compare_quadrature(
     n = 1
     for N in N_energy_list
         for method in methods
-            pSolverTrials[n] = SolverParameters(N_grid, N, pJFNK, discretization, method)
+            N_e = N
+            if method == :expprune
+                N_e *= 2
+            elseif method == :unitspace
+                N_e *= 3
+            end
+            pSolverTrials[n] = SolverParameters(N_grid, N_e, pJFNK, discretization, method)
             n += 1
         end
     end
@@ -271,8 +288,8 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                         )
                     end
                     for i = 1:length(sweeps)
-                        if (sweep_key[i][2] != :unitspace) &
-                           (sweep_key[i][2] != :sparseir) & (sweep_key[i][2] != :expprune)
+                        if (sweep_key[i][2] != :monien) & (sweep_key[i][2] != :monienfrac) &
+                           (sweep_key[i][2] != :monieneven)
                             continue
                         end
                         println(size[sweep_key[i]])
