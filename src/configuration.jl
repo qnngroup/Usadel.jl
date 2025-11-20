@@ -133,13 +133,6 @@ struct StackupParameters
             if isinf(layer.d) & (size(layers, 1) == 1)
                 error("single layer of infinite thickness not yet supported")
             end
-            if ((li == 1) | (li == size(layers, 1))) & (jdir == :normal)
-                if !isinf(layer.d)
-                    println("""WARNING: end layer thickness is finite,
-                            but current direction is normal. Boundary
-                            conditions will introduce some error.""")
-                end
-            end
             l[li] = layer.d / ref_layer.xi
             l_tot += l[li]
             Dr[li] = layer.D / ref_layer.D

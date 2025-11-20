@@ -382,20 +382,11 @@ function generate_uinit_realaxis(
             s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
         end
         for ne = 1:pSolver.N_energy
-            theta[:, ne, layer] .= (1 + 1im) / (2 + abs(pSolver.energies[ne]))
-            #if pStackup.is_N[layer]
-            #    theta[:, ne, layer] .= 1 / (1 + pSolver.energies[ne])#atan(1e-6im / pSolver.energies[ne])
-            #else
-            #    for nx=1:pSolver.N_grid
-            #        if abs(pSolver.energies[ne]) < uhat_matsubara[s_delta_layer[nx]]
-            #            theta[nx, ne, layer] =
-            #                pi/2 + 1im * atanh(pSolver.energies[ne] / uhat_matsubara[s_delta_layer[nx]])
-            #        else
-            #            theta[nx, ne, layer] =
-            #                1im * atanh(uhat_matsubara[s_delta_layer[nx]] / pSolver.energies[ne])
-            #        end
-            #    end
-            #end
+            for nx = 1:pSolver.N_grid
+                theta[nx, ne, layer] =
+                    0.1 +
+                    0.5*atan((1im * uhat_matsubara[s_delta_layer[nx]])/pSolver.energies[ne])
+            end
             if pStackup.jdir == :normal
                 chi[:, ne, layer] .= uhat_matsubara[s_phi_layer]
             end

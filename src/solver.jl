@@ -168,8 +168,8 @@ function solve_usadel_matsubara(
             )
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
-                    error_msg = "did not converge for t = $(t), q = $(q)"
-                    error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
+                    error_msg = "did not converge for t = $(t), q = $(q), "
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi]), "
                     error_msg *= "newton err = $(newton_err[ti, qi])"
                     if allow_unconverged
                         if !suppress_warning
@@ -267,6 +267,9 @@ function solve_usadel_realaxis(
             uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, qi], pSolver, pStackup)
             u[1:N_order_param, ti, qi] = uhat_matsubara[1:N_order_param, ti, qi]
             uguess = uinit[(N_order_param+1):end]
+            if qi > 1
+                uguess = 0.5 * (uguess .+ u[(N_order_param+1):end, ti, qi-1])
+            end
             local slice_u_prev
             for ne = 1:pSolver.N_energy
                 slice_g_ne = slice_greens_func_energy(pSolver, pStackup, ne)
@@ -360,8 +363,8 @@ function solve_usadel_realaxis(
                     ],
                 )
                 if (!converged)
-                    error_msg = "did not converge for E = $(round(pSolver.energies[ne], sigdigits=3)), q = $(q), t = $(t)"
-                    error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne])"
+                    error_msg = "did not converge for E = $(round(pSolver.energies[ne], sigdigits=3)), q = $(q), t = $(t), "
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne]), "
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
                     if allow_unconverged
                         println(error_msg)
