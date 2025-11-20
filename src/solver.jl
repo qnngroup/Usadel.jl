@@ -1,309 +1,3 @@
-# functions for actually solving the bilayer
-
-"""
-    function theta_jacobian(
-        uhat::Vector{<:Number},
-        t::Float64,
-        q::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::SparseMatrixCSC{<:Number,Int}
-
-Generates sparsified Jacobian for a single energy, based on largest values of
-finite-difference Jacobian calculated for current state ``\\hat{u}`` and
-reduced temperature ``t`` and gauge-invariant superfluid momentum ``q``.
-`pSolver.pJFNK.Jf_threshold` is used to determine "largness" of Jacobian
-values, and `pSolver.pJFNK.Jf_fd` is used to determine the step size used for
-the finite-difference Jacobian.
-"""
-function theta_jacobian(
-    uhat::Vector{<:Number},
-    t::Float64,
-    q::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::SparseMatrixCSC{<:Number,Int}
-    if pSolver.complex_theta
-        pOneEnergy = SolverParameters(
-            pSolver.N_grid,
-            pSolver.N_angle,
-            pSolver.pJFNK,
-            [maximum(abs.(pSolver.energies))],
-            pSolver.use_spectral ? :ultraspherical : :finitedifference,
-        )
-        Jf_theta = Jacobian_FD(
-            (uh_t) -> f_theta_complex(
-                uh_t,
-                split_delta(real.(uhat[slice_delta(pSolver, pStackup)]), pSolver, pStackup),
-                1,
-                q,
-                t,
-                pOneEnergy,
-                pStackup,
-            ),
-            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(pSolver, pStackup, 1)],
-            pSolver.pJFNK.Jf_fd,
-        )
-    else
-        pOneEnergy = SolverParameters(
-            pSolver.N_grid,
-            1,
-            pSolver.N_angle,
-            pSolver.pJFNK,
-            pSolver.use_spectral ? :ultraspherical : :finitedifference,
-            :unitspace,
-        )
-        Jf_theta = Jacobian_FD(
-            (uh_t) -> f_theta(
-                uh_t,
-                uhat[slice_delta(pSolver, pStackup)],
-                q,
-                t,
-                pOneEnergy,
-                pStackup,
-            ),
-            uhat[slice_theta(pSolver, pStackup)][slice_theta_ne(pSolver, pStackup, 1)],
-            pSolver.pJFNK.Jf_fd,
-        )
-    end
-    Jf_theta_sparse =
-        pSolver.pJFNK.Jf_threshold * sparse(
-            eltype(uhat),
-            I,
-            pStackup.num_layer * pSolver.N_grid,
-            pStackup.num_layer * pSolver.N_grid,
-        )
-    for r = 1:(pStackup.num_layer*pSolver.N_grid)
-        N = norm(Jf_theta[r, :], Inf)
-        indices = findall(abs.(Jf_theta[r, :]) .> pSolver.pJFNK.Jf_threshold * N)
-        Jf_theta_sparse[r, indices] = Jf_theta[r, indices]
-    end
-    return Jf_theta_sparse
-end
-
-"""
-    usadel_jacobian(
-        theta_jacobian::SparseMatrixCSC{<:Number,Int},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::SparseMatrixCSC{<:Number,Int}
-
-Generates sparsified Jacobian for Usadel equations based on single-energy
-Theta Jacobian (`theta_jacobian`).
-"""
-function usadel_jacobian(
-    theta_jacobian::SparseMatrixCSC{<:Number,Int},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::SparseMatrixCSC{<:Number,Int}
-    N_unknown = size_u(pSolver, pStackup)
-    Jf_usadel = sparse(eltype(theta_jacobian), I, N_unknown, N_unknown)
-    Jf_usadel[slice_theta(pSolver, pStackup), slice_theta(pSolver, pStackup)] = kron(
-        sparse(eltype(theta_jacobian), I, pSolver.N_energy, pSolver.N_energy),
-        theta_jacobian,
-    )
-    return Jf_usadel
-end
-
-"""
-    function _quad_interpolate(
-        left_bulk::Float64,
-        extremum_bulk::Float64,
-        right_bulk::Float64,
-        width::Float64,
-        x_n::Vector{Float64},
-    )::Vector{Float64}
-
-Generates values of 2nd-order interpolating polynomial that
-takes on the values left (-width) and right (width) and extremum.
-"""
-function _quad_interpolate(
-    left_bulk::Float64,
-    extremum_bulk::Float64,
-    right_bulk::Float64,
-    x_n::Vector{Float64},
-)::Vector{Float64}
-    left = left_bulk
-    right = right_bulk
-    extremum = extremum_bulk
-    b = (right - left) / 2
-    b0 = left + right - 2 * extremum
-    if (abs(extremum - left) < 1e-12) | (abs(extremum - right) < 1e-12)
-        a = b0 / 4
-    else
-        if extremum > max(left, right)
-            a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
-        else
-            a = (b0 + sqrt(b0^2 - 4 * b^2)) / 4
-        end
-    end
-    if a == 0
-        c = extremum
-    else
-        c = extremum + b^2 / (4a)
-    end
-    return a * (x_n .^ 2) .+ b * x_n .+ c
-end
-
-"""
-    function generate_uinit(
-        t::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Vector{Float64}
-
-Generates initial guess ``\\hat{u}`` for Matsubara formalism assuming a reduced
-temperature ``t``. Assumes uniform spatial distribution of ``\\Theta(\\omega)``
-and ``\\Delta``, and assumes ``\\Delta`` follows the BCS temperature fit
-``\\Delta(T) = 1.764 \\tanh(1.74\\sqrt{T_c/T - 1})``.
-
-If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
-through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
-"""
-function generate_uinit(
-    t::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Vector{Float64}
-    N_g = pSolver.N_grid
-    N_e = pSolver.N_energy
-    N_d = size_delta(pSolver, pStackup)
-    delta = zeros(N_d, pStackup.num_S)
-    delta_bulk = zeros(pStackup.num_layer)
-    theta = zeros(N_g * N_e, pStackup.num_layer)
-    theta_bulk = zeros(N_e, pStackup.num_layer)
-    omega_n = pi * t * (2 * pSolver.energies .- 1)
-    # estimate bulk values for delta
-    for layer = 1:pStackup.num_layer
-        t_eff = t / pStackup.Tr[layer]
-        if pStackup.is_N[layer] || t_eff > 1
-            delta_bulk[layer] = 0
-        else
-            delta_bulk[layer] =
-                1.764 * pStackup.Tr[layer] * tanh(1.74 * sqrt(1 / t_eff - 1))
-        end
-    end
-    x_n = pSolver.use_spectral ? chebyshev_nodes(N_g) : collect(range(-1, 1, N_g))
-    delta_idx = 1
-    theta_intf = zeros(2, N_e)
-    delta_intf = zeros(2)
-    for layer = 1:pStackup.num_layer
-        interface_layers =
-            [[max(layer - 1, 1), layer], [layer, min(layer + 1, pStackup.num_layer)]]
-        # from Martinis
-        for interface = 1:2
-            layers = interface_layers[interface]
-            if pStackup.Tr[layers[1]] > pStackup.Tr[layers[2]]
-                s_layer = layers[1]
-                n_layer = layers[2]
-            else
-                s_layer = layers[2]
-                n_layer = layers[1]
-            end
-            dn_s = pStackup.l[s_layer] * pStackup.Nr[s_layer]
-            dn_n = pStackup.l[n_layer] * pStackup.Nr[n_layer]
-            alpha = dn_n / dn_s
-            if (layer == 1 && interface == 1) ||
-               (layer == pStackup.num_layer && interface == 2)
-                tau = -1
-                delta_intf[interface] = delta_bulk[layer]
-            else
-                gamma_idx = interface == 1 ? layer - 1 : layer
-                # modified to do a sort of softmax of delta_bulk[s_layer]
-                # by computing a harmonic mean of the suppression
-                a =
-                    (
-                        pStackup.Nr[s_layer] * pStackup.gamma[gamma_idx] /
-                        pStackup.Nr[layers[1]] / (1.13 * (1 + 1 / alpha))
-                    )^alpha
-                delta_intf[interface] = delta_bulk[s_layer] * a / (1 + a)
-                # alternative, heuristic
-                a = 1 - 1 / (2 + pStackup.gamma[gamma_idx])
-                delta_intf[interface] =
-                    a * delta_bulk[s_layer] + (1 - a) * delta_bulk[n_layer]
-                if delta_intf[interface] == 0
-                    # small offset that will make Theta nonzero, otherwise solver struggles to converge
-                    delta_intf[interface] = 1e-6
-                end
-                tau =
-                    pStackup.Nr[layers[1]] / pStackup.gamma[gamma_idx] *
-                    (1 / dn_s + 1 / dn_n)
-            end
-            for ne = 1:N_e
-                if tau >= 0
-                    theta_intf[interface, ne] = asin(
-                        delta_intf[interface] /
-                        sqrt(delta_intf[interface]^2 + omega_n[ne]^2),
-                    )
-                    (
-                        1 -
-                        pStackup.l[layers[interface]] * pStackup.Nr[layers[interface]] /
-                        (dn_s + dn_n) * 1 / (1 + omega_n[ne] / tau)
-                    )
-                else
-                    theta_intf[interface, ne] =
-                        asin(delta_bulk[layer] / sqrt(delta_bulk[layer]^2 + omega_n[ne]^2))
-                end
-            end
-        end
-        # interpolate theta
-        for ne = 1:N_e
-            theta_middle =
-                asin(delta_bulk[layer] / sqrt(delta_bulk[layer]^2 + omega_n[ne]^2))
-            theta[((ne-1)*N_g+1):(ne*N_g), layer] =
-                _quad_interpolate(theta_intf[1, ne], theta_middle, theta_intf[2, ne], x_n)
-        end
-        # interpolate delta 
-        if !pStackup.is_N[layer]
-            delta[:, delta_idx] = _quad_interpolate(
-                delta_intf[1],
-                #0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[1][1]]),
-                delta_bulk[layer],
-                delta_intf[2],
-                #0.5 * (delta_bulk[layer] + delta_bulk[interface_layers[2][2]]),
-                x_n,
-            )
-            delta_idx += 1
-        end
-    end
-    return generate_uhat!(delta, theta, pSolver, pStackup)
-end
-
-"""
-    function generate_thetainit(
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Vector{ComplexF64}
-
-Generates initial guess for complex-valued ``\\Theta`` in quasiparticle energy
-formulation of Usadel equations. Assumes a spatially invariant and energy
-invariant initial distribution of ``\\Theta = \\frac{\\pi}{4}``.
-
-If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
-through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
-"""
-function generate_thetainit(
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Vector{ComplexF64}
-    size_theta = pStackup.num_layer * pSolver.N_energy * pSolver.N_grid
-    theta_init = zeros(ComplexF64, size_theta)
-    theta_init_slice = zeros(ComplexF64, pSolver.N_grid)
-    for layer = 1:pStackup.num_layer
-        for (ne, E) in enumerate(pSolver.energies)
-            theta_init_slice = (pi / 4) .* ones(pSolver.N_grid) .+ 0.0im
-            if (pSolver.use_spectral)
-                chebyshev_coeffs!(theta_init_slice, pSolver.dct_g2c)
-            end
-            theta_init[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
-                pSolver,
-                layer,
-            )]] = theta_init_slice
-        end
-    end
-    return theta_init
-end
-
 """
     function solve_usadel_matsubara(
         tlist::AbstractArray{Float64},
@@ -311,8 +5,10 @@ end
         max_q_steps::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-        progress_bar::Bool,
-    )::Tuple{Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+        progress_bar::Bool;
+        allow_unconverged::Bool = false,
+        suppress_warning::Bool = false,
+    )::Tuple{Array{Float64},Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently, given a list
 of reduced temperatures `tlist` and gauge-invariant momenta `qlist`. Uses
@@ -321,6 +17,13 @@ fails to converge. `max_q_steps` sets the maximum number of adaptive steps
 for each value of `q` in `qlist`.
 
 If `progress_bar` is `true`, then displays a progress bar.
+If `allow_unconverged` is `true`, then doesn't error when the iterative
+method fails to converge and instead returns the result, printing a warning
+that the result is unconverged.
+If `suppress_warning` is also `true` in addition to `allow_unconverged`, then
+the warning will be suppressed.
+It is strongly recommended to never set `allow_unconverged` to `true` unless
+you are benchmarking different solver methods.
 
 Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
 If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
@@ -329,10 +32,13 @@ through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
 The material configuration and geometry is specified with `pStackup`.
 
 Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
-temperature index `ti` and gauge-invariant momentum index `qi`), and whether
-or not the solver converged. Also returns, for each `ti`, `qi` pair: the number
-of adaptive `q` steps taken, the number of GCR iterations for each Newton
-iteration, and the relative error in `uhat` for each Newton iteration.
+temperature index `ti` and gauge-invariant momentum index `qi`), ``\\tilde q``
+(`qtilde[:, ti, qi]` is the phase gradient on either end of the structure at
+temperature `ti` and gauge-invariant momentum index `qi`.
+`qtilde[1, ti, qi] = qlist[qi]`), and whether or not the solver converged.
+Also returns, for each `ti`, `qi` pair: the number of adaptive `q` steps taken,
+the number of GCR iterations for each Newton iteration, and the relative error
+in `uhat` for each Newton iteration.
 """
 function solve_usadel_matsubara(
     tlist::AbstractArray{Float64},
@@ -340,10 +46,21 @@ function solve_usadel_matsubara(
     max_q_steps::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-    progress_bar::Bool,
-)::Tuple{Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+    progress_bar::Bool;
+    allow_unconverged::Bool = false,
+    suppress_warning::Bool = false,
+)::Tuple{
+    Array{Float64},
+    Array{Float64},
+    Bool,
+    Array{Int},
+    Array{Array{Int}},
+    Array{Array{Float64}},
+}
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
+    # allocate q_tilde (needed as input to real-axis solver)
+    qtilde = Array{Float64}(undef, 2, length(tlist), length(qlist))
     # progress bar
     progress = Progress(
         length(qlist) * length(tlist);
@@ -357,26 +74,43 @@ function solve_usadel_matsubara(
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
     converged_list = Array{Bool}(undef, length(tlist))
+    pStackupKL = StackupParameters(
+        pStackup.layers,
+        pStackup.gamma,
+        1e9 * ones(size(pStackup.gamma)),
+        pStackup.jdir,
+    )
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_usadel, Tinv_theta, current_peak, converged
+        local converged
         current_peak = 0
         # generate initial guess
-        uinit = generate_uinit(t, pSolver, pStackup)
+        uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
         # create preconditioner
         if pSolver.pJFNK.matrix_free
-            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
-            Jf_usadel = usadel_jacobian(Jf_theta, pSolver, pStackup)
-            Tinv_usadel = lu(Jf_usadel)
-            Tinv_theta = lu(
-                Jf_usadel[slice_theta(pSolver, pStackup), slice_theta(pSolver, pStackup)],
+            Jf_usadel = jf_approx(
+                uinit,
+                t,
+                qlist[min(length(qlist), 2)],
+                pSolver.N_grid,
+                pSolver,
+                pStackup,
             )
+            Tinv_usadel = lu(Jf_usadel)
         else
             Tinv_usadel = lu(sparse(1.0I, 2, 2))
-            Tinv_theta = lu(sparse(1.0I, 2, 2))
         end
         for (qi, q) in enumerate(qlist)
-            u_guess = (qi == 1) ? uinit : u[:, ti, qi-1]
+            if (qi == 1)
+                _, _, _, uguess = newton(
+                    (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackupKL),
+                    Tinv_usadel,
+                    uinit,
+                    pSolver.pJFNK,
+                )
+            else
+                uguess = u[:, ti, qi-1]
+            end
             converged = false
             if qi > 1
                 dq = qlist[qi] - qlist[qi-1]
@@ -392,14 +126,14 @@ function solve_usadel_matsubara(
             prev_converged = 0
             while (q_steps[ti, qi] < max_q_steps)
                 converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
-                    (uguess) -> f_usadel(uguess, q_solve, t, pSolver, pStackup),
+                    (uh_t) -> f_usadel(uh_t, t, q_solve, pSolver, pStackup),
                     Tinv_usadel,
-                    u_guess,
+                    uguess,
                     pSolver.pJFNK,
                 )
                 q_steps[ti, qi] += 1
                 if converged
-                    u_guess = u[:, ti, qi]
+                    uguess = u[:, ti, qi]
                     if q_solve == q
                         break
                     end
@@ -421,14 +155,12 @@ function solve_usadel_matsubara(
                 end
             end
             # get current
-            current = abs(
-                calculate_current(u[:, ti, qi], q, t, pSolver, pStackup) / (1 - t^2)^1.5,
-            )
+            current = abs(calculate_current_inplane(u[:, ti, qi], t, q, pSolver, pStackup))
             next!(
                 progress;
                 showvalues = [
-                    (:t, t),
-                    (:q, q),
+                    (:t, round(t, sigdigits = 3)),
+                    (:q, round(q, sigdigits = 3)),
                     (:q_steps, q_steps[ti, qi]),
                     (:gcr_iter, gcr_iter[ti, qi]),
                     (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
@@ -436,10 +168,17 @@ function solve_usadel_matsubara(
             )
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
-                    error_msg = "did not converge for t = $(t), q = $(q)"
-                    error_msg *= "gcr iter = $(gcr_iter[ti, qi])"
+                    error_msg = "did not converge for t = $(t), q = $(q), "
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi]), "
                     error_msg *= "newton err = $(newton_err[ti, qi])"
-                    error(error_msg)
+                    if allow_unconverged
+                        if !suppress_warning
+                            println(error_msg)
+                        end
+                        return u, false, q_steps, gcr_iter, newton_err
+                    else
+                        error(error_msg)
+                    end
                 end
                 # finish progress bar so it finishes at 100%
                 for i = (qi+1):length(qlist)
@@ -450,27 +189,32 @@ function solve_usadel_matsubara(
             if current > current_peak
                 current_peak = current
             end
+            qtilde[:, ti, qi] = get_qtilde(u[:, ti, qi], q, pSolver, pStackup)
         end
         converged_list[ti] = converged
     end
-    return u, reduce(&, converged_list), q_steps, gcr_iter, newton_err
+    return u, qtilde, reduce(&, converged_list), q_steps, gcr_iter, newton_err
 end
 
 """
-    function solve_theta_realaxis(
-        delta::Array{Float64},
+    function solve_usadel_realaxis(
+        uhat_matsubara::Array{Float64},
+        qtilde::Array{Float64},
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
+        max_ne_steps::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-        progress_bar::Bool,
-    )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
+        progress_bar::Bool;
+        allow_unconverged::Bool = false,
+    )::Tuple{Array{ComplexF64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
-Solve Usadel equations in terms of quasiparticle energies specified by
-`pSolver.energies`, over a list of reduced temperatures `tlist` and
+Solve Usadel equations in terms of real energies normalized to the gap energy
+specified by `pSolver.energies`, over a list of reduced temperatures `tlist` and
 gauge-invariant momenta `qlist`. Requires a solution ``\\Delta(x)`` that
-gives the spatial dependence of the superconducting gap. This can be determined
-with [`solve_usadel_matsubara`](@ref).
+gives the spatial dependence of the superconducting gap for the same
+`tlist` and `qlist`. This can be determined with [solve\\_usadel\\_matsubara](@ref).
+Uses adaptive `ne`-stepping to handle singularities.
 
 If `progress_bar` is `true`, then displays a progress bar.
 
@@ -486,71 +230,343 @@ whether or not the solver converged. Also returns, for each `ti`, `qi` pair:
 the number of GCR iterations for each Newton iteration and the relative error
 in `uhat` for each Newton iteration.
 """
-function solve_theta_realaxis(
-    delta::Array{Float64},
+function solve_usadel_realaxis(
+    uhat_matsubara::Array{Float64},
+    qtilde::Array{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
+    max_ne_steps::Int,
     pSolver::SolverParameters,
+    pSolverMatsubara::SolverParameters,
     pStackup::StackupParameters,
-    progress_bar::Bool,
-)::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
-    # preallocate solution
-    size_theta = pStackup.num_layer * pSolver.N_energy * pSolver.N_grid
-    u = zeros(ComplexF64, size_theta, length(tlist), length(qlist))
+    progress_bar::Bool;
+    allow_unconverged::Bool = false,
+)::Tuple{Array{ComplexF64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+    # allocate solution
+    u = zeros(ComplexF64, size_u(pSolver, pStackup), length(tlist), length(qlist))
+    N_order_param = size_order_param(pSolver, pStackup) * pStackup.num_S
     # progress bar
     progress = Progress(
-        length(qlist) * length(tlist) * length(pSolver.energies);
+        length(qlist) * length(tlist) * pSolver.N_energy;
         dt = 0.1,
         showspeed = true,
         enabled = progress_bar,
     )
     ProgressMeter.ijulia_behavior(:clear)
     # solver stats
-    gcr_iter =
-        Array{Array{Int}}(undef, length(tlist), length(qlist), length(pSolver.energies))
+    ne_steps = Array{Int}(undef, length(tlist), length(qlist), pSolver.N_energy)
+    gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist), pSolver.N_energy)
     newton_err =
-        Array{Array{Float64}}(undef, length(tlist), length(qlist), length(pSolver.energies))
-    # for ti = 1:length(tlist)
+        Array{Array{Float64}}(undef, length(tlist), length(qlist), pSolver.N_energy)
     converged_list = Array{Bool}(undef, length(tlist))
     Threads.@threads for ti = 1:length(tlist)
         t = tlist[ti]
-        local Tinv_theta, converged
-        # create preconditioner
-        if pSolver.pJFNK.matrix_free
-            # Use BCS result to generate a preconditioner
-            theta_init = generate_thetainit(pSolver, pStackup)
-            uinit = [delta[:, ti, 1]; theta_init]
-            Jf_theta = theta_jacobian(uinit, t, qlist[1], pSolver, pStackup)
-            Tinv_theta = lu(Jf_theta)
-        else
-            Tinv_theta = lu(sparse(1.0I, 2, 2))
-        end
-        theta_ne = Vector{ComplexF64}(undef, pStackup.num_layer * pSolver.N_grid)
+        local converged
         for (qi, q) in enumerate(qlist)
             converged = false
-            delta_qi = split_delta(delta[:, ti, qi], pSolver, pStackup)
-            for (ne, E) in Iterators.reverse(enumerate(pSolver.energies))
-                converged, gcr_iter[ti, qi, ne], newton_err[ti, qi, ne], theta_ne = newton(
-                    (uguess) ->
-                        f_theta_complex(uguess, delta_qi, ne, q, t, pSolver, pStackup),
-                    Tinv_theta,
-                    theta_init[slice_theta_ne(pSolver, pStackup, ne)],
-                    pSolver.pJFNK,
-                )
-                u[slice_theta_ne(pSolver, pStackup, ne), ti, qi] = theta_ne
+            uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, qi], pSolver, pStackup)
+            u[1:N_order_param, ti, qi] = uhat_matsubara[1:N_order_param, ti, qi]
+            uguess = uinit[(N_order_param+1):end]
+            if qi > 1
+                uguess = 0.5 * (uguess .+ u[(N_order_param+1):end, ti, qi-1])
+            end
+            local slice_u_prev
+            for ne = 1:pSolver.N_energy
+                slice_g_ne = slice_greens_func_energy(pSolver, pStackup, ne)
+                slice_u = slice_theta(pSolver, pStackup)[slice_g_ne]
+                if pStackup.jdir == :normal
+                    slice_u = sort(union(slice_u, slice_chi(pSolver, pStackup)[slice_g_ne]))
+                end
+                # shift by N_order_param so that we're indexing into greens function vector
+                # slice_u will be unitsteprange, so we can just take the start and end
+                slice_ne = (slice_u[1]-N_order_param):(slice_u[end]-N_order_param)
+                # add ne-stepping
+                uguess_ne =
+                    ne == 1 ? uguess[slice_ne] :
+                    0.5 * (uguess[slice_ne] .+ u[slice_u_prev, ti, qi])
+                slice_u_prev = slice_u
+                converged = false
+                if ne > 1
+                    dE = pSolver.energies[ne] - pSolver.energies[ne-1]
+                else
+                    dE = 0
+                end
+                E_solve = pSolver.energies[ne]
+                ne_steps[ti, qi, ne] = 0
+                prev_converged = 0
+                while (ne_steps[ti, qi, ne] < max_ne_steps)
+                    pSolver_ne = SolverParameters(pSolver, [E_solve])
+                    # create preconditioner
+                    if pSolver.pJFNK.matrix_free
+                        Jf_re = jf_approx_realaxis(
+                            uguess_ne,
+                            uhat_matsubara[1:N_order_param, ti, qi],
+                            t,
+                            q,
+                            pSolver.N_grid,
+                            pSolver_ne,
+                            pStackup,
+                        )
+                        Tinv = lu(Jf_re)
+                    else
+                        Tinv = lu(sparse(1.0I, 2, 2))
+                    end
+                    converged,
+                    gcr_iter[ti, qi, ne],
+                    newton_err[ti, qi, ne],
+                    u[slice_u, ti, qi] = newton(
+                        (uh_t) -> f_usadel_realaxis(
+                            uh_t,
+                            Float64.(u[1:N_order_param, ti, qi]),
+                            t,
+                            q,
+                            qtilde[:, ti, qi],
+                            pSolver_ne,
+                            pStackup,
+                        ),
+                        Tinv,
+                        uguess_ne,
+                        pSolver.pJFNK,
+                    )
+                    ne_steps[ti, qi, ne] += 1
+                    if converged
+                        uguess_ne = u[slice_u, ti, qi]
+                        if E_solve == pSolver.energies[ne]
+                            break
+                        end
+                        if prev_converged > 1
+                            E_solve = min(pSolver.energies[ne], E_solve + dE)
+                            dE = min(pSolver.energies[2] - pSolver.energies[1], 2dE)
+                        else
+                            E_solve = min(pSolver.energies[ne], E_solve + dE / 2)
+                        end
+                        prev_converged += 1
+                    else
+                        prev_converged = 0
+                        if ne == 1
+                            # can't resolve by stepping
+                            break
+                        end
+                        dE /= 2
+                        E_solve = max(pSolver.energies[ne-1], E_solve - dE)
+                    end
+                end
                 next!(
                     progress;
                     showvalues = [
-                        (:t, t),
-                        (:q, q),
+                        (:t, round(t, sigdigits = 3)),
+                        (:q, round(q, sigdigits = 3)),
+                        (:E, round(pSolver.energies[ne], sigdigits = 3)),
+                        (:ne_steps, ne_steps[ti, qi, ne]),
                         (:gcr_iter, gcr_iter[ti, qi, ne]),
                         (:newton_err, round.(newton_err[ti, qi, ne], sigdigits = 3)),
                     ],
                 )
                 if (!converged)
-                    error_msg = "did not converge for E = $(E), ne = $(ne), q = $(q), t = $(t)"
-                    error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne])"
+                    error_msg = "did not converge for E = $(round(pSolver.energies[ne], sigdigits=3)), q = $(q), t = $(t), "
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne]), "
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
+                    if allow_unconverged
+                        println(error_msg)
+                        return u, false, gcr_iter, newton_err
+                    end
+                    error(error_msg)
+                end
+            end
+        end
+        converged_list[ti] = converged
+    end
+    return u, reduce(&, converged_list), ne_steps, gcr_iter, newton_err
+end
+
+"""
+    function solve_usadel_matsubara_fixed_point(
+        tlist::AbstractArray{Float64},
+        qlist::AbstractArray{Float64},
+        max_fixed_point_iter::Int,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+        progress_bar::Bool;
+        allow_unconverged::Bool = false,
+        suppress_warning::Bool = false,
+    )::Tuple{Array{Float64},Bool,Array{Array{Array{Int}}},Array{Array{Array{Float64}}}}
+
+Solve Matsubara formulation of Usadel equations self-consistently with a fixed-point
+iteration scheme. Used for comparing efficacy of fixed-point iteration to the
+simultaneous Newton solve implemented by [solve\\_usadel\\_matsubara](@ref).
+
+This method should not be used unless you are benchmarking different solver
+methods as it is much slower and does not have any benefits over the simultaneous
+solver implemented in [solve\\_usadel\\_matsubara](@ref).
+
+If `allow_unconverged` is `true`, then doesn't error when the iterative
+method fails to converge and instead returns the result, printing a warning
+that the result is unconverged.
+If `suppress_warning` is also `true` in addition to `allow_unconverged`, then
+the warning will be suppressed.
+It is strongly recommended to never set `allow_unconverged` to `true` unless
+you are benchmarking different solver methods.
+
+See also [\\_f\\_usadel\\_theta](@ref) and [\\_f\\_usadel\\_delta](@ref).
+"""
+function solve_usadel_matsubara_fixed_point(
+    tlist::AbstractArray{Float64},
+    qlist::AbstractArray{Float64},
+    max_fixed_point_iter::Int,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+    progress_bar::Bool;
+    allow_unconverged::Bool = false,
+    suppress_warning::Bool = false,
+)::Tuple{Array{Float64},Bool,Array{Array{Array{Int}}},Array{Array{Array{Float64}}}}
+    # allocate solution
+    u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
+    N_order_param = Usadel.size_order_param(pSolver, pStackup) * pStackup.num_S
+    # progress bar
+    progress = Progress(
+        length(qlist) * length(tlist);
+        dt = 0.1,
+        showspeed = true,
+        enabled = progress_bar,
+    )
+    ProgressMeter.ijulia_behavior(:clear)
+    # solver stats
+    gcr_iter = Array{Array{Array{Int}}}(undef, length(tlist), length(qlist))
+    newton_err = Array{Array{Array{Float64}}}(undef, length(tlist), length(qlist))
+    converged_list = Array{Bool}(undef, length(tlist))
+    pStackupKL = StackupParameters(
+        pStackup.layers,
+        pStackup.gamma,
+        1e9 * ones(size(pStackup.gamma)),
+        pStackup.jdir,
+    )
+    Threads.@threads for ti = 1:length(tlist)
+        t = tlist[ti]
+        local converged
+        # generate initial guess
+        uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
+        # create preconditioner
+        if pSolver.pJFNK.matrix_free
+            Jf_usadel = jf_approx(
+                uinit,
+                t,
+                0.5 * (qlist[end] + qlist[1]),
+                pSolver.N_grid,
+                pSolver,
+                pStackup,
+            )
+            Tinv_usadel = lu(Jf_usadel)
+            Tinv_greens_func = lu(Jf_usadel[(N_order_param+1):end, (N_order_param+1):end])
+            Tinv_order_param = lu(Jf_usadel[1:N_order_param, 1:N_order_param])
+        else
+            Tinv_usadel = lu(sparse(1.0I, 2, 2))
+            Tinv_greens_func = lu(sparse(1.0I, 2, 2))
+            Tinv_order_param = lu(sparse(1.0I, 2, 2))
+        end
+        for (qi, q) in enumerate(qlist)
+            if (qi == 1)
+                _, _, _, uguess = newton(
+                    (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackupKL),
+                    Tinv_usadel,
+                    uinit,
+                    pSolver.pJFNK,
+                )
+            else
+                uguess = u[:, ti, qi-1]
+            end
+            # do fixed-point iteration
+            err = Array{Float64}(undef, max_fixed_point_iter + 1)
+            gcr_iter[ti, qi] = Array{Array{Int}}(undef, max_fixed_point_iter + 1)
+            newton_err[ti, qi] = Array{Array{Float64}}(undef, max_fixed_point_iter + 1)
+            pNewton = pSolver.pJFNK.pNewton
+            k = 1
+            err[1] = norm(uguess, Inf)
+            unext = uguess[:]
+            converged = false
+            while k <= max_fixed_point_iter
+                if (err[k] <= max(pNewton.err_abs, pNewton.err_rel * err[1]))
+                    gcr_iter[ti, qi] = gcr_iter[ti, qi][1:(k-1)]
+                    newton_err[ti, qi] = newton_err[ti, qi][1:(k-1)]
+                    break
+                end
+                # solve for greens function
+                converged, gcr_iter_theta, newton_err_theta, unext[(N_order_param+1):end] =
+                    newton(
+                        (uh_t) -> _f_usadel_theta(
+                            uh_t,
+                            unext[1:N_order_param],
+                            t,
+                            q,
+                            pSolver,
+                            pStackup,
+                        ),
+                        Tinv_greens_func,
+                        unext[(N_order_param+1):end],
+                        pSolver.pJFNK,
+                    )
+                if (!converged)
+                    break
+                end
+                # solve for order parameter
+                converged, gcr_iter_delta, newton_err_delta, unext[1:N_order_param] =
+                    newton(
+                        (uh_t) -> _f_usadel_delta(
+                            uh_t,
+                            unext[(N_order_param+1):end],
+                            t,
+                            q,
+                            pSolver,
+                            pStackup,
+                        ),
+                        Tinv_order_param,
+                        unext[1:N_order_param],
+                        pSolver.pJFNK,
+                    )
+                if (!converged)
+                    break
+                end
+                gcr_iter[ti, qi][k] = [gcr_iter_theta; gcr_iter_delta]
+                newton_err[ti, qi][k] = [newton_err_theta; newton_err_delta]
+                err[k+1] = norm(unext - uguess, Inf)
+                uguess = unext[:]
+                k = k + 1
+            end
+            converged = (err[k] <= max(pNewton.err_abs, pNewton.err_rel * err[1]))
+            gcr_iter[ti, qi] = gcr_iter[ti, qi][1:(k-1)]
+            newton_err[ti, qi] = newton_err[ti, qi][1:(k-1)]
+            u[:, ti, qi] = unext
+            next!(
+                progress;
+                showvalues = [
+                    (:t, round(t, sigdigits = 3)),
+                    (:q, round(q, sigdigits = 3)),
+                    (:fp_iter, k - 1),
+                    (
+                        :gcr_iter,
+                        size(gcr_iter[ti, qi], 1) > 1 ?
+                        "$(gcr_iter[ti, qi][1])...$(gcr_iter[ti,qi][k-1])" :
+                        gcr_iter[ti, qi][1],
+                    ),
+                    (
+                        :newton_err,
+                        size(newton_err[ti, qi], 1) > 1 ?
+                        "$(round.(newton_err[ti, qi][1], sigdigits=3))...$(round.(newton_err[ti,qi][k-1], sigdigits=3))" :
+                        round.(newton_err[ti, qi][1], sigdigits = 3),
+                    ),
+                ],
+            )
+            if (!converged)
+                error_msg = "did not converge for t = $(t), q = $(q)\n"
+                error_msg *= "gcr iter = $(gcr_iter[ti, qi])\n"
+                error_msg *= "newton err = $(newton_err[ti, qi])\n"
+                error_msg *= "fixed-point iter = $(k-1)\n"
+                error_msg *= "final err = $(err[k])"
+                if allow_unconverged
+                    if !suppress_warning
+                        println(error_msg)
+                    end
+                    return u, false, gcr_iter, newton_err
+                else
                     error(error_msg)
                 end
             end
@@ -558,107 +574,4 @@ function solve_theta_realaxis(
         converged_list[ti] = converged
     end
     return u, reduce(&, converged_list), gcr_iter, newton_err
-end
-
-"""
-    function calculate_current(
-        uhat::Array{Float64},
-        q::Float64,
-        t::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Float64
-
-Calculates out-of-plane current from a solution vector ``\\hat{u}`` at a
-given reduced temperature ``t`` and gauge-invariant momentum ``q``.
-
-If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
-through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
-"""
-function calculate_current(
-    uhat::Array{Float64},
-    q::Float64,
-    t::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Float64
-    sin2_theta = zeros(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
-    theta_layer = zeros(pSolver.N_grid)
-    total = zeros(pSolver.N_grid, pStackup.num_layer)
-    thetahat = uhat[slice_theta(pSolver, pStackup)]
-    for ne = 1:pSolver.N_energy
-        omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
-        for layer = 1:pStackup.num_layer
-            theta_layer = thetahat[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
-                pSolver,
-                layer,
-            )]]
-            if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.dct_c2g)
-            end
-            l = pStackup.l[layer] / pStackup.l_tot
-            DrNr = pStackup.Dr[layer] * pStackup.Nr[layer]
-            sin2_theta[:, ne, layer] = sin.(theta_layer) .^ 2 .* (l * DrNr)
-        end
-    end
-    # compute sum
-    for nx = 1:pSolver.N_grid
-        total[nx, :] .= 0
-        for ne = 1:pSolver.N_energy
-            for layer = 1:pStackup.num_layer
-                total[nx, layer] +=
-                    pSolver.matsubara_weights[ne] * sin2_theta[nx, ne, layer]
-            end
-        end
-    end
-    for layer = 1:(pStackup.num_layer-1)
-        # divide current at interfaces by 2 so we average contribution of the two overlapping gridpoints
-        total[end, layer] /= 2
-        total[1, layer+1] /= 2
-    end
-    sum_sin2_theta = sum(total, dims = 2)[:, 1]
-    if pSolver.use_spectral
-        # perform integration by transforming to coefficient space and using
-        # analytic expression for integral of Chebyshev basis polynomials
-        j = q * t * (sum_sin2_theta)
-        chebyshev_coeffs!(j, pSolver.dct_g2c)
-        current = sum(pSolver.x_int_Tn .* j) / 2
-    else
-        current = q * t * trapz(range(0, 1, pSolver.N_grid), sum_sin2_theta)
-    end
-    # scale by zero-temperature depairing current
-    current *= 4 * pi / (1.765^1.5) / 1.491
-    return current
-end
-
-"""
-    function calculate_current(
-        uhat::Array{Float64},
-        tlist::AbstractArray{Float64},
-        qlist::AbstractArray{Float64},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Array{Float64}
-
-Calculates out-of-plane current for several solution vectors ``\\hat{u}`` at
-reduced temperatures given by `tlist` and gauge-invariant momenta given by
-`qlist`.
-
-If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
-through Chebyshev transforms. If `false`, then ``\\hat{u} = u``.
-"""
-function calculate_current(
-    uhat::Array{Float64},
-    tlist::AbstractArray{Float64},
-    qlist::AbstractArray{Float64},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Array{Float64}
-    current = zeros(length(qlist), length(tlist))
-    for (ti, t) in enumerate(tlist)
-        for (qi, q) in enumerate(qlist)
-            current[qi, ti] = calculate_current(uhat[:, ti, qi], q, t, pSolver, pStackup)
-        end
-    end
-    return current
 end

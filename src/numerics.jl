@@ -5,8 +5,16 @@
 
 """
 Struct for configuring iterative solver.
-Specify convergence tolerance with `err_rel` and `err_abs`.
-Maximum iterations are set with `max_iter`.
+
+Criteria for convergence is `du < max(err_abs, norm(u0) * err_rel)`
+where `u0` is the initial guess and `du` is the change in the
+solution between iterations.
+
+# Fields
+
+  - `err_rel::Float64` - relative change in solution
+  - `err_abs::Float64` - absolute change in solution
+  - `max_iter::Int` - maximum number of iterations
 """
 struct IterativeParameters
     err_rel::Float64
@@ -16,18 +24,93 @@ end
 
 """
 Struct for configuring Newton-Krylov method.
-`pNewton` and `pGCR` are `IterativeParameters` structs.
-`Jf_fd` and `Jf_threshold` are used for constructing a sparse Jacobian used by
-the preconditioning scheme. See [theta_jacobian](@ref) for more details. If
-`matrix_free` then use Newton-Krylov method, otherwise use Newton-LU (i.e. for
-Newton linear subsolve step, use an exact method).
+
+# Fields
+
+  - `pNewton::IterativeParameters` - configuration for Newton method
+  - `pGCR::IterativeParameters` - configuration for Krylov linear solve.
+  - `matrix_free::Bool` - if `true`, use Newton-Krylov with finite-difference
+    jacobian-vector product, otherwise use exact Newton.
 """
 struct JFNKParameters
     pNewton::IterativeParameters
     pGCR::IterativeParameters
-    Jf_fd::Float64
-    Jf_threshold::Float64
     matrix_free::Bool
+    @doc """
+        function JFNKParameters(
+            newton_iter::Int,
+            krylov_iter::Int;
+            rel_tol::Float64 = 1e-9,
+        )::JFNKParameters
+
+    Construct convergence parameters for matrix-free
+    Newton-Krylov solver with `newton_iter` max Newton
+    iterations and `krylov_iter` max GCR iterations for
+    Krylov linear solve step. `rel_tol` convergence
+    criteria for relative change in solution is
+    set to default of `1e-9`.
+    """
+    function JFNKParameters(
+        newton_iter::Int,
+        krylov_iter::Int;
+        rel_tol::Float64 = 1e-9,
+    )::JFNKParameters
+        return new(
+            IterativeParameters(rel_tol, 0, newton_iter),
+            IterativeParameters(rel_tol, 0, krylov_iter),
+            true,
+        )
+    end
+    @doc """
+        function JFNKParameters(; rel_tol::Float64 = 1e-9)::JFNKParameters
+
+    Construct convergence parameters for matrix-free
+    Newton-Krylov solver. `rel_tol` is convergence
+    criteria for relative change in solution is
+    set to default of `1e-9`. `pNewton.max_iter` is set
+    to 20 and `pGCR.max_iter` is set to 100.
+    """
+    function JFNKParameters(; rel_tol::Float64 = 1e-9)::JFNKParameters
+        return new(
+            IterativeParameters(rel_tol, 0, 20),
+            IterativeParameters(rel_tol, 0, 100),
+            true,
+        )
+    end
+    @doc """
+        function JFNKParameters(
+            newton_iter::Int;
+            rel_tol::Float64 = 1e-9,
+        )::JFNKParameters
+
+    Construct convergence parameters for exact Newton
+    solver. `newton_iter` sets maximum number of Newton
+    iterations. `rel_tol` is convergence criteria for
+    relative change in solution is set to default of `1e-9`.
+    """
+    function JFNKParameters(newton_iter::Int; rel_tol::Float64 = 1e-9)::JFNKParameters
+        return new(
+            IterativeParameters(rel_tol, 0, newton_iter),
+            IterativeParameters(rel_tol, 0, 1),
+            false,
+        )
+    end
+    @doc """
+        function JFNKParameters(
+            pNewton::IterativeParameters,
+            pGCR::IterativeParameters,
+            matrix_free::Bool,
+        )
+
+    Basic constructor, most flexible.
+    """
+    function JFNKParameters(
+        pNewton::IterativeParameters,
+        pGCR::IterativeParameters,
+        matrix_free::Bool,
+    )
+        return new(pNewton, pGCR, matrix_free)
+    end
 end
 
 """
@@ -58,6 +141,100 @@ function sconv(N::Int64, lambda::Int64)::SparseMatrixCSC{Float64,Int}
 end
 
 """
+    function mult(ahat::Vector{<:Number}, m::Int64, lambda::Int64)::SparseMatrixCSC{<:Number,Int}
+
+Multiplication matrix ``M_{\\lambda}[a]`` of size ``N \\times N`` and order ``\\lambda`` using
+Chebyshev ``T`` coefficients given by `ahat` where ``N`` is the number of elements in `ahat`.
+`m` allows the user to bandlimit the coefficients of `ahat`.
+"""
+function mult(
+    ahat::Vector{<:Number},
+    m::Int64,
+    lambda::Int64,
+)::SparseMatrixCSC{<:Number,Int}
+    N = length(ahat)
+    M = spzeros(eltype(ahat), N, N)
+    m = min(m, N)
+    a = ahat[:]
+    for k = 0:(lambda-1)
+        a = sconv(N, k) * a
+    end
+    if lambda == 0
+        # unlabeled eqn. after 2.7
+        # Toeplitz part
+        for k = 0:(m-1)
+            M += 1 / 2 * spdiagm(N, N, k => a[k+1] * ones(N - k))
+            M += 1 / 2 * spdiagm(N, N, -k => a[k+1] * ones(N - k))
+        end
+        # almost Hankel part
+        for r = 2:m
+            for j = 0:(r-2)
+                M[r-j, j+1] += 1 / 2 * a[r]
+            end
+        end
+        return M
+    end
+    for j = 0:(N-1)
+        for k = 0:(N-1)
+            M[j+1, k+1] = 0
+            s0 = max(0, k - j)
+            # construct linearization coefficients from 3.9 in Olver/Townsend
+            cjk = _c(lambda, s0, k, 2 * s0 + j - k)
+            for s = s0:k
+                # bounds check for a
+                if (2 * s + j - k > min(m, N) - 1)
+                    break
+                end
+                # bounds check for a
+                if (2 * s + j - k >= 0)
+                    M[j+1, k+1] += a[2*s+j-k+1] * cjk
+                end
+                cjk = _cnext(cjk, lambda, s, k, 2s + j - k)
+            end
+        end
+    end
+    droptol!(M, 1e-15)
+    return sparse(M)
+end
+
+"""
+    function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
+
+Helper function for [mult](@ref), generates linearization coefficients from eq 3.9
+in [Olver/Townsend 2013](https://doi.org/10.1137/120865458).
+Outputs ``c_s^{\\lambda}(j, k)``
+"""
+function _c(lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
+    c = (j + k + lambda - 2 * s) / (j + k + lambda - s)
+    for t = 0:(s-1)
+        c *= (lambda + t) / (1 + t)
+        c *= (2 * lambda + j + k - 2s + t) / (lambda + j + k - 2 * s + t)
+    end
+    for t = 0:(j-s-1)
+        c *= (lambda + t) / (1 + t)
+        c *= (k - s + 1 + t) / (k - s + lambda + t)
+    end
+    return c
+end
+
+"""
+    function _cnext(c::Float64, lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
+
+Helper function for [mult](@ref), generates linearization coefficients from eq 3.9
+in [Olver/Townsend 2013](https://doi.org/10.1137/120865458).
+Unlike [_c](@ref), outputs ``c_{s+1}^{\\lambda}(j, k+2)`` using recurrence relation
+with previous input ``c_s^{\\lambda}(j, k)``.
+"""
+function _cnext(c::Float64, lambda::Int64, s::Int64, j::Int64, k::Int64)::Float64
+    cn = c * (j + k + lambda - s) / (j + k + lambda - s + 1)
+    cn *= (lambda + s) / (1 + s)
+    cn *= (j - s) / (lambda + j - s - 1)
+    cn *= (2lambda + j + k - s) / (lambda + j + k - s)
+    cn *= (k - s + lambda) / (k - s + 1)
+    return cn
+end
+
+"""
     function chebyshev_nodes(N_grid::Int64)::Vector{Float64}
 
 Get the points on the interval ``(-1, 1)`` for the Chebyshev roots grid.
@@ -82,7 +259,7 @@ function chebyshev_coeffs!(u_n::Vector{<:Number}, pDCT2::FFTW.Plan)
     u_n ./= length(u_n)
     # c_0 = 1/2, c_k = 1 otherwise
     u_n[1] /= 2.0
-    nothing
+    return nothing
 end
 
 """
@@ -97,7 +274,27 @@ function chebyshev_values!(uhat_k::Vector{<:Number}, pDCT3::FFTW.Plan)
     pDCT3 * uhat_k
     uhat_k ./= 2.0
     reverse!(uhat_k)
-    nothing
+    return nothing
+end
+
+"""
+    function chebyshev_coeffs!(u_n::Vector{<:Number}, scale::SparseMatrixCSC{<:Number, Int})
+
+Overloaded definition of [chebyshev_coeffs!](@ref) for use with finite difference
+solver. Does nothing since there's no transform for finite difference.
+"""
+function chebyshev_coeffs!(u_n::Vector{<:Number}, scale::Int)
+    return nothing
+end
+
+"""
+    function chebyshev_values!(uhat_k::Vector{<:Number}, scale::SparseMatrixCSC{<:Number, Int})
+
+Overloaded definition of [chebyshev_values!](@ref) for use with finite difference
+solver. Does nothing since there's no transform for finite difference.
+"""
+function chebyshev_values!(uhat_k::Vector{<:Number}, scale::Int)
+    return nothing
 end
 
 """
@@ -215,8 +412,8 @@ function newton(
     unext = uprev[:]
     unorm = norm(uprev, Inf)
     gcr_iter = Array{Int}(undef, pSolver.pNewton.max_iter + 1)
-    error = Array{Float64}(undef, pSolver.pNewton.max_iter + 1)
-    error[1] = unorm
+    newton_err = Array{Float64}(undef, pSolver.pNewton.max_iter + 1)
+    newton_err[1] = unorm
     k = 1
     dk = similar(unext)
     # pre-allocate GCR table
@@ -227,8 +424,8 @@ function newton(
     end
     Ap = similar(p)
     while (k <= pSolver.pNewton.max_iter)
-        if (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-            return true, gcr_iter[1:(k-1)], error[1:k], unext
+        if (newton_err[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
+            return true, gcr_iter[1:(k-1)], newton_err[1:k], unext
         end
         if (pSolver.matrix_free)
             rGCR, dk = mfgcr(feval, Tinv, unext, p, Ap, pSolver.pGCR)
@@ -239,11 +436,12 @@ function newton(
             dk = Jf \ (-feval(unext))
         end
         unext = unext + dk
-        error[k+1] = norm(dk, Inf)
+        newton_err[k+1] = norm(dk, Inf)
         k = k + 1
     end
-    converged = (error[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
-    return converged, gcr_iter[1:(k-1)], error[1:k], unext
+    converged =
+        (newton_err[k] <= max(pSolver.pNewton.err_abs, pSolver.pNewton.err_rel * unorm))
+    return converged, gcr_iter[1:(k-1)], newton_err[1:k], unext
 end
 
 """

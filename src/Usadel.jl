@@ -8,8 +8,7 @@ using LinearAlgebra
 using SparseArrays
 using Trapz
 using Polynomials
-using SpecialFunctions
-using GenericLinearAlgebra
+using SparseIR
 
 # fundamental constants
 const kB = 1.381e-23 # J/K
@@ -21,6 +20,8 @@ include("numerics.jl")
 include("monien.jl")
 include("configuration.jl")
 include("usadelequations.jl")
+include("preconditioner.jl")
+include("solverutil.jl")
 include("solver.jl")
 
 export Material
@@ -35,25 +36,33 @@ export split_deltahat
 export split_uhat
 export generate_uhat!
 export solve_usadel_matsubara
-export solve_theta_realaxis
+export solve_usadel_realaxis
 export calculate_current
 
 # plotting methods (defined in ext/UsadelPlot.jl)
-function plot_f!() end
+function plot_f_uhat!() end
 function plot_def_f_theta() end
+function plot_def_f_chi() end
 function plot_def_f_delta() end
-function plot_def_f_sin_theta() end
-function plot_def_f_d2_theta() end
-function plot_def_f_sc_summand() end
-function plot_dos!() end
-function plot_iq!() end
-export plot_f!
+function plot_def_f_phi() end
+function plot_def_f_phase_diff() end
+function plot_def_f_dos() end
+function plot_def_f_pairpot() end
+function plot_def_f_matsubara_summand() end
+function plot_def_f_j_energy() end
+function plot_def_f_j_total() end
+function plot_jq!() end
+export plot_f_uhat!
 export plot_def_f_theta
+export plot_def_f_chi
 export plot_def_f_delta
-export plot_def_f_sin_theta
-export plot_def_f_d2_theta
-export plot_def_f_sc_summand
-export plot_dos!
-export plot_iq!
+export plot_def_f_phi
+export plot_def_f_phase_diff
+export plot_def_f_dos
+export plot_def_f_pairpot
+export plot_def_f_matsubara_summand
+export plot_def_f_j_energy
+export plot_def_f_j_total
+export plot_jq!
 
 end

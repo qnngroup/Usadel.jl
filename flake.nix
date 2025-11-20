@@ -12,9 +12,16 @@
         default = (pkgs.buildFHSEnv {
           name = "julia-shell";
           targetPkgs =
-            pkgs:
-            #(with pkgs; [ qt5.full pre-commit ]);
-            (with pkgs; [ pre-commit ]);
+            pkgs: (
+              with pkgs; [
+                julia
+                pre-commit
+                # from here: https://discourse.julialang.org/t/nixos-julia/128896
+                # gcc13
+                # libffi
+                # zlib
+              ]
+            );
           profile = ''
             export QT_QPA_PLATFORM=wayland
           '';

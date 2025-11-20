@@ -1,10 +1,15 @@
 using Usadel
 using FFTW
 using SpecialFunctions
+using SparseArrays
+using LinearAlgebra
 using Test
 
+# TODO add the following tests
+#  - check Newton method on toy problem
+#  - check MFGCR against Julia \ direct solve
+#  - check Jacobian_FD
 @testset verbose = true "numerics" begin
-    # TODO add tests
     # check Chebyshev roots grid<->coeff transforms
     @testset "chebyshev-extrema" begin
         N = 16
@@ -13,8 +18,7 @@ using Test
         p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
         p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT01, 1, flags = FFTW.ESTIMATE)
         for m = 0:(N-1)
-            d = zeros(N)
-            d[m+1] = 1
+            d = [zeros(m); 1; zeros(N - 1 - m)]
             Usadel.chebyshev_values!(d, p_c2g)
             # make sure the reverse transform gives the polynomials when
             # passed a delta function
@@ -24,27 +28,49 @@ using Test
             @test isapprox(d, [zeros(m); 1; zeros(N - 1 - m)])
         end
     end
-    # check ultraspherical differentiation/conversion matrices
+    # check ultraspherical differentiation, conversion, and multiplication matrices
     @testset "ultraspherical" begin
-        N = 16
+        N = 32
         x_n = Usadel.chebyshev_nodes(N)
+        # test differentiation/conversion operators
         # check derivative of e^x is e^x
         y_n = exp.(x_n)
         p_g2c = FFTW.plan_r2r!(x_n, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
         Usadel.chebyshev_coeffs!(y_n, p_g2c)
-        local S
-        for i = 1:5
-            if i == 1
-                S = Usadel.sconv(N, i - 1)
-            else
-                S = Usadel.sconv(N, i - 1) * S
-            end
-            @test isapprox(S \ (Usadel.diff(N, i) * y_n), y_n)
-        end
+        S = sparse(1.0I, N, N)
         # check d^n of e^x is e^x
+        for i = 1:5
+            S = Usadel.sconv(N, i - 1) * S
+            @test isapprox(Usadel.diff(N, i) * y_n, S * y_n)
+        end
+        # test multiplication/conversion operators
+        # generate random polynomial to multiply y_n by
+        y_n = 1 ./ (1 .+ x_n .^ 2)
+        yhat = y_n[:]
+        Usadel.chebyshev_coeffs!(yhat, p_g2c)
+        for m = 1:8
+            a_mon = rand(m)
+            a_n = zeros(N)
+            for i = 0:(m-1)
+                a_n += a_mon[i+1] * (x_n .^ i)
+            end
+            ahat = a_n[:]
+            phat = y_n .* a_n
+            Usadel.chebyshev_coeffs!(ahat, p_g2c)
+            Usadel.chebyshev_coeffs!(phat, p_g2c)
+            S = sparse(1.0I, N, N)
+            for lambda = 1:5
+                # should only need order m
+                M = Usadel.mult(ahat, m, lambda)
+                S = Usadel.sconv(N, lambda - 1) * S
+                @test isapprox(M * S * yhat, S * phat)
+            end
+        end
     end
     @testset "monien-general" begin
-        for b in [0.5, 1.0, 2.0]
+        # generate random a,b and test that Monien quadrature exactly
+        # approximates infinite sum for a random polynomial of degree 2N.
+        for b in [0.5; 1.0; 2.0; 0.5 .^ rand(2:5, 20)]
             a = b
             while a <= 1
                 a += 1
@@ -66,6 +92,4 @@ using Test
             end
         end
     end
-    # check Newton method on toy problem
-    # check MFGCR against Julia \ direct solve
 end

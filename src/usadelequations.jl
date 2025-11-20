@@ -1,11 +1,27 @@
 """
-    @inline function size_delta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
+    @inline function size_order_param(pSolver::SolverParameters, pStackup::StackupParameters)::Int
 
-Function to determine size of `Delta` unknown vector with configuration `pSolver` and
-`pStackup`.
+Function to determine combined size of ``\\Delta`` and ``\\varphi`` unknown vectors with
+configuration `pSolver` and `pStackup`.
 """
-@inline function size_delta(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid
+@inline function size_order_param(
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Int
+    return (pStackup.jdir == :inplane ? 1 : 2) * pSolver.N_grid
+end
+
+"""
+    @inline function size_greens_func(pSolver::SolverParameters, pStackup::StackupParameters)::Int
+
+Function to determine combined size of ``\\Theta`` and ``\\chi`` unknown vectors with
+configuration `pSolver` and `pStackup`.
+"""
+@inline function size_greens_func(
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Int
+    return (pStackup.jdir == :inplane ? 1 : 2) * pSolver.N_grid * pSolver.N_energy
 end
 
 """
@@ -15,31 +31,48 @@ Function to determine size of unknown vector with configuration `pSolver` and
 `pStackup`.
 """
 @inline function size_u(pSolver::SolverParameters, pStackup::StackupParameters)::Int
-    return pSolver.N_grid * (pStackup.num_layer * pSolver.N_energy) +
-           size_delta(pSolver, pStackup) * pStackup.num_S
+    return size_order_param(pSolver, pStackup) * pStackup.num_S +
+           size_greens_func(pSolver, pStackup) * pStackup.num_layer
 end
 
 """
     @inline function slice_delta(
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::UnitRange{Int64}
+    )::StepRange{Int64, Int64}
 
-Get indices for ``\\Delta``, to index into an unknown vector ``u`` or
+Get indices for ``|\\Delta|``, to index into an unknown vector ``u`` or
 ``\\hat{u}``.
 """
 @inline function slice_delta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::UnitRange{Int64}
-    return 1:(size_delta(pSolver, pStackup)*pStackup.num_S)
+)::StepRange{Int64,Int64}
+    step = pStackup.jdir == :inplane ? 1 : 2
+    return 1:step:(size_order_param(pSolver, pStackup)*pStackup.num_S)
+end
+
+"""
+    @inline function slice_phi(
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::StepRange{Int64, Int64}
+
+Get indices for ``\\varphi``, to index into an unknown vector ``u`` or
+``\\hat{u}``.
+"""
+@inline function slice_phi(
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::StepRange{Int64,Int64}
+    return 2:2:(size_order_param(pSolver, pStackup)*pStackup.num_S)
 end
 
 """
     @inline function slice_theta(
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::UnitRange{Int64}
+    )::StepRange{Int64, Int64}
 
 Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
 ``\\hat{u}``.
@@ -47,38 +80,65 @@ Get indices for ``\\Theta``, to index into an unknown vector ``u`` or
 @inline function slice_theta(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::UnitRange{Int64}
-    return ((size_delta(pSolver, pStackup)*pStackup.num_S)+1):size_u(pSolver, pStackup)
+)::StepRange{Int64,Int64}
+    step = pStackup.jdir == :inplane ? 1 : 2
+    return (size_order_param(pSolver, pStackup)*pStackup.num_S+1):step:size_u(
+        pSolver,
+        pStackup,
+    )
 end
 
 """
-    @inline function slice_delta_layer(
+    @inline function slice_chi(
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::StepRange{Int64, Int64}
+
+Get indices for ``\\chi``, to index into an unknown vector ``u`` or
+``\\hat{u}``.
+"""
+@inline function slice_chi(
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::StepRange{Int64,Int64}
+    return (size_order_param(pSolver, pStackup)*pStackup.num_S+2):2:size_u(
+        pSolver,
+        pStackup,
+    )
+end
+
+"""
+    @inline function slice_order_param_layer(
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         layer::Int64
     )::UnitRange{Int64}
 
-Get indices for selecting a specific layer of a ``\\Delta`` vector
+Get indices for selecting a specific layer of a ``\\Delta`` or ``\\varphi`` vector
 """
-@inline function slice_delta_layer(
+@inline function slice_order_param_layer(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     layer::Int64,
 )::UnitRange{Int64}
-    offset = (sum(1 .- pStackup.is_N[1:layer]) - 1) * size_delta(pSolver, pStackup) + 1
-    return offset:(offset-1+size_delta(pSolver, pStackup))
+    step = pStackup.jdir == :inplane ? 1 : 2
+    offset =
+        (sum(1 .- pStackup.is_N[1:layer]) - 1) *
+        div(size_order_param(pSolver, pStackup), step) + 1
+    return offset:(offset-1+div(size_order_param(pSolver, pStackup), step))
 end
 
 """
-    @inline function slice_theta_ne(
+    @inline function slice_greens_func_energy(
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         ne::Int64
     )::UnitRange{Int64}
 
-Get indices for selecting a specific ``\\Theta_e`` out of a ``\\Theta`` vector
+Get indices for selecting a specific ``\\Theta_e`` or ``\\chi_e`` out of a
+``\\Theta`` or ``\\chi`` vector.
 """
-@inline function slice_theta_ne(
+@inline function slice_greens_func_energy(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     ne::Int64,
@@ -88,14 +148,15 @@ Get indices for selecting a specific ``\\Theta_e`` out of a ``\\Theta`` vector
 end
 
 """
-    @inline function slice_theta_layer(
+    @inline function slice_greens_func_layer(
         pSolver::SolverParameters,
         layer::Int64
-    )::UnitRange{Int64}
+    )::StepRange{Int64, Int64}
 
-Get indices for selecting a specific layer of a ``\\Theta_e`` vector
+Get indices for selecting a specific layer of a
+``\\Theta_e`` or ``\\chi_e`` vector.
 """
-@inline function slice_theta_layer(
+@inline function slice_greens_func_layer(
     pSolver::SolverParameters,
     layer::Int64,
 )::UnitRange{Int64}
@@ -104,515 +165,537 @@ Get indices for selecting a specific layer of a ``\\Theta_e`` vector
 end
 
 """
-    function split_thetahat(
-        thetahat::Vector{<:Number},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Array{<:Number}
+    @inline function _int_tn_transparency(Z::Float64)::Float64
 
-Convert vector ``\\hat{\\Theta}`` into an array of ``\\Theta`` (a vector for
-each layer).
+Analytically computes the integral:
+``\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+Z^2}``
+
+Uses closed form in terms of ``\\coth^{-1}`` when ``Z`` is not too large or too small.
+Uses two different Taylor expansions for ``Z \\gg 1`` and ``Z \\ll 1``.
 """
-function split_thetahat(
-    thetahat::Vector{<:Number},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Array{<:Number}
-    theta =
-        Array{eltype(thetahat)}(undef, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
-    theta_layer = Vector{eltype(thetahat)}(undef, pSolver.N_grid)
-    for ne = 1:pSolver.N_energy
-        ne_slice = slice_theta_ne(pSolver, pStackup, ne)
-        for layer = 1:pStackup.num_layer
-            theta_layer = thetahat[ne_slice[slice_theta_layer(pSolver, layer)]]
-            if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.dct_c2g)
-            end
-            theta[:, ne, layer] = theta_layer
-        end
+@inline function _int_tn_transparency(Z::Number)::Number
+    if (1e-4 < abs(Z)) & (abs(Z) < 1e4)
+        # closed form of integral cos(phi)^3/(cos(phi)^2+alpha^2)
+        return 2 - 2 * Z * acoth(sqrt(Z^2 + 1)) / sqrt(1 + Z^(-2))
+    elseif abs(Z) < 1
+        # taylor series expansion for small Z
+        # Z^2*acoth(sqrt(1+Z^2)) -> log(2/Z)*Z^2 + Z^4/4 + O(Z^6)
+        return 2 - 2 * (log(2 / Z) * Z^2 + (Z^4) / 4) / sqrt(1 + Z^2)
+    else
+        # taylor series expansion for large Z
+        # Z^2*acoth(sqrt(1+Z^2)) -> sum(Z^2 / (2n + 1) / (1 + Z^2)^(n+1/2), n>=0)
+        # just taking first terms
+        # Z^2*acoth(sqrt(1+Z^2)) ->
+        #   Z^2/sqrt(1 + Z^2) + Z^2/(3(1 + Z^2)^(3/2)) + Z^2/(5(1 + Z^2)^(5/2))
+        return 2 / (1 + Z^2) - 2Z^2 / (3 * (1 + Z^2)^2) - 2Z^2 / (5 * (1 + Z^2)^3)
     end
-    return theta
 end
 
 """
-    function split_delta(
-        delta::Vector{Float64},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Array{Float64}
-
-Convert vector ``\\hat{\\Delta}`` into an array of ``\\Delta`` (a vector for
-each layer).
-"""
-function split_delta(
-    delta::Vector{Float64},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Array{Float64}
-    delta_arr = Array{Float64}(undef, size_delta(pSolver, pStackup), pStackup.num_layer)
-    delta_layer = Vector{Float64}(undef, size_delta(pSolver, pStackup))
-    for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            delta_layer = zeros(size_delta(pSolver, pStackup))
-        else
-            delta_layer = delta[slice_delta_layer(pSolver, pStackup, layer)]
-        end
-        delta_arr[:, layer] = delta_layer
-    end
-    return delta_arr
-end
-
-"""
-    function split_uhat(
-        uhat::Vector{<:Number},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Tuple{Array{Float64},Array{<:Number}}
-
-Convert unknown vector ``\\hat{u}`` into arrays of ``\\Delta`` and ``\\Theta``.
-"""
-function split_uhat(
-    uhat::Vector{<:Number},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Tuple{Array{Float64},Array{<:Number}}
-    delta = split_delta(uhat[slice_delta(pSolver, pStackup)], pSolver, pStackup)
-    theta = split_thetahat(uhat[slice_theta(pSolver, pStackup)], pSolver, pStackup)
-    return delta, theta
-end
-
-"""
-    function generate_uhat!(
-        delta::Array{<:Number},
-        theta::Array{<:Number},
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-    )::Vector{<:Number}
-
-Use arrays of ``\\Theta(x)`` and ``\\Delta(x)`` to construct an unknown vector
-``\\hat{u}``. Spatial discretization must be on a Chebyshev extrema grid if
-`pSolver.use_spectral` is `true`.
-"""
-function generate_uhat!(
-    delta::Array{<:Number},
-    theta::Array{<:Number},
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-)::Vector{<:Number}
-    uhat = Vector{eltype(theta)}(undef, size_u(pSolver, pStackup))
-    layer_index = 0
-    for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            continue
-        end
-        layer_index += 1
-        delta_slice = delta[:, layer_index]
-        uhat[slice_delta(pSolver, pStackup)[slice_delta_layer(pSolver, pStackup, layer)]] =
-            delta_slice
-    end
-    for layer = 1:pStackup.num_layer
-        for ne = 1:pSolver.N_energy
-            theta_slice = theta[((ne-1)*pSolver.N_grid+1):(ne*pSolver.N_grid), layer]
-            if (pSolver.use_spectral)
-                chebyshev_coeffs!(theta_slice, pSolver.dct_g2c)
-            end
-            uhat[slice_theta(pSolver, pStackup)[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
-                pSolver,
-                layer,
-            )]]] = theta_slice
-        end
-    end
-    return uhat
-end
-
-"""
-    @inline function _tanaka_nazarov_I_avg(
-        theta_left::Number
-        theta_right::Number,
+    @inline function tanaka_nazarov_I_avg(
+        theta::Vector{<:Number},
+        chi::Vector{<:Number},
         Z::Float64,
-        N_angle::Int,
     )::Number
 
-Computes angle-averaged current for Tanaka Nazarov boundary conditions.
-
+Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
+See also [bc\\_transparency](@ref) and [\\_int\\_tn\\_transparency](@ref). Note that
+this is not the usual definition of the matrix current ``I`` used in the
+literature, and instead is a real-valued integral that appears in both the
+real and imaginary components of the full Tanaka-Nazarov boundary condition.
 """
-@inline function _tanaka_nazarov_I_avg(
-    theta_left::Number,
-    theta_right::Number,
+@inline function tanaka_nazarov_I_avg(
+    theta::Vector{<:Number},
+    chi::Vector{<:Number},
     Z::Float64,
-    N_angle::Int,
 )::Number
-    # First compute denominator (average of transmission sigma_N(phi))
-    sigma_avg = 0
-    # Because integrand is periodic, trapezoidal rule is same
-    # as a weighted sum of all terms
-    # Original presentation of TN boundary conditions uses cos(phi) for phi
-    # from -pi/2 to pi/2. Here we do change of variables resulting in sin(phi)
-    # for phi from 0 to pi.
-    for phi_i = 1:N_angle
-        sin_phi = sin((phi_i - 1) * pi / (N_angle - 1))
-        if sin_phi != 0
-            sigma_avg += sin_phi^3 / (sin_phi^2 + Z^2)
-        end
+    # first scaling of sigma due to quasiparticle/pair density
+    beta = 1 + prod(cos.(theta)) + cos(chi[2] - chi[1]) * prod(sin.(theta))
+    # what if beta = 2?
+    if abs(beta) >= 2
+        ans = 2 / (3 * Z^2 * _int_tn_transparency(Z))
+    else
+        ans =
+            1 / (2 - beta) * _int_tn_transparency(sqrt(2 / (2 - beta)) * Z) /
+            _int_tn_transparency(Z)
     end
-    sigma_avg /= N_angle
-    # now compute numerator (weigthed average of current)
-    I_avg = 0
-    for phi_i = 1:N_angle
-        sin_phi = sin((phi_i - 1) * pi / (N_angle - 1))
-        if sin_phi != 0
-            sigma_phi = sin_phi^2 / (sin_phi^2 + Z^2)
-            I_avg +=
-                sin_phi * 2 * sigma_phi * sin(theta_left - theta_right) /
-                (2 - sigma_phi * (1 - cos(theta_left - theta_right)))
-        end
-    end
-    # divide out by denominator
-    I_avg /= N_angle * sigma_avg
-    return I_avg
+    return ans
 end
 
 """
-    @inline function f_theta_ultraspherical!(
-        uhat_theta::AbstractVector{<:Number},
-        delta::Array{Float64},
-        ne::Int,
-        q::Float64,
-        t::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-        f::Vector{<:Number},
-        temp1::Vector{<:Number},
-        temp2::Vector{<:Number},
-    )::Nothing
-
-Applies ``\\hat{\\Theta}`` differential equation using ultraspherical
-discretization.
-"""
-@inline function f_theta_ultraspherical!(
-    uhat_theta::AbstractVector{<:Number},
-    delta::Array{Float64},
-    ne::Int,
-    q::Float64,
-    t::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-    f::Vector{<:Number},
-    temp1::Vector{<:Number},
-    temp2::Vector{<:Number},
-)::Nothing
-    # energy term
-    omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-    E = pSolver.complex_theta ? -1im * pSolver.energies[ne] : omega_n
-    # get theta_n/theta_s
-    for layer = 1:pStackup.num_layer
-        l = pStackup.l[layer]
-        Dr = pStackup.Dr[layer]
-        # nonlinear term
-        temp1 = uhat_theta[slice_theta_layer(pSolver, layer)]
-        chebyshev_values!(temp1, pSolver.dct_c2g)
-        for nx = 1:pSolver.N_grid
-            temp2[nx] =
-                (((l / 2)^2) / Dr) * (
-                    2 * delta[nx, layer] * cos(temp1[nx]) -
-                    sin(temp1[nx]) * (2 * E + (Dr * q^2) * cos(temp1[nx]))
-                )
-        end
-        # convert to ultraspherical coefficients
-        chebyshev_coeffs!(temp2, pSolver.dct_g2c)
-        temp1 = pSolver.S1S0 * temp2
-        # add diffusive term
-        temp2 = (pSolver.D2 * uhat_theta[slice_theta_layer(pSolver, layer)])
-        temp2 += temp1
-        # boundary conditions
-        temp1 = uhat_theta[slice_theta_layer(pSolver, layer)]
-        if layer == 1
-            # Neumann BC with vacuum
-            temp2[end-1] = pSolver.neumann[1]' * temp1
-        else
-            # Neumann current conservation BC
-            dtheta_right = pSolver.neumann[1]' * temp1 # slice_theta_layer(pSolver, layer)
-            dtheta_left =
-                pSolver.neumann[2]' * uhat_theta[slice_theta_layer(pSolver, layer - 1)]
-            temp2[end-1] =
-                (pStackup.Dr[layer] * pStackup.Nr[layer] / pStackup.l[layer]) *
-                dtheta_right -
-                (pStackup.Dr[layer-1] * pStackup.Nr[layer-1] / pStackup.l[layer-1]) *
-                dtheta_left
-        end
-        if layer == pStackup.num_layer
-            # Neumann BC with vacuum
-            temp2[end] = pSolver.neumann[2]' * temp1
-        else
-            # Neumann/Dirichlet current continuity BC (Tanaka Nazarov)
-            dtheta_right =
-                pSolver.neumann[1]' * uhat_theta[slice_theta_layer(pSolver, layer + 1)]
-            theta_left =
-                pSolver.dirichlet[2]' * uhat_theta[slice_theta_layer(pSolver, layer)]
-            theta_right =
-                pSolver.dirichlet[1]' * uhat_theta[slice_theta_layer(pSolver, layer + 1)]
-            gamma_l = (pStackup.gamma[layer] / 2) * 2 / pStackup.l[layer+1]
-            if gamma_l == 0
-                temp2[end] = _tanaka_nazarov_I_avg(
-                    theta_left,
-                    theta_right,
-                    pStackup.Z[layer],
-                    pSolver.N_angle,
-                )
-            else
-                # scale by 1/sqrt(gamma) to improve condition number
-                temp2[end] =
-                    _tanaka_nazarov_I_avg(
-                        theta_left,
-                        theta_right,
-                        pStackup.Z[layer],
-                        pSolver.N_angle,
-                    ) / sqrt(gamma_l) + sqrt(gamma_l) * dtheta_right
-            end
-            # scale by E (omega_n or -i*omega) to improve condition number
-            temp2[end] *= abs(E)
-        end
-        f[slice_theta_layer(pSolver, layer)] = temp2
-    end
-    nothing
-end
-
-"""
-    @inline function f_theta_finitediff!(
-        u_theta::AbstractVector{<:Number},
-        delta::Array{Float64},
-        ne::Int,
-        q::Float64,
-        t::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
-        f::Vector{<:Number},
-    )::Nothing
-
-Applies ``\\hat{\\Theta}`` differential equation using 2nd-order finite
-difference discretization.
-"""
-@inline function f_theta_finitediff!(
-    u_theta::AbstractVector{<:Number},
-    delta::Array{Float64},
-    ne::Int,
-    q::Float64,
-    t::Float64,
-    pSolver::SolverParameters,
-    pStackup::StackupParameters,
-    f::Vector{<:Number},
-)::Nothing
-    # energy term
-    omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-    E = pSolver.complex_theta ? -1im * pSolver.energies[ne] : omega_n
-    # get theta_n/theta_s
-    for layer = 1:pStackup.num_layer
-        @views theta = u_theta[slice_theta_layer(pSolver, layer)]
-        l = pStackup.l[layer]
-        Dr = pStackup.Dr[layer]
-        for nx = 2:(pSolver.N_grid-1)
-            f[slice_theta_layer(pSolver, layer)[nx]] =
-                (-2.0 * theta[nx] + theta[nx-1] + theta[nx+1]) *
-                ((pSolver.N_grid - 1.0) / l)^2.0 +
-                (1.0 / Dr) * (
-                    2.0 * delta[nx, layer] * cos(theta[nx]) -
-                    sin(theta[nx]) * (2 * E + (Dr * q^2) * cos(theta[nx]))
-                )
-        end
-        if layer == 1
-            # Neumann BC with vacuum (forward/backward difference, 1/N^2 accuracy)
-            # https://en.wikipedia.org/wiki/Finite_difference_coefficient
-            f[slice_theta_layer(pSolver, layer)[1]] =
-                -3 * theta[1] + 4 * theta[2] - theta[3]
-        else
-            # Neumann current conservation BC (1/N^2 accuracy)
-            dtheta_right =
-                -3 * u_theta[slice_theta_layer(pSolver, layer)[1]] +
-                4 * u_theta[slice_theta_layer(pSolver, layer)[2]] -
-                u_theta[slice_theta_layer(pSolver, layer)[3]]
-            dtheta_left =
-                3 * u_theta[slice_theta_layer(pSolver, layer - 1)[end]] -
-                4 * u_theta[slice_theta_layer(pSolver, layer - 1)[end-1]] +
-                u_theta[slice_theta_layer(pSolver, layer - 1)[end-2]]
-            f[slice_theta_layer(pSolver, layer)[1]] =
-                (
-                    pStackup.l[layer-1] / pStackup.l[layer] * pStackup.Dr[layer] /
-                    pStackup.Dr[layer-1] * pStackup.Nr[layer] / pStackup.Nr[layer-1]
-                ) * dtheta_right - dtheta_left
-        end
-        if layer == pStackup.num_layer
-            # Neumann BC with vacuum (forward/backward difference, 1/N^2 accuracy)
-            # https://en.wikipedia.org/wiki/Finite_difference_coefficient
-            dtheta = 3 * theta[end] - 4 * theta[end-1] + theta[end-2]
-            f[slice_theta_layer(pSolver, layer)[end]] = dtheta
-        else
-            # Neumann/Dirichlet current continuity BC (1/N^2 accuracy)
-            dtheta_right =
-                -1.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[1]] +
-                2 * u_theta[slice_theta_layer(pSolver, layer + 1)[2]] -
-                0.5 * u_theta[slice_theta_layer(pSolver, layer + 1)[3]]
-            theta_left = u_theta[slice_theta_layer(pSolver, layer)[end]]
-            theta_right = u_theta[slice_theta_layer(pSolver, layer + 1)[1]]
-            gamma_l =
-                (pStackup.gamma[layer] / 2) * (pSolver.N_grid - 1.0) / pStackup.l[layer+1]
-            if gamma_l == 0
-                f[slice_theta_layer(pSolver, layer)[end]] = _tanaka_nazarov_I_avg(
-                    theta_left,
-                    theta_right,
-                    pStackup.Z[layer],
-                    pSolver.N_angle,
-                )
-            else
-                # scale by 1/sqrt(gamma) to improve condition number
-                f[slice_theta_layer(pSolver, layer)[end]] =
-                    _tanaka_nazarov_I_avg(
-                        theta_left,
-                        theta_right,
-                        pStackup.Z[layer],
-                        pSolver.N_angle,
-                    ) / sqrt(gamma_l) + sqrt(gamma_l) * dtheta_right
-            end
-            # scale by E (omega_n or -i*omega) to improve condition number
-            f[slice_theta_layer(pSolver, layer)[end]] *= abs(E)
-        end
-    end
-    nothing
-end
-
-"""
-    function f_theta(
-        uhat_theta::Vector{Float64},
-        uhat_delta::Vector{Float64},
-        q::Float64,
-        t::Float64,
-        pSolver::SolverParameters,
-        pStackup::StackupParameters,
+    @inline function bc_current_conservation(
+        sigma::Vector{Float64},
+        dtheta::Vector{<:Number},
+        theta::Vector{<:Number},
+        dchi::Vector{<:Number},
+        chi::Vector{<:Number},
     )::Vector{<:Number}
 
-Applies ``\\hat{\\Theta}`` differential equation with Matsubara formalism, using
-discretization set by `pSolver.use_spectral`. Inlines
-[f\\_theta\\_ultraspherical!](@ref) or [f\\_theta\\_finitediff\\!](@ref) to actually
-implement the function.
+Computes current conservation boundary condition.
 
-``D\\partial_x^2\\Theta - (2\\omega_n + Dq^2\\cos\\Theta)\\sin\\Theta + 2\\Delta\\cos\\Theta``
+``\\sigma_1\\hat G_1\\partial_x \\hat G_1 = \\sigma_2\\hat G_2\\partial_x\\hat G_2``
 """
-function f_theta(
-    uhat_theta::Vector{Float64},
-    uhat_delta::Vector{Float64},
-    q::Float64,
-    t::Float64,
+@inline function bc_current_conservation(
+    sigma::Vector{Float64},
+    dtheta::Vector{<:Number},
+    theta::Vector{<:Number},
+    dchi::Vector{<:Number},
+    chi::Vector{<:Number},
+)::Vector{<:Number}
+    result = zeros(eltype(theta), 2)
+    # loop over either side of the boundary
+    for i = 1:2
+        result[1] +=
+            (-1)^(i + 1) *
+            sigma[i] *
+            (
+                cos(chi[i]) * dtheta[i] -
+                sin(chi[i]) * sin(theta[i]) * cos(theta[i]) * dchi[i]
+            )
+        result[2] +=
+            (-1)^(i + 1) *
+            sigma[i] *
+            (
+                sin(chi[i]) * dtheta[i] +
+                cos(chi[i]) * sin(theta[i]) * cos(theta[i]) * dchi[i]
+            )
+    end
+    return result
+end
+
+"""
+    @inline function bc_transparency(
+        gamma::Float64,
+        dtheta::Vector{<:Number},
+        theta::Vector{<:Number},
+        dchi::Vector{<:Number},
+        chi::Vector{<:Number},
+        Z::Float64,
+        pSolver::SolverParameters,
+    )::Vector{<:Number}
+
+Computes boundary condition for drop in pair amplitude due to current
+across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
+
+``\\gamma\\xi_c\\hat G_1\\partial_x\\hat G_1 = \\langle \\hat I \\rangle``
+"""
+@inline function bc_transparency(
+    gamma::Float64,
+    dtheta::Vector{<:Number},
+    theta::Vector{<:Number},
+    dchi::Vector{<:Number},
+    chi::Vector{<:Number},
+    Z::Float64,
+    pSolver::SolverParameters,
+)::Vector{<:Number}
+    result = zeros(eltype(theta), 2)
+    Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
+    result[1] =
+        cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
+    result[1] = gamma * dtheta[1] - result[1] * Iavg
+    result[2] =
+        gamma * sin(theta[1]) * dchi[1] - sin(chi[2] - chi[1]) * sin(theta[2]) * Iavg
+    return result
+end
+
+"""
+    @inline function get_boundary_variables(
+        uhat::Vector{<:Number},
+        s_theta_energy::StepRange{Int64,Int64},
+        s_chi_energy::StepRange{Int64,Int64},
+        layer::Int64,
+        side::Symbol,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Tuple{Vector{<:Number},Vector{<:Number},Vector{<:Number},Vector{<:Number}}
+"""
+@inline function get_boundary_variables(
+    uhat::Vector{<:Number},
+    s_theta_energy::StepRange{Int64,Int64},
+    s_chi_energy::StepRange{Int64,Int64},
+    layer::Int64,
+    side::Symbol,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Vector{<:Number}
-    # evaluates equations for updating theta, assuming a fixed delta
-    f = similar(uhat_theta)
-    f_ne = Vector{Float64}(undef, pSolver.N_grid * pStackup.num_layer)
-    theta = Vector{Float64}(undef, pSolver.N_grid)
-    if pSolver.use_spectral
-        temp2 = similar(theta)
-        temp1 = similar(theta)
-    end
-    delta = Array{Float64}(undef, size_delta(pSolver, pStackup), pStackup.num_layer)
-    for layer = 1:pStackup.num_layer
-        if pStackup.is_N[layer]
-            delta[:, layer] = zeros(size_delta(pSolver, pStackup))
-        else
-            @views delta[:, layer] =
-                uhat_delta[slice_delta(pSolver, pStackup)[slice_delta_layer(
-                    pSolver,
-                    pStackup,
-                    layer,
-                )]]
-
+)::Tuple{Vector{<:Number},Vector{<:Number},Vector{<:Number},Vector{<:Number}}
+    # theta, dtheta, chi, dchi
+    theta = zeros(eltype(uhat), 2)
+    dtheta = zeros(eltype(uhat), 2)
+    chi = zeros(eltype(uhat), 2)
+    dchi = zeros(eltype(uhat), 2)
+    layer_left = side == :left ? layer - 1 : layer
+    layer_right = side == :right ? layer + 1 : layer
+    if layer_left > 0
+        s_theta_left = s_theta_energy[slice_greens_func_layer(pSolver, layer_left)]
+        boundary_index = (isinf(pStackup.l[layer_left]) & (layer_left == 1)) ? 1 : 2
+        scale =
+            isinf(pStackup.l[layer_left]) ? (layer_left == 1 ? -2 : 2) :
+            (2 / pStackup.l[layer_left])
+        theta[1] = pSolver.dirichlet[boundary_index]' * uhat[s_theta_left]
+        dtheta[1] = scale * pSolver.neumann[boundary_index]' * uhat[s_theta_left]
+        if pStackup.jdir == :normal
+            s_chi_left = s_chi_energy[slice_greens_func_layer(pSolver, layer_left)]
+            chi[1] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_left]
+            dchi[1] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_left]
         end
+    end
+    if layer_right <= pStackup.num_layer
+        s_theta_right = s_theta_energy[slice_greens_func_layer(pSolver, layer_right)]
+        boundary_index = (isinf(pStackup.l[layer_right]) & (layer_right == 1)) ? 2 : 1
+        scale =
+            isinf(pStackup.l[layer_right]) ? (layer_right == 1 ? -2 : 2) :
+            (2 / pStackup.l[layer_right])
+        theta[2] = pSolver.dirichlet[boundary_index]' * uhat[s_theta_right]
+        dtheta[2] = scale * pSolver.neumann[boundary_index]' * uhat[s_theta_right]
+        if pStackup.jdir == :normal
+            s_chi_right = s_chi_energy[slice_greens_func_layer(pSolver, layer_right)]
+            chi[2] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_right]
+            dchi[2] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_right]
+        end
+    end
+    return theta, dtheta, chi, dchi
+end
+
+"""
+    @inline function get_qtilde(
+        uhat::Vector{Float64},
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Vector{Float64}
+
+Computes qtilde, the superfluid momentum at infinity for a semi-infinite contact.
+"""
+@inline function get_qtilde(
+    uhat::Vector{Float64},
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Vector{Float64}
+    s_delta = slice_delta(pSolver, pStackup)
+    s_phi = slice_phi(pSolver, pStackup)
+    # determine bulk phase evolution rate (qtilde) to conserve current
+    qtilde = zeros(2)
+    if pStackup.jdir == :normal
+        qtilde[1] = q
+        sum_left = 0
+        sum_right = 0
+        s_theta = slice_theta(pSolver, pStackup)
+        for ne = 1:(pSolver.N_energy)
+            # slices
+            s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+            s_theta_left = s_theta_energy[slice_greens_func_layer(pSolver, 1)]
+            s_theta_right =
+                s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
+            theta_left =
+                pSolver.dirichlet[isinf(pStackup.l[1]) ? 2 : 1]' * uhat[s_theta_left]
+            theta_right = pSolver.dirichlet[2]' * uhat[s_theta_right]
+            sum_left += pSolver.matsubara_weights[ne] * sin(theta_left)^2
+            sum_right += pSolver.matsubara_weights[ne] * sin(theta_right)^2
+        end
+        j_left = q * (pStackup.Nr[1] * pStackup.Dr[1] * sum_left)
+        qtilde[2] = j_left / (pStackup.Nr[end] * pStackup.Dr[end] * sum_right)
+    end
+    return qtilde
+end
+
+"""
+    @inline function f_diffusion!(
+        f::Vector{<:Number},
+        uhat::Vector{<:Number},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+        temp_f::Vector{<:Number},
+        temp_theta::Vector{<:Number},
+        temp_chi::Vector{<:Number},
+        temp_dchi::Vector{<:Number},
+    )::Nothing
+
+Applies ``\\hat{\\Theta}`` differential equation
+"""
+@inline function f_diffusion!(
+    f::Vector{<:Number},
+    uhat::Vector{<:Number},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+    temp_f::Vector{<:Number},
+    temp_theta::Vector{<:Number},
+    temp_chi::Vector{<:Number},
+    temp_dchi::Vector{<:Number},
+)::Nothing
+    # slices
+    s_delta = slice_delta(pSolver, pStackup)
+    s_theta = slice_theta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        s_phi = slice_phi(pSolver, pStackup)
+        s_chi = slice_chi(pSolver, pStackup)
     end
     for ne = 1:pSolver.N_energy
-        if pSolver.use_spectral
-            @views f_theta_ultraspherical!(
-                uhat_theta[slice_theta_ne(pSolver, pStackup, ne)],
-                delta,
-                ne,
-                q,
-                t,
-                pSolver,
-                pStackup,
-                f_ne,
-                temp2,
-                temp1,
-            )
-        else
-            @views f_theta_finitediff!(
-                uhat_theta[slice_theta_ne(pSolver, pStackup, ne)],
-                delta,
-                ne,
-                q,
-                t,
-                pSolver,
-                pStackup,
-                f_ne,
-            )
+        omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
+        E = pSolver.realaxis ? -1im * pSolver.energies[ne] : omega_n
+        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+        if pStackup.jdir == :normal
+            s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
         end
-        f[slice_theta_ne(pSolver, pStackup, ne)] = f_ne
+        for layer = 1:(pStackup.num_layer)
+            # slices
+            s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+            s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
+            if pStackup.jdir == :normal
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+                s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+            end
+            # finite contacts -> use standard affine coordinate remapping
+            # infinite contacts -> use rational chebyshev coordinate remapping
+            # for infinite contacts, first layer is flipped to go from -infty to 0
+            D2 =
+                isinf(pStackup.l[layer]) ? pSolver.D2rc :
+                (2 / pStackup.l[layer])^2 * pSolver.D2
+            D1 =
+                isinf(pStackup.l[layer]) ? ((layer == 1 ? -1 : 1) * pSolver.D1rc) :
+                (2 / pStackup.l[layer]) * pSolver.D1
+            # get variables on the grid for evaluating nonlinear terms
+            temp_theta = uhat[s_theta_layer]
+            chebyshev_values!(temp_theta, pSolver.dct_c2g)
+            if pStackup.jdir == :normal
+                # get chi and d/dz chi
+                temp_chi = uhat[s_chi_layer]
+                temp_dchi = pSolver.luS0 \ (D1 * temp_chi)
+                chebyshev_values!(temp_chi, pSolver.dct_c2g)
+                chebyshev_values!(temp_dchi, pSolver.dct_c2g)
+            end
+            # nonlinear term
+            for nx = 1:(pSolver.N_grid)
+                # inplane
+                # 2 * |Delta| * cos(Theta) - sin(Theta)*(2 * E + D * q^2 * cos(Theta))
+                # normal
+                # 2 * |Delta| * cos(Theta) * cos(phi - chi) - sin(Theta)*(2 * E + D * (d/dz chi)^2 * cos(Theta))
+                if pStackup.is_N[layer]
+                    temp_f[nx] = 0
+                else
+                    temp_f[nx] = 2 * uhat[s_delta_layer[nx]] * cos(temp_theta[nx])
+                    if pStackup.jdir == :normal
+                        temp_f[nx] *= cos(uhat[s_phi_layer[nx]] - temp_chi[nx])
+                    end
+                end
+                qx = pStackup.jdir == :normal ? temp_dchi[nx] : q
+                temp_f[nx] -=
+                    sin(temp_theta[nx]) *
+                    (2 * E + (pStackup.Dr[layer] * qx^2) * cos(temp_theta[nx]))
+            end
+            # convert to ultraspherical coefficients
+            chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+            temp_f = pSolver.S1S0 * temp_f
+            temp_theta = uhat[s_theta_layer]
+            # add diffusive term
+            temp_f += pStackup.Dr[layer] * (D2 * temp_theta)
+            f[s_theta_layer] = temp_f
+            # equation for chi (only for current flowing normal to interface)
+            if pStackup.jdir == :normal
+                # nonlinear diffusive term first
+                chebyshev_values!(temp_theta, pSolver.dct_c2g)
+                for nx = 1:(pSolver.N_grid)
+                    qx = temp_dchi[nx]
+                    temp_f[nx] = sin(temp_theta[nx])^2 * qx
+                end
+                chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                f[s_chi_layer] = pStackup.Dr[layer] * (pSolver.S1 * D1 * temp_f)
+                # nonlinear term
+                if !pStackup.is_N[layer]
+                    for nx = 1:(pSolver.N_grid)
+                        temp_f[nx] =
+                            2 *
+                            uhat[s_delta_layer[nx]] *
+                            sin(uhat[s_phi_layer[nx]] - temp_chi[nx]) *
+                            sin(temp_theta[nx])
+                    end
+                    chebyshev_coeffs!(temp_f, pSolver.dct_g2c)
+                    temp_f = pSolver.S1S0 * temp_f
+                    f[s_chi_layer] += temp_f
+                end
+                # condition
+                f[s_chi_layer] .*= abs(E)
+            end
+        end
     end
-    return f
+    return nothing
 end
 
 """
-    function f_theta_complex(
-        uhat_theta::Vector{ComplexF64},
-        delta::Array{Float64},
-        ne::Int,
-        q::Float64,
+    @inline function f_boundary_conditions!(
+        f::Vector{<:Number},
+        uhat::Vector{<:Number},
         t::Float64,
+        q::Float64,
+        qtilde::Vector{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::Vector{ComplexF64}
+        temp_f::Vector{<:Number},
+        temp_theta::Vector{<:Number},
+        temp_chi::Vector{<:Number},
+        temp_dchi::Vector{<:Number},
+    )::Nothing
 
-Applies ``\\hat{\\Theta}`` differential equation with quasiparticle energy
-formulation, using discretization set by `pSolver.use_spectral`. Inlines
-[f\\_theta\\_ultraspherical!](@ref) or [f\\_theta\\_finitediff\\!](@ref) to actually
-implement the function.
+Applies boundary conditions for ``\\hat{\\Theta}`` differential equation.
 
-``D\\partial_x^2\\Theta + (2iE - Dq^2\\cos\\Theta)\\sin\\Theta + 2\\Delta\\cos\\Theta``
+See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
 """
-function f_theta_complex(
-    uhat_theta::Vector{ComplexF64},
-    delta::Array{Float64},
-    ne::Int,
-    q::Float64,
+@inline function f_boundary_conditions!(
+    f::Vector{<:Number},
+    uhat::Vector{<:Number},
     t::Float64,
+    q::Float64,
+    qtilde::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Vector{ComplexF64}
-    f = similar(uhat_theta)
-    if pSolver.use_spectral
-        temp1 = Array{ComplexF64}(undef, pSolver.N_grid)
-        temp2 = similar(temp1)
-        f_theta_ultraspherical!(
-            uhat_theta,
-            delta,
-            ne,
-            q,
-            t,
-            pSolver,
-            pStackup,
-            f,
-            temp1,
-            temp2,
-        )
-    else
-        f_theta_finitediff!(uhat_theta, delta, ne, q, t, pSolver, pStackup, f)
+    temp_f::Vector{<:Number},
+    temp_theta::Vector{<:Number},
+    temp_chi::Vector{<:Number},
+    temp_dchi::Vector{<:Number},
+)::Nothing
+    # slices
+    s_theta = slice_theta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        s_chi = slice_chi(pSolver, pStackup)
     end
-    return f
+    for ne = 1:pSolver.N_energy
+        # Emag used for conditioning
+        Emag =
+            pSolver.realaxis ? pSolver.energies[ne] :
+            pi * t * (2 * pSolver.energies[ne] - 1)
+        s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+        if pStackup.jdir == :normal
+            s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+        end
+        for layer = 1:(pStackup.num_layer)
+            s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+            temp_theta = uhat[s_theta_layer]
+            ##############################
+            # vacuum boundary conditions
+            ##############################
+            if pStackup.jdir == :normal
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+                temp_chi = uhat[s_chi_layer]
+            end
+            if layer == 1
+                # left Neumann BC with vacuum
+                if !isinf(pStackup.l[layer])
+                    # note that we overwrite [end-1] here, but if !isinf(l) is true,
+                    # then this row of the matrix would actually only correspond to
+                    # nonlinear terms; the effect of the derivative is zero.
+                    f[s_theta_layer[pSolver.bc_idx[1]]] = pSolver.neumann[1]' * temp_theta
+                    if pStackup.jdir == :normal
+                        f[s_chi_layer[pSolver.bc_idx[1]]] =
+                            (2 / pStackup.l[layer]) * pSolver.neumann[1]' * temp_chi -
+                            qtilde[1]
+                    end
+                end
+                # if layer is infinite-thickness, no vacuum boundary condition
+            end
+            if layer == pStackup.num_layer
+                # right Neumann BC with vacuum
+                if !isinf(pStackup.l[layer])
+                    # if stackup is just a single layer, then use the final row(s)
+                    # for the Neumann condition(s)
+                    f[s_theta_layer[pSolver.bc_idx[pStackup.num_layer == 1 ? 2 : 1]]] =
+                        pSolver.neumann[2]' * temp_theta
+                    if pStackup.jdir == :normal
+                        f[s_chi_layer[pSolver.bc_idx[pStackup.num_layer == 1 ? 2 : 1]]] =
+                            pSolver.dirichlet[2]' * temp_chi
+                    end
+                end
+                # if layer is infinite-thickness, no vacuum boundary condition
+            end
+            #########################################
+            # interior boundary conditions
+            # current continuity, Tanaka Nazarov
+            #########################################
+            if pStackup.num_layer > 1
+                theta_left, dtheta_left, chi_left, dchi_left = get_boundary_variables(
+                    uhat,
+                    s_theta_energy,
+                    pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
+                    layer,
+                    :left,
+                    pSolver,
+                    pStackup,
+                )
+                theta_right, dtheta_right, chi_right, dchi_right = get_boundary_variables(
+                    uhat,
+                    s_theta_energy,
+                    pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
+                    layer,
+                    :right,
+                    pSolver,
+                    pStackup,
+                )
+                sigma = zeros(2)
+                sigma[1] = pStackup.Nr[layer] * pStackup.Dr[layer]
+                if layer + 1 <= pStackup.num_layer
+                    sigma[2] = pStackup.Nr[layer+1] * pStackup.Dr[layer+1]
+                end
+                if layer < pStackup.num_layer
+                    # enforce current continuity on right interface
+                    bc = bc_current_conservation(
+                        sigma,
+                        dtheta_right,
+                        theta_right,
+                        dchi_right,
+                        chi_right,
+                    )
+                    f[s_theta_layer[pSolver.bc_idx[2]]] = bc[1] * Emag
+                    if pStackup.jdir == :normal
+                        f[s_chi_layer[pSolver.bc_idx[2]]] = bc[2] * Emag
+                    end
+                end
+                if layer > 1
+                    # enforce transparency on left interface
+                    gamma =
+                        pStackup.Nr[layer-1] *
+                        pStackup.Dr[layer-1] *
+                        pStackup.gamma[layer-1] / 2
+                    bc = bc_transparency(
+                        # gamma, dtheta, theta, dchi, chi, Z, pSolver,
+                        gamma,
+                        dtheta_left,
+                        theta_left,
+                        dchi_left,
+                        chi_left,
+                        pStackup.Z[layer-1],
+                        pSolver,
+                    )
+                    # normally, we put the transparency condition on the second to last row,
+                    # but for the final layer, we put the vacuum condition on the second-to-last
+                    # row in case it's not required (e.g. in the case of Rational Chebyshev basis
+                    # for the semi-infinite interval).
+                    bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
+                    f[s_theta_layer[bc_idx]] = bc[1] * Emag
+                    if pStackup.jdir == :normal
+                        f[s_chi_layer[bc_idx]] = bc[2] * Emag
+                    end
+                end
+            end
+        end
+    end
+    return nothing
 end
 
 """
-    function f_delta(
-        uhat_delta::Vector{Float64},
-        uhat_theta::Vector{Float64},
+    function f_self_consistency!(
+        f::Vector{Float64},
+        uhat::Vector{Float64},
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
+        temp_f::Vector{Float64},
+        temp_theta::Vector{Float64},
+        temp_chi::Vector{Float64},
+        temp_sum::Vector{Float64},
     )::Vector{Float64}
 
 Applies Matsubara gap self-consistency equation, using discretization set by
@@ -620,110 +703,290 @@ Applies Matsubara gap self-consistency equation, using discretization set by
 
 ``\\Delta\\log\\frac{T}{T_{\\rm c0}} - 2\\pi T\\sum_{\\omega}\\left(\\sin\\Theta - \\frac{\\Delta}{\\omega}\\right)``
 """
-function f_delta(
-    uhat_delta::Vector{Float64},
-    uhat_theta::Vector{Float64},
-    q::Float64,
+function f_self_consistency!(
+    f::Vector{Float64},
+    uhat::Vector{Float64},
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Vector{Float64}
-    # evaluate self-consistency equation for updating delta, assuming a fixed theta
-    f = similar(uhat_delta)
-    summand = Array{Float64}(
-        undef,
-        size_delta(pSolver, pStackup),
-        pSolver.N_energy,
-        pStackup.num_S,
-    )
-    total = Array{Float64}(undef, size_delta(pSolver, pStackup), pStackup.num_S)
-    theta_layer = Vector{Float64}(undef, pSolver.N_grid)
-    delta_layer = Vector{Float64}(undef, size_delta(pSolver, pStackup))
-    for ne = 1:pSolver.N_energy
-        omega_n = t * pi * (2 * pSolver.energies[ne] - 1)
-        layer_index = 0
-        for layer = 1:pStackup.num_layer
-            if pStackup.is_N[layer]
-                continue
-            end
-            layer_index += 1
-            theta_layer =
-                uhat_theta[slice_theta_ne(pSolver, pStackup, ne)[slice_theta_layer(
-                    pSolver,
-                    layer,
-                )]]
-            delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
-            if (pSolver.use_spectral)
-                chebyshev_values!(theta_layer, pSolver.dct_c2g)
-            end
-            for nx = 1:size_delta(pSolver, pStackup)
-                summand[nx, ne, layer_index] =
-                    sin(theta_layer[nx]) - delta_layer[nx] / omega_n
-            end
+    temp_f::Vector{Float64},
+    temp_theta::Vector{Float64},
+    temp_chi::Vector{Float64},
+    temp_sum::Vector{Float64},
+)::Nothing
+    # slices
+    s_delta = slice_delta(pSolver, pStackup)
+    s_theta = slice_theta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        s_phi = slice_phi(pSolver, pStackup)
+        s_chi = slice_chi(pSolver, pStackup)
+    end
+    f[s_delta] .= 0
+    if pStackup.jdir == :normal
+        f[s_phi] .= 0
+    end
+    if pSolver.sum_type == :sparseir
+        if pStackup.jdir == :normal
+            summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy, 2)
+        else
+            summand = Array{Float64}(undef, pSolver.N_grid, pSolver.N_energy)
         end
     end
-    # compute sum
-    for nx = 1:size_delta(pSolver, pStackup)
-        total[nx, :] .= 0
-        for ne = 1:pSolver.N_energy
-            for layer = 1:pStackup.num_S
-                total[nx, layer] += pSolver.matsubara_weights[ne] * summand[nx, ne, layer]
-            end
-        end
-    end
-    layer_index = 0
-    for layer = 1:pStackup.num_layer
+    for layer = 1:(pStackup.num_layer)
         if pStackup.is_N[layer]
             continue
         end
-        layer_index += 1
-        delta_layer = uhat_delta[slice_delta_layer(pSolver, pStackup, layer)]
-        f[slice_delta_layer(pSolver, pStackup, layer)] =
-            log(t / pStackup.Tr[layer]) .* delta_layer -
-            (2.0 * pi * t) .* total[:, layer_index]
+        s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
+        if pStackup.jdir == :normal
+            s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+        end
+        for ne = 1:(pSolver.N_energy)
+            omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
+            s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+            if pStackup.jdir == :normal
+                s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+            end
+            # slices
+            s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+            if pStackup.jdir == :normal
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+            end
+            # temp vars
+            temp_theta = uhat[s_theta_layer]
+            chebyshev_values!(temp_theta, pSolver.dct_c2g)
+            if pStackup.jdir == :normal
+                # get chi
+                temp_chi = uhat[s_chi_layer]
+                chebyshev_values!(temp_chi, pSolver.dct_c2g)
+            end
+            for nx = 1:(pSolver.N_grid)
+                if pSolver.sum_type == :sparseir
+                    if pStackup.jdir == :normal
+                        summand[nx, ne, 1] =
+                            uhat[s_delta_layer[nx]] / omega_n -
+                            sin(temp_theta[nx]) * cos(temp_chi[nx] - uhat[s_phi_layer[nx]])
+                        summand[nx, ne, 2] =
+                            sin(temp_theta[nx]) * sin(temp_chi[nx] - uhat[s_phi_layer[nx]])
+                    else
+                        summand[nx, ne] =
+                            uhat[s_delta_layer[nx]] / omega_n - sin(temp_theta[nx])
+                    end
+                else
+                    if pStackup.jdir == :normal
+                        f[s_delta_layer[nx]] +=
+                            pSolver.matsubara_weights[ne] * (
+                                uhat[s_delta_layer[nx]] / omega_n -
+                                sin(temp_theta[nx]) *
+                                cos(temp_chi[nx] - uhat[s_phi_layer[nx]])
+                            )
+                        f[s_phi_layer[nx]] +=
+                            pSolver.matsubara_weights[ne] *
+                            sin(temp_theta[nx]) *
+                            sin(temp_chi[nx] - uhat[s_phi_layer[nx]])
+                    else
+                        f[s_delta_layer[nx]] +=
+                            pSolver.matsubara_weights[ne] *
+                            (uhat[s_delta_layer[nx]] / omega_n - sin(temp_theta[nx]))
+                    end
+                end
+            end
+        end
+        if pSolver.sum_type == :sparseir
+            for nx = 1:(pSolver.N_grid)
+                if pStackup.jdir == :normal
+                    f[s_delta_layer[nx]] = real(
+                        SparseIR.fit(pSolver.matsubara_sampling, summand[nx, :, 1])' *
+                        pSolver.matsubara_weights,
+                    )
+                    f[s_phi_layer[nx]] = real(
+                        SparseIR.fit(pSolver.matsubara_sampling, summand[nx, :, 2])' *
+                        pSolver.matsubara_weights,
+                    )
+                else
+                    f[s_delta_layer[nx]] = real(
+                        SparseIR.fit(pSolver.matsubara_sampling, summand[nx, :])' *
+                        pSolver.matsubara_weights,
+                    )
+                end
+            end
+        end
     end
-    return f
+    for layer = 1:(pStackup.num_layer)
+        if pStackup.is_N[layer]
+            continue
+        end
+        s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
+        for nx = 1:(pSolver.N_grid)
+            f[s_delta_layer[nx]] *= 2 * pi * t
+            f[s_delta_layer[nx]] += uhat[s_delta_layer[nx]] * log(t / pStackup.Tr[layer])
+        end
+    end
+    return nothing
 end
 
 """
     function f_usadel(
-        uhat::Vector{<:Number},
-        q::Float64,
+        uhat::Vector{Float64},
         t::Float64,
+        q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
     )::Vector{<:Number}
 
-Applies Matsubara gap self-consistency equation and Usadel differential equation
-simultaneously, using discretization set by `pSolver.use_spectral`. Uses energy
-quadrature if `pSolver.use_energy_quadrature` is `true`.
+Applies Usadel differential equation, boundary conditions, and
+Matsubara gap self-consistency equation simultaneously.
 
-See also [f\\_theta](@ref) and [f\\_delta](@ref).
+See also [f\\_diffusion!](@ref), [f\\_boundary\\_conditions!](@ref),
+and [f\\_self\\_consistency!](@ref).
 """
 function f_usadel(
-    uhat::Vector{<:Number},
-    q::Float64,
+    uhat::Vector{Float64},
     t::Float64,
+    q::Float64,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
-)::Vector{<:Number}
-    # evaluate both theta and delta to simultaneously solve
-    f = similar(uhat)
-    f[slice_delta(pSolver, pStackup)] = f_delta(
-        uhat[slice_delta(pSolver, pStackup)],
-        uhat[slice_theta(pSolver, pStackup)],
-        q,
+)::Vector{Float64}
+    f = zeros(size(uhat))
+    temp_f = Vector{Float64}(undef, pSolver.N_grid)
+    temp_1 = similar(temp_f)
+    temp_2 = similar(temp_f)
+    temp_3 = similar(temp_f)
+    # determine bulk phase evolution rate (qtilde) to conserve current
+    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
+    # apply diffusion, boundary conditions, and self-consistency equation to f
+    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_boundary_conditions!(
+        f,
+        uhat,
         t,
+        q,
+        qtilde,
         pSolver,
         pStackup,
+        temp_f,
+        temp_1,
+        temp_2,
+        temp_3,
     )
-    f[slice_theta(pSolver, pStackup)] = f_theta(
-        uhat[slice_theta(pSolver, pStackup)],
-        uhat[slice_delta(pSolver, pStackup)],
-        q,
-        t,
-        pSolver,
-        pStackup,
-    )
+    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     return f
+end
+
+function f_usadel_realaxis(
+    uhat_greens_func::Vector{ComplexF64},
+    uhat_order_param::Vector{Float64},
+    t::Float64,
+    q::Float64,
+    qtilde::Vector{Float64},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Vector{ComplexF64}
+    uhat = [uhat_order_param .+ 0im; uhat_greens_func]
+    f = zeros(ComplexF64, size(uhat))
+    temp_f = Vector{ComplexF64}(undef, pSolver.N_grid)
+    temp_1 = similar(temp_f)
+    temp_2 = similar(temp_f)
+    temp_3 = similar(temp_f)
+    # apply diffusion, boundary conditions, and self-consistency equation to f
+    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_boundary_conditions!(
+        f,
+        uhat,
+        t,
+        q,
+        qtilde,
+        pSolver,
+        pStackup,
+        temp_f,
+        temp_1,
+        temp_2,
+        temp_3,
+    )
+    f_greens_func = f[(size_order_param(pSolver, pStackup)*pStackup.num_S+1):end]
+    return f_greens_func
+end
+
+"""
+    function _f_usadel_theta(
+        uhat_greens_func::Vector{Float64},
+        uhat_order_param::Vector{Float64},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Vector{Float64}
+
+Used only for [solve\\_usadel\\_matsubara\\_fixed\\_point](@ref).
+Can be used to solve diffusion equation and boundary
+conditions for ``\\Theta`` and ``\\chi`` holding
+``\\Delta`` and ``\\varphi`` constant.
+"""
+function _f_usadel_theta(
+    uhat_greens_func::Vector{Float64},
+    uhat_order_param::Vector{Float64},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Vector{Float64}
+    uhat = [uhat_order_param; uhat_greens_func]
+    f = zeros(Float64, size(uhat))
+    temp_f = Vector{Float64}(undef, pSolver.N_grid)
+    temp_1 = similar(temp_f)
+    temp_2 = similar(temp_f)
+    temp_3 = similar(temp_f)
+    # determine bulk phase evolution rate (qtilde) to conserve current
+    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
+    # apply diffusion, boundary conditions, and self-consistency equation to f
+    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_boundary_conditions!(
+        f,
+        uhat,
+        t,
+        q,
+        qtilde,
+        pSolver,
+        pStackup,
+        temp_f,
+        temp_1,
+        temp_2,
+        temp_3,
+    )
+    f_greens_func = f[(size_order_param(pSolver, pStackup)*pStackup.num_S+1):end]
+    return f_greens_func
+end
+
+"""
+    function _f_usadel_delta(
+        uhat_order_param::Vector{Float64},
+        uhat_greens_func::Vector{Float64},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Vector{Float64}
+
+Used only for [solve\\_usadel\\_matsubara\\_fixed\\_point](@ref).
+Can be used to solve self-consistency equation for ``\\Delta``
+and ``\\varphi`` holding ``\\Theta`` and ``\\chi`` constant.
+"""
+function _f_usadel_delta(
+    uhat_order_param::Vector{Float64},
+    uhat_greens_func::Vector{Float64},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Vector{Float64}
+    uhat = [uhat_order_param; uhat_greens_func]
+    f = zeros(Float64, size(uhat))
+    temp_f = Vector{Float64}(undef, pSolver.N_grid)
+    temp_1 = similar(temp_f)
+    temp_2 = similar(temp_f)
+    temp_3 = similar(temp_f)
+    # apply diffusion, boundary conditions, and self-consistency equation to f
+    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_order_param = f[1:(size_order_param(pSolver, pStackup)*pStackup.num_S)]
+    return f_order_param
 end
