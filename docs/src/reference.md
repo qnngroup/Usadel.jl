@@ -14,7 +14,7 @@ Depth = 2:3
 ### Problem configuration
 ```@docs
 Material
-Material()
+Material(::Float64, ::Float64, ::Float64, ::Float64)
 StackupParameters
 StackupParameters(::Material, ::Symbol)
 StackupParameters(::Vector{Material}, ::Vector{Float64}, ::Vector{Float64}, ::Symbol)
