@@ -82,6 +82,19 @@ struct StackupParameters
     jdir::Symbol
     @doc """
         function StackupParameters(
+            layer::Material,
+            jdir::Symbol,
+        )::StackupParameters
+
+    Creates a new stackup with a single layer specified by the
+    `::Material` `layer`.
+    """
+    function StackupParameters(layer::Material, jdir::Symbol)
+        return StackupParameters([layer], [0.0], [0.0], jdir)
+    end
+
+    @doc """
+        function StackupParameters(
             layers::Vector{Material},
             gamma::Vector{Float64},
             Z::Vector{Float64},

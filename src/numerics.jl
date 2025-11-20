@@ -476,25 +476,3 @@ function int_ChebyTn(N::Int)::Array{Float64}
     end
     return int_Tn
 end
-
-"""
-    function clenshaw_curtis(N::Int, grid::Symbol)::Tuple{Vector{Float64},Vector{Float64}}
-
-Computes weights ``w`` and abscissae ``x`` for ``N``-point Clenshaw-Curtis quadrature
-using either `:interior` Chebyshev "roots" grid or `:exterior` Chebyshev extrema grid.
-"""
-function clenshaw_curtis(N::Int, grid::Symbol)::Tuple{Vector{Float64},Vector{Float64}}
-    if grid == :interior
-        m = (1 .- (-1) .^ (1:N)) ./ (1:N)
-        t = pi / (N + 1) .* (1:N)
-        w = sin.(t) / (N + 1) .* FFTW.r2r(m, FFTW.RODFT00)
-    elseif grid == :exterior
-        m = int_ChebyTn(N)
-        t = pi / (N - 1) .* (0:(N-1))
-        w = 1 / (N - 1) * FFTW.r2r(m, FFTW.REDFT00)
-        w[1] /= 2.0
-        w[end] /= 2.0
-    end
-    x = cos.(t)
-    return x, w
-end

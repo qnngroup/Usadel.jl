@@ -202,17 +202,19 @@ end
         qtilde::Array{Float64},
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
+        max_ne_steps::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         progress_bar::Bool;
         allow_unconverged::Bool = false,
-    )::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
+    )::Tuple{Array{ComplexF64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Usadel equations in terms of real energies normalized to the gap energy
 specified by `pSolver.energies`, over a list of reduced temperatures `tlist` and
 gauge-invariant momenta `qlist`. Requires a solution ``\\Delta(x)`` that
 gives the spatial dependence of the superconducting gap for the same
 `tlist` and `qlist`. This can be determined with [solve\\_usadel\\_matsubara](@ref).
+Uses adaptive `ne`-stepping to handle singularities.
 
 If `progress_bar` is `true`, then displays a progress bar.
 
@@ -233,12 +235,13 @@ function solve_usadel_realaxis(
     qtilde::Array{Float64},
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
+    max_ne_steps::Int,
     pSolver::SolverParameters,
     pSolverMatsubara::SolverParameters,
     pStackup::StackupParameters,
     progress_bar::Bool;
     allow_unconverged::Bool = false,
-)::Tuple{Array{ComplexF64},Bool,Array{Array{Int}},Array{Array{Float64}}}
+)::Tuple{Array{ComplexF64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
     u = zeros(ComplexF64, size_u(pSolver, pStackup), length(tlist), length(qlist))
     N_order_param = size_order_param(pSolver, pStackup) * pStackup.num_S
@@ -251,6 +254,7 @@ function solve_usadel_realaxis(
     )
     ProgressMeter.ijulia_behavior(:clear)
     # solver stats
+    ne_steps = Array{Int}(undef, length(tlist), length(qlist), pSolver.N_energy)
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist), pSolver.N_energy)
     newton_err =
         Array{Array{Float64}}(undef, length(tlist), length(qlist), pSolver.N_energy)
@@ -263,10 +267,8 @@ function solve_usadel_realaxis(
             uinit = generate_uinit_realaxis(uhat_matsubara[:, ti, qi], pSolver, pStackup)
             u[1:N_order_param, ti, qi] = uhat_matsubara[1:N_order_param, ti, qi]
             uguess = uinit[(N_order_param+1):end]
-            #uguess =
-            #    qi == 1 ? uinit[(N_order_param+1):end] : u[N_order_param+1:end, ti, qi-1]
+            local slice_u_prev
             for ne = 1:pSolver.N_energy
-                pSolver_ne = SolverParameters(pSolver, [pSolver.energies[ne]])
                 slice_g_ne = slice_greens_func_energy(pSolver, pStackup, ne)
                 slice_u = slice_theta(pSolver, pStackup)[slice_g_ne]
                 if pStackup.jdir == :normal
@@ -275,44 +277,84 @@ function solve_usadel_realaxis(
                 # shift by N_order_param so that we're indexing into greens function vector
                 # slice_u will be unitsteprange, so we can just take the start and end
                 slice_ne = (slice_u[1]-N_order_param):(slice_u[end]-N_order_param)
-                # create preconditioner
-                if pSolver.pJFNK.matrix_free
-                    Jf_re = jf_approx_realaxis(
-                        uguess[slice_ne],
-                        uhat_matsubara[1:N_order_param, ti, qi],
-                        t,
-                        q,
-                        pSolver.N_grid,
-                        pSolver_ne,
-                        pStackup,
-                    )
-                    Tinv = lu(Jf_re)
+                # add ne-stepping
+                uguess_ne =
+                    ne == 1 ? uguess[slice_ne] :
+                    0.5 * (uguess[slice_ne] .+ u[slice_u_prev, ti, qi])
+                slice_u_prev = slice_u
+                converged = false
+                if ne > 1
+                    dE = pSolver.energies[ne] - pSolver.energies[ne-1]
                 else
-                    Tinv = lu(sparse(1.0I, 2, 2))
+                    dE = 0
                 end
-                converged,
-                gcr_iter[ti, qi, ne],
-                newton_err[ti, qi, ne],
-                u[slice_u, ti, qi] = newton(
-                    (uh_t) -> f_usadel_realaxis(
-                        uh_t,
-                        Float64.(u[1:N_order_param, ti, qi]),
-                        t,
-                        q,
-                        qtilde[:, ti, qi],
-                        pSolver_ne,
-                        pStackup,
-                    ),
-                    Tinv,
-                    uguess[slice_ne],
-                    pSolver.pJFNK,
-                )
+                E_solve = pSolver.energies[ne]
+                ne_steps[ti, qi, ne] = 0
+                prev_converged = 0
+                while (ne_steps[ti, qi, ne] < max_ne_steps)
+                    pSolver_ne = SolverParameters(pSolver, [E_solve])
+                    # create preconditioner
+                    if pSolver.pJFNK.matrix_free
+                        Jf_re = jf_approx_realaxis(
+                            uguess_ne,
+                            uhat_matsubara[1:N_order_param, ti, qi],
+                            t,
+                            q,
+                            pSolver.N_grid,
+                            pSolver_ne,
+                            pStackup,
+                        )
+                        Tinv = lu(Jf_re)
+                    else
+                        Tinv = lu(sparse(1.0I, 2, 2))
+                    end
+                    converged,
+                    gcr_iter[ti, qi, ne],
+                    newton_err[ti, qi, ne],
+                    u[slice_u, ti, qi] = newton(
+                        (uh_t) -> f_usadel_realaxis(
+                            uh_t,
+                            Float64.(u[1:N_order_param, ti, qi]),
+                            t,
+                            q,
+                            qtilde[:, ti, qi],
+                            pSolver_ne,
+                            pStackup,
+                        ),
+                        Tinv,
+                        uguess_ne,
+                        pSolver.pJFNK,
+                    )
+                    ne_steps[ti, qi, ne] += 1
+                    if converged
+                        uguess_ne = u[slice_u, ti, qi]
+                        if E_solve == pSolver.energies[ne]
+                            break
+                        end
+                        if prev_converged > 1
+                            E_solve = min(pSolver.energies[ne], E_solve + dE)
+                            dE = min(pSolver.energies[2] - pSolver.energies[1], 2dE)
+                        else
+                            E_solve = min(pSolver.energies[ne], E_solve + dE / 2)
+                        end
+                        prev_converged += 1
+                    else
+                        prev_converged = 0
+                        if ne == 1
+                            # can't resolve by stepping
+                            break
+                        end
+                        dE /= 2
+                        E_solve = max(pSolver.energies[ne-1], E_solve - dE)
+                    end
+                end
                 next!(
                     progress;
                     showvalues = [
                         (:t, round(t, sigdigits = 3)),
                         (:q, round(q, sigdigits = 3)),
                         (:E, round(pSolver.energies[ne], sigdigits = 3)),
+                        (:ne_steps, ne_steps[ti, qi, ne]),
                         (:gcr_iter, gcr_iter[ti, qi, ne]),
                         (:newton_err, round.(newton_err[ti, qi, ne], sigdigits = 3)),
                     ],
@@ -331,7 +373,7 @@ function solve_usadel_realaxis(
         end
         converged_list[ti] = converged
     end
-    return u, reduce(&, converged_list), gcr_iter, newton_err
+    return u, reduce(&, converged_list), ne_steps, gcr_iter, newton_err
 end
 
 """
