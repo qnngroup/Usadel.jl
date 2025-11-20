@@ -18,4 +18,4 @@ makedocs(
     remotes = nothing,
 )
 
-deploydocs(repo = "forgejo.bdgqp.com/reedf/Usadel.jl.git")
+deploydocs(repo = "forgejo.bdgqp.com/reedf/Usadel.jl.git", devbranch = "main")
