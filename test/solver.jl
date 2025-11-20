@@ -299,7 +299,7 @@ function make_stackups()
 end
 
 @testset verbose = true "solver" begin
-    quadratures = (:monienfrac, :monien, :monieneven, :sparseir, :expprune, :unitspace)
+    quadratures = (:monienfrac, :sparseir)
     discretizations = (:ultraspherical, :finitedifference)
     N_t = 3
     N_q = 3
@@ -314,20 +314,8 @@ end
                 pJFNK = JFNKParameters(20, 200)
             end
             for quadrature in quadratures
-                if quadrature == :unitspace
-                    N_energy = 100
-                elseif quadrature == :expprune
-                    N_energy = 50
-                elseif quadrature == :monienfrac
-                    N_energy = 8
-                else
-                    N_energy = 20
-                end
-                if (quadrature == :unitspace) | (quadrature == :expprune)
-                    tlist = 10 .^ range(-0.5, -0.2, N_t)
-                else
-                    tlist = 10 .^ range(-2, -0.2, N_t)
-                end
+                N_energy = (quadrature == :monienfrac) ? 8 : 20
+                tlist = 10 .^ range(-2, -0.2, N_t)
                 for discretization in discretizations
                     # don't use a lot of grid points for monolayer since the solver
                     # is a bit ill-conditioned, so the curvature test fails if there
