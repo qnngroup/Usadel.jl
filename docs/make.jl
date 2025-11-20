@@ -21,5 +21,5 @@ makedocs(
 deploydocs(
     repo = "forgejo.bdgqp.com/reedf/Usadel.jl.git",
     devbranch = "main",
-    push_preview = false,
+    push_preview = true,
 )
