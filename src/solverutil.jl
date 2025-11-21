@@ -241,7 +241,9 @@ function generate_uinit(
             # length should not change amount of proximitization, so we roll off weighting
             # at 1 coherence length. if length is very small, then the effect of
             # proximitization will be small, so weight less strongly.
-            w_i = pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
+            w_i =
+                isinf(pStackup.l[layer+i]) ? 1 :
+                pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
             g_i = i == 0 ? 1 : 1 / (2 + pStackup.gamma[layer+(i==-1 ? -1 : 0)])
             w += g_i * w_i
             delta_bulk[layer] += w_i * g_i * delta_bulk_unproximitized[layer+i]
@@ -508,25 +510,38 @@ function calculate_current_inplane(
     #   Maki (ProgTheorPhys 1963,1964)
     j0 = (1.765^1.5) * 1.491
     j_sum, _ = _calculate_spectral_current(uhat, t, q, pSolver, pStackup)
-    for layer = 1:(pStackup.num_layer-1)
-        # divide current at interfaces by 2 so we average contribution of the two overlapping gridpoints
-        j_sum[end, layer] /= 2
-        j_sum[1, layer+1] /= 2
-    end
+    num_inf = sum(isinf.(pStackup.l))
     current = 0
     for layer = 1:pStackup.num_layer
         j = j_sum[:, layer]
         if pSolver.use_spectral
-            # perform integration by transforming to coefficient space and using
-            # analytic expression for integral of Chebyshev basis polynomials
             chebyshev_coeffs!(j, pSolver.dct_g2c)
-            current += (pSolver.x_int_Tn' * j) * (pStackup.l[layer] / 2)
+            if num_inf == 0
+                # perform integration by transforming to coefficient space and using
+                # analytic expression for integral of Chebyshev basis polynomials
+                current += (pSolver.x_int_Tn' * j) * (pStackup.l[layer] / 2)
+            elseif isinf(pStackup.l[layer])
+                # just get the current density at infinity
+                # always dirichlet[2] or Tn(+1), since for left-most infinite layer,
+                # domain is already flipped (i.e. TLn(-infty) <-> Tn(+1))
+                current += pSolver.dirichlet[2]' * j
+            end
         else
+            if num_inf != 0
+                error(
+                    "Cannot model infinite-thickness structures with finite-difference method",
+                )
+            end
+            # num_inf must be zero
             current += trapz(range(-1, 1, pSolver.N_grid), j) * (pStackup.l[layer] / 2)
         end
     end
     # convert back to a current density in units of j0
-    return current / (pStackup.l_tot * j0)
+    if num_inf == 0
+        return current / (pStackup.l_tot * j0)
+    else
+        return current / (num_inf * j0)
+    end
 end
 
 """

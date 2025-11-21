@@ -80,6 +80,12 @@ function solve_usadel_matsubara(
         1e9 * ones(size(pStackup.gamma)),
         pStackup.jdir,
     )
+    # Check that stackup is solvable with solver configuration.
+    # NB we don't need to do this for solve_usadel_realaxis, since
+    # that method requires as input the solution from this method.
+    if any(isinf.(pStackup.l)) & (!pSolver.use_spectral)
+        error("Cannot model infinite-thickness structures with finite-difference method")
+    end
     for ti = 1:length(tlist)
         t = tlist[ti]
         local converged
@@ -175,7 +181,7 @@ function solve_usadel_matsubara(
                         if !suppress_warning
                             println(error_msg)
                         end
-                        return u, false, q_steps, gcr_iter, newton_err
+                        return u, qtilde, false, q_steps, gcr_iter, newton_err
                     else
                         error(error_msg)
                     end
@@ -368,7 +374,7 @@ function solve_usadel_realaxis(
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
                     if allow_unconverged
                         println(error_msg)
-                        return u, false, gcr_iter, newton_err
+                        return u, false, ne_steps, gcr_iter, newton_err
                     end
                     error(error_msg)
                 end
