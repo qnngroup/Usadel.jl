@@ -300,8 +300,8 @@ end
     # the main thing here is to make sure we test the separate code
     # path for true quadrature rules like monien/monienfrac, as well
     # as the fitting methods used by sparseir.
-    quadratures = (:monienfrac,)# :sparseir)
-    discretizations = (:ultraspherical,)# :finitedifference)
+    quadratures = (:monienfrac, :sparseir)
+    discretizations = (:ultraspherical, :finitedifference)
     N_t = 3
     N_q = 3
     @testset verbose = true "solve-theta-delta" begin
