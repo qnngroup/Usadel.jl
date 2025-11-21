@@ -17,9 +17,3 @@ makedocs(
     format = Documenter.HTML(prettyurls = false),
     remotes = nothing,
 )
-
-deploydocs(
-    repo = "forgejo.bdgqp.com/reedf/Usadel.jl.git",
-    devbranch = "main",
-    push_preview = true,
-)
