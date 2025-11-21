@@ -80,7 +80,7 @@ function solve_usadel_matsubara(
         1e9 * ones(size(pStackup.gamma)),
         pStackup.jdir,
     )
-    Threads.@threads for ti = 1:length(tlist)
+    for ti = 1:length(tlist)
         t = tlist[ti]
         local converged
         current_peak = 0
@@ -259,7 +259,7 @@ function solve_usadel_realaxis(
     newton_err =
         Array{Array{Float64}}(undef, length(tlist), length(qlist), pSolver.N_energy)
     converged_list = Array{Bool}(undef, length(tlist))
-    Threads.@threads for ti = 1:length(tlist)
+    for ti = 1:length(tlist)
         t = tlist[ti]
         local converged
         for (qi, q) in enumerate(qlist)
@@ -440,7 +440,7 @@ function solve_usadel_matsubara_fixed_point(
         1e9 * ones(size(pStackup.gamma)),
         pStackup.jdir,
     )
-    Threads.@threads for ti = 1:length(tlist)
+    for ti = 1:length(tlist)
         t = tlist[ti]
         local converged
         # generate initial guess
