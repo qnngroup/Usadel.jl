@@ -11,18 +11,24 @@ using Test
 #  - check Jacobian_FD
 @testset verbose = true "numerics" begin
     # check Chebyshev roots grid<->coeff transforms
+    # also check chebyshev_interp
     @testset "chebyshev-extrema" begin
         N = 16
         x_n = Usadel.chebyshev_nodes(N)
+        x_n_rand = 2 * rand(N) .- 1
         d = zeros(N)
         p_g2c = FFTW.plan_r2r!(d, FFTW.REDFT10, 1, flags = FFTW.ESTIMATE)
         p_c2g = FFTW.plan_r2r!(d, FFTW.REDFT01, 1, flags = FFTW.ESTIMATE)
         for m = 0:(N-1)
             d = [zeros(m); 1; zeros(N - 1 - m)]
+            d_interp = Usadel.chebyshev_interp(d, x_n)
+            d_interp_rand = Usadel.chebyshev_interp(d, x_n_rand)
             Usadel.chebyshev_values!(d, p_c2g)
             # make sure the reverse transform gives the polynomials when
             # passed a delta function
             @test isapprox(d, cos.(m * acos.(x_n)))
+            @test isapprox(d_interp, cos.(m * acos.(x_n)))
+            @test isapprox(d_interp_rand, cos.(m * acos.(x_n_rand)))
             # make sure the forward transform returns the original coefficients
             Usadel.chebyshev_coeffs!(d, p_g2c)
             @test isapprox(d, [zeros(m); 1; zeros(N - 1 - m)])
