@@ -108,8 +108,13 @@ function check_delta_bcs_temp(
         delta, _, _, _ = split_uhat(uhat[:, ti, 1], pSolver, pStackup)
         for (xi, layer) in xlist
             delta_hat = delta[:, layer]
-            Usadel.chebyshev_coeffs!(delta_hat, pSolver.dct_g2c)
-            delta_end = Usadel.chebyshev_interp(delta_hat, [xi])[1]
+            if pSolver.use_spectral
+                Usadel.chebyshev_coeffs!(delta_hat, pSolver.dct_g2c)
+                delta_end = Usadel.chebyshev_interp(delta_hat, [xi])[1]
+            else
+                idx = Int(round(1 + (pSolver.N_grid - 1) * 0.5 * (xi + 1)))
+                delta_end = delta_hat[idx]
+            end
             @test isapprox(
                 delta_end,
                 1.76 * pStackup.Tr[layer] * tanh(1.74 * sqrt(pStackup.Tr[layer] / t - 1)),
@@ -124,7 +129,7 @@ end
     function check_dos(
         uhat_re::Array{ComplexF64},
         xlist::Vector{Tuple{Float64,Int64}},
-        pSolverReAx::SolverParameters,
+        pSolver::SolverParameters,
         pStackup::StackupParameters,
         rel_tol::Float64,
         abs_tol::Float64,
@@ -136,26 +141,36 @@ deep in the S layer for q = 0
 function check_dos(
     uhat_re::Array{ComplexF64},
     xlist::Vector{Tuple{Float64,Int64}},
-    pSolverReAx::SolverParameters,
+    pSolver::SolverParameters,
     pStackup::StackupParameters,
     rel_tol::Float64,
     abs_tol::Float64,
 )
     for ti = 1:size(uhat_re, 2)
-        delta, _, theta, _ = split_uhat(uhat_re[:, ti, 1], pSolverReAx, pStackup)
+        delta, _, theta, _ = split_uhat(uhat_re[:, ti, 1], pSolver, pStackup)
         for (xi, layer) in xlist
             delta_hat = delta[:, layer] .+ 0im
-            Usadel.chebyshev_coeffs!(delta_hat, pSolverReAx.dct_g2c)
-            delta_end = real(Usadel.chebyshev_interp(delta_hat, [xi])[1])
+            if pSolver.use_spectral
+                Usadel.chebyshev_coeffs!(delta_hat, pSolver.dct_g2c)
+                delta_end = real(Usadel.chebyshev_interp(delta_hat, [xi])[1])
+            else
+                idx = Int(round(1 + (pSolver.N_grid - 1) * 0.5 * (xi + 1)))
+                delta_end = delta_hat[idx]
+            end
             dos_expected = real.(
-                abs.(pSolverReAx.energies) ./
-                sqrt.(0im .+ pSolverReAx.energies .^ 2 .- delta_end^2),
+                abs.(pSolver.energies) ./
+                sqrt.(0im .+ pSolver.energies .^ 2 .- delta_end^2),
             )
-            dos = zeros(pSolverReAx.N_energy)
-            for ne = 1:pSolverReAx.N_energy
+            dos = zeros(pSolver.N_energy)
+            for ne = 1:pSolver.N_energy
                 theta_hat = theta[:, ne, layer]
-                Usadel.chebyshev_coeffs!(theta_hat, pSolverReAx.dct_g2c)
-                dos[ne] = real(cos(Usadel.chebyshev_interp(theta_hat, [xi])[1]))
+                if pSolver.use_spectral
+                    Usadel.chebyshev_coeffs!(theta_hat, pSolver.dct_g2c)
+                    dos[ne] = real(cos(Usadel.chebyshev_interp(theta_hat, [xi])[1]))
+                else
+                    idx = Int(round(1 + (pSolver.N_grid - 1) * 0.5 * (xi + 1)))
+                    dos[ne] = real(cos(theta_hat[idx]))
+                end
             end
             @test isapprox(dos, dos_expected, rtol = rel_tol, atol = abs_tol)
         end
