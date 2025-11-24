@@ -8,15 +8,15 @@ The laplace operator is discretized with an ultraspherical spectral method [[1](
 
 Set up the docgen project (required only once for initial setup, or whenever requirements/dependencies of `Usadel.jl` change)
 ```
-$ julia --project=docs/ -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
+julia --project=docs/ -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
 ```
 
 Generate the docs with the following command (must be rerun every time the source code is changed)
 ```
-$ julia --project=docs/ docs/make.jl
+julia --project=docs/ docs/make.jl
 ```
 
-The output of the docgen should be under `docs/build`. The docgen is configured to generate links that will work for github pages (so that documentation can be hosted with the repo), but the links don't work super well for local files, so you may have to manually poke around the directory a bit to find the appropriate docs.
+You can then open the built docs located at `/path/to/repo/Usadel.jl/docs/build/index.html` with a web browser.
 
 # References
 <a name="us"></a>
