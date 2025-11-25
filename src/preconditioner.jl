@@ -236,6 +236,34 @@ function jf_approx_diffusion!(
 end
 
 """
+    function _dalpha_int_tn_transparency(alpha::Number)::Number
+
+See also [`_int_tn_transparency`](@ref).
+Analytically computes the quantity:
+``\\partial_{\\alpha}\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+\\alpha}``
+
+Uses closed form in terms of ``\\coth^{-1}`` when ``\\alpha`` is not too large or too small.
+Uses two different Taylor expansions for ``\\alpha \\gg 1`` and ``\\alpha \\ll 1``.
+Accuracy of Taylor expansion doesn't matter since high accuracy of the value is not very important for the preconditioner.
+"""
+
+function _dalpha_int_tn_transparency(alpha::Number)::Number
+    if (1e-10 < abs(alpha)) & (abs(alpha) < 1e10)
+        return (sqrt(1 + alpha) - (2 + alpha)*acoth(sqrt(1+alpha)))/(1+alpha)^1.5
+    elseif abs(alpha) < 1
+        # taylor expansion for small alpha
+        return (1 - log(4/alpha)) + (1/2) * (-3 + 2 * log(4/alpha)) * alpha -
+               9/16 * (-3 + 2 * log(4/alpha)) * alpha^2 +
+               1/48 * (-89 + 60 * log(4/alpha)) * alpha^3 +
+               5/1536 * (-617 + 420 * log(4/alpha)) * alpha^4
+    else
+        # taylor expansion for large alpha
+        beta = 1/(1 + alpha)
+        return -4/3 * beta^2 - 8/15 * beta^3 - 12/35 * beta^4 - 16/63*beta^5 - 20/99*beta^6
+    end
+end
+
+"""
     function jf_approx_boundary_conditions!(
         Jf::SparseMatrixCSC{<:Number, Int},
         uhat::Array{<:Number},
