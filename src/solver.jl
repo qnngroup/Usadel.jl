@@ -77,7 +77,7 @@ function solve_usadel_matsubara(
     pStackupKL = StackupParameters(
         pStackup.layers,
         pStackup.gamma,
-        1 * ones(size(pStackup.gamma)),
+        1e9 * ones(size(pStackup.gamma)),
         pStackup.jdir,
     )
     # Check that stackup is solvable with solver configuration.
@@ -100,7 +100,7 @@ function solve_usadel_matsubara(
                 qlist[min(length(qlist), 2)],
                 pSolver.N_grid,
                 pSolver,
-                pStackup,
+                pStackupKL,
             )
             Tinv_usadel = lu(Jf_usadel)
         else
@@ -151,6 +151,10 @@ function solve_usadel_matsubara(
                     end
                     prev_converged += 1
                 else
+                    # update preconditioner
+                    Jf_usadel =
+                        jf_approx(uinit, t, q_solve, pSolver.N_grid, pSolver, pStackup)
+                    Tinv_usadel = lu(Jf_usadel)
                     prev_converged = 0
                     if qi == 1
                         # can't resolve by q-stepping

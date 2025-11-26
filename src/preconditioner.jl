@@ -474,11 +474,11 @@ function jf_approx_boundary_conditions!(
                               _dalpha_int_tn_transparency(2*Z^2/(2-beta))
                         ) / (_int_tn_transparency(Z) * (2 - beta)^2)
                     I_avg = tanaka_nazarov_I_avg(theta, chi, Z)
-                    # enforce transparency on left interface
-                    bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
                     alpha =
                         cos(theta[2])*sin(theta[1]) -
                         cos(chi[2]-chi[1])*sin(theta[2])*cos(theta[1])
+                    # enforce transparency on left interface
+                    bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
                     # F[theta]nu_theta_1
                     Jf[s_theta_layer[bc_idx], s_theta_layer_left] =
                         (
@@ -497,6 +497,7 @@ function jf_approx_boundary_conditions!(
                                 )
                             ) * pSolver.dirichlet[2]
                         ) * Emag
+                    # F[theta]nu_theta_2
                     Jf[s_theta_layer[bc_idx], s_theta_layer] =
                         (
                             partial_beta *
