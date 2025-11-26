@@ -77,7 +77,7 @@ function solve_usadel_matsubara(
     pStackupKL = StackupParameters(
         pStackup.layers,
         pStackup.gamma,
-        1e9 * ones(size(pStackup.gamma)),
+        1 * ones(size(pStackup.gamma)),
         pStackup.jdir,
     )
     # Check that stackup is solvable with solver configuration.

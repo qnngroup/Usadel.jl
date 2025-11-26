@@ -465,6 +465,7 @@ function jf_approx_boundary_conditions!(
                         1+cos(theta[1]) * cos(theta[2])+cos(chi[2]-chi[1]) *
                                                         sin(theta[1]) *
                                                         sin(theta[2])
+                    beta = (beta >= 2) ? beta - eps() : beta
                     partial_beta =
                         (
                             _int_tn_transparency(
@@ -519,15 +520,14 @@ function jf_approx_boundary_conditions!(
                         Jf[s_theta_layer[bc_idx], s_chi_layer_left] =
                             (
                                 partial_beta *
-                                cos(chi[2] - chi[1]) *
-                                sin(theta[2]) *
-                                cos(theta[1]) *
-                                sin(chi[2] - chi[1]) *
+                                alpha *
+                                sin(chi[2]-chi[1]) *
                                 sin(theta[1]) *
-                                sin(theta[2])-I_avg *
-                                              sin(chi[2] - chi[1]) *
-                                              sin(theta[2]) *
-                                              cos(theta[1])
+                                sin(theta[2]) -
+                                I_avg *
+                                sin(chi[2] - chi[1]) *
+                                sin(theta[2]) *
+                                cos(theta[1])
                             ) *
                             pSolver.dirichlet[2] *
                             Emag
@@ -535,15 +535,14 @@ function jf_approx_boundary_conditions!(
                         Jf[s_theta_layer[bc_idx], s_chi_layer] =
                             -(
                                 partial_beta *
-                                cos(chi[2] - chi[1]) *
-                                sin(theta[2]) *
-                                cos(theta[1]) *
-                                sin(chi[2] - chi[1]) *
+                                alpha *
+                                sin(chi[2]-chi[1]) *
                                 sin(theta[1]) *
-                                sin(theta[2])-I_avg *
-                                              sin(chi[2] - chi[1]) *
-                                              sin(theta[2]) *
-                                              cos(theta[1])
+                                sin(theta[2]) -
+                                I_avg *
+                                sin(chi[2] - chi[1]) *
+                                sin(theta[2]) *
+                                cos(theta[1])
                             ) *
                             pSolver.dirichlet[1] *
                             Emag
@@ -551,16 +550,13 @@ function jf_approx_boundary_conditions!(
                         # F[chi]nu_theta_1
                         Jf[s_chi_layer[bc_idx], s_theta_layer_left] =
                             (
-                                gamma * cos(theta[1]) * dchi[1] +
+                                gamma * cos(theta[1]) * dchi[1] -
                                 partial_beta *
                                 sin(chi[2] - chi[1]) *
                                 sin(theta[2]) *
                                 (
-                                    sin(
-                                        theta[1],
-                                    )*cos(
-                                        theta[2],
-                                    )-cos(chi[2]-chi[1])*sin(theta[1]+theta[2])
+                                    cos(chi[2] - chi[1]) * cos(theta[1]) * sin(theta[2]) -
+                                    sin(theta[1])*cos(theta[2])
                                 )
                             ) *
                             pSolver.dirichlet[2] *
@@ -568,11 +564,14 @@ function jf_approx_boundary_conditions!(
                         # F[chi]nu_theta_2
                         Jf[s_chi_layer[bc_idx], s_theta_layer] =
                             (
-                                partial_beta *
+                                -partial_beta *
                                 sin(chi[2] - chi[1]) *
                                 sin(theta[2]) *
-                                cos(theta[1]) *
-                                sin(theta[2])-I_avg * sin(chi[2] - chi[1]) * cos(theta[2])
+                                (
+                                    cos(chi[2]-chi[1])*sin(
+                                        theta[1],
+                                    )*cos(theta[2])-cos(theta[1])*sin(theta[2])
+                                ) - I_avg*sin(chi[2]-chi[1])*cos(theta[2])
                             ) *
                             pSolver.dirichlet[1] *
                             Emag
@@ -589,9 +588,8 @@ function jf_approx_boundary_conditions!(
                                     sin(theta[2]) *
                                     sin(chi[2]-chi[1]) *
                                     sin(theta[1]) *
-                                    sin(theta[2])+I_avg *
-                                                  cos(chi[2]-chi[1]) *
-                                                  sin(theta[2])
+                                    sin(theta[2]) +
+                                    I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
                                 ) * pSolver.dirichlet[2]
                             ) * Emag
                         # F[chi]nu_chi_2
@@ -602,9 +600,9 @@ function jf_approx_boundary_conditions!(
                                 sin(theta[2]) *
                                 sin(chi[2]-chi[1]) *
                                 sin(theta[1]) *
-                                sin(theta[2])-I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
+                                sin(theta[2]) - I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
                             ) *
-                            pSolver.dirichlet[2] *
+                            pSolver.dirichlet[1] *
                             Emag
                     end
                 end
