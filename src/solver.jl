@@ -74,12 +74,6 @@ function solve_usadel_matsubara(
     gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
     newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
     converged_list = Array{Bool}(undef, length(tlist))
-    pStackupKL = StackupParameters(
-        pStackup.layers,
-        pStackup.gamma,
-        1e9 * ones(size(pStackup.gamma)),
-        pStackup.jdir,
-    )
     # Check that stackup is solvable with solver configuration.
     # NB we don't need to do this for solve_usadel_realaxis, since
     # that method requires as input the solution from this method.
@@ -94,14 +88,7 @@ function solve_usadel_matsubara(
         uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
         # create preconditioner
         if pSolver.pJFNK.matrix_free
-            Jf_usadel = jf_approx(
-                uinit,
-                t,
-                qlist[min(length(qlist), 2)],
-                pSolver.N_grid,
-                pSolver,
-                pStackupKL,
-            )
+            Jf_usadel = jf_approx(uinit, t, qlist[1], pSolver.N_grid, pSolver, pStackup)
             Tinv_usadel = lu(Jf_usadel)
         else
             Tinv_usadel = lu(sparse(1.0I, 2, 2))
@@ -109,7 +96,7 @@ function solve_usadel_matsubara(
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
                 _, _, _, uguess = newton(
-                    (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackupKL),
+                    (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
                     Tinv_usadel,
                     uinit,
                     pSolver.pJFNK,

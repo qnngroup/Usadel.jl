@@ -587,7 +587,8 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     # note that we overwrite [end-1] here, but if !isinf(l) is true,
                     # then this row of the matrix would actually only correspond to
                     # nonlinear terms; the effect of the derivative is zero.
-                    f[s_theta_layer[pSolver.bc_idx[1]]] = pSolver.neumann[1]' * temp_theta
+                    f[s_theta_layer[pSolver.bc_idx[1]]] =
+                        (2 / pStackup.l[layer]) * pSolver.neumann[1]' * temp_theta
                     if pStackup.jdir == :normal
                         f[s_chi_layer[pSolver.bc_idx[1]]] =
                             (2 / pStackup.l[layer]) * pSolver.neumann[1]' * temp_chi -
@@ -602,7 +603,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     # if stackup is just a single layer, then use the final row(s)
                     # for the Neumann condition(s)
                     f[s_theta_layer[pSolver.bc_idx[pStackup.num_layer == 1 ? 2 : 1]]] =
-                        pSolver.neumann[2]' * temp_theta
+                        (2 / pStackup.l[layer]) * pSolver.neumann[2]' * temp_theta
                     if pStackup.jdir == :normal
                         f[s_chi_layer[pSolver.bc_idx[pStackup.num_layer == 1 ? 2 : 1]]] =
                             pSolver.dirichlet[2]' * temp_chi
