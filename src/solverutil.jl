@@ -434,6 +434,7 @@ function _calculate_spectral_current(
         dchi = Array{Float64}(undef, pSolver.N_grid)
         s_chi = slice_chi(pSolver, pStackup)
     end
+    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     for ne = 1:pSolver.N_energy
         s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
         if pStackup.jdir == :normal
@@ -454,6 +455,9 @@ function _calculate_spectral_current(
                 end
                 dchi = pSolver.luS0 \ (D * dchi)
                 chebyshev_values!(dchi, pSolver.dct_c2g)
+                if isinf(pStackup.l[layer])
+                    dchi .+= qtilde[layer == 1 ? 1 : 2]
+                end
             end
             for nx = 1:pSolver.N_grid
                 qx = pStackup.jdir == :normal ? dchi[nx] : q

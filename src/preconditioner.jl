@@ -289,6 +289,7 @@ function jf_approx_boundary_conditions!(
         s_phi = slice_phi(pSolver, pStackup)
         s_chi = slice_chi(pSolver, pStackup)
     end
+    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     for ne = 1:(pSolver.N_energy)
         Emag =
             pSolver.realaxis ? pSolver.energies[ne] :
@@ -330,6 +331,7 @@ function jf_approx_boundary_conditions!(
                     uhat,
                     s_theta_energy,
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
+                    qtilde,
                     layer,
                     :left,
                     pSolver,
@@ -339,6 +341,7 @@ function jf_approx_boundary_conditions!(
                     uhat,
                     s_theta_energy,
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
+                    qtilde,
                     layer,
                     :right,
                     pSolver,
@@ -449,6 +452,7 @@ function jf_approx_boundary_conditions!(
                         pStackup.Nr[layer-1] *
                         pStackup.Dr[layer-1] *
                         pStackup.gamma[layer-1] / 2
+                    gamma_cond = (gamma != 0) ? 1/sqrt(gamma) : 1
                     Z = pStackup.Z[layer-1]
                     s_theta_layer_left =
                         s_theta_energy[slice_greens_func_layer(pSolver, layer - 1)]
@@ -491,7 +495,9 @@ function jf_approx_boundary_conditions!(
                                     sin(theta[2])+cos(theta[1]) * cos(theta[2])
                                 )
                             ) * pSolver.dirichlet[2]
-                        ) * Emag
+                        ) *
+                        Emag *
+                        gamma_cond
                     # F[theta]nu_theta_2
                     Jf[s_theta_layer[bc_idx], s_theta_layer] =
                         (
@@ -508,7 +514,8 @@ function jf_approx_boundary_conditions!(
                             )
                         ) *
                         pSolver.dirichlet[1] *
-                        Emag
+                        Emag *
+                        gamma_cond
                     if pStackup.jdir == :normal
                         s_chi_layer_left =
                             s_chi_energy[slice_greens_func_layer(pSolver, layer - 1)]
@@ -526,7 +533,8 @@ function jf_approx_boundary_conditions!(
                                 cos(theta[1])
                             ) *
                             pSolver.dirichlet[2] *
-                            Emag
+                            Emag *
+                            gamma_cond
                         # F[theta]nu_chi_2
                         Jf[s_theta_layer[bc_idx], s_chi_layer] =
                             -(
@@ -541,7 +549,8 @@ function jf_approx_boundary_conditions!(
                                 cos(theta[1])
                             ) *
                             pSolver.dirichlet[1] *
-                            Emag
+                            Emag *
+                            gamma_cond
                         # second equation (imaginary part)
                         # F[chi]nu_theta_1
                         Jf[s_chi_layer[bc_idx], s_theta_layer_left] =
@@ -556,7 +565,8 @@ function jf_approx_boundary_conditions!(
                                 )
                             ) *
                             pSolver.dirichlet[2] *
-                            Emag
+                            Emag *
+                            gamma_cond
                         # F[chi]nu_theta_2
                         Jf[s_chi_layer[bc_idx], s_theta_layer] =
                             (
@@ -570,7 +580,8 @@ function jf_approx_boundary_conditions!(
                                 ) - I_avg*sin(chi[2]-chi[1])*cos(theta[2])
                             ) *
                             pSolver.dirichlet[1] *
-                            Emag
+                            Emag *
+                            gamma_cond
                         # F[chi]nu_chi_1
                         Jf[s_chi_layer[bc_idx], s_chi_layer_left] =
                             (
@@ -584,7 +595,9 @@ function jf_approx_boundary_conditions!(
                                     sin(theta[2]) +
                                     I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
                                 ) * pSolver.dirichlet[2]
-                            ) * Emag
+                            ) *
+                            Emag *
+                            gamma_cond
                         # F[chi]nu_chi_2
                         Jf[s_chi_layer[bc_idx], s_chi_layer] =
                             (
@@ -596,7 +609,8 @@ function jf_approx_boundary_conditions!(
                                 sin(theta[2]) - I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
                             ) *
                             pSolver.dirichlet[1] *
-                            Emag
+                            Emag *
+                            gamma_cond
                     end
                 end
             end

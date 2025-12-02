@@ -303,6 +303,7 @@ end
         uhat::Vector{<:Number},
         s_theta_energy::StepRange{Int64,Int64},
         s_chi_energy::StepRange{Int64,Int64},
+        qtilde::Vector{Float64},
         layer::Int64,
         side::Symbol,
         pSolver::SolverParameters,
@@ -313,6 +314,7 @@ end
     uhat::Vector{<:Number},
     s_theta_energy::StepRange{Int64,Int64},
     s_chi_energy::StepRange{Int64,Int64},
+    qtilde::Vector{Float64},
     layer::Int64,
     side::Symbol,
     pSolver::SolverParameters,
@@ -337,6 +339,9 @@ end
             s_chi_left = s_chi_energy[slice_greens_func_layer(pSolver, layer_left)]
             chi[1] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_left]
             dchi[1] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_left]
+            if isinf(pStackup.l[layer_left])
+                dchi[1] += qtilde[(layer_left == 1) ? 1 : 2]
+            end
         end
     end
     if layer_right <= pStackup.num_layer
@@ -351,6 +356,9 @@ end
             s_chi_right = s_chi_energy[slice_greens_func_layer(pSolver, layer_right)]
             chi[2] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_right]
             dchi[2] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_right]
+            if isinf(pStackup.l[layer_right])
+                dchi[2] += qtilde[(layer_right == 1) ? 1 : 2]
+            end
         end
     end
     return theta, dtheta, chi, dchi
@@ -620,6 +628,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     uhat,
                     s_theta_energy,
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
+                    qtilde,
                     layer,
                     :left,
                     pSolver,
@@ -629,6 +638,7 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     uhat,
                     s_theta_energy,
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
+                    qtilde,
                     layer,
                     :right,
                     pSolver,
@@ -674,9 +684,10 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                     # row in case it's not required (e.g. in the case of Rational Chebyshev basis
                     # for the semi-infinite interval).
                     bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
-                    f[s_theta_layer[bc_idx]] = bc[1] * Emag
+                    gamma_cond = (gamma != 0) ? 1/sqrt(gamma) : 1
+                    f[s_theta_layer[bc_idx]] = bc[1] * Emag * gamma_cond
                     if pStackup.jdir == :normal
-                        f[s_chi_layer[bc_idx]] = bc[2] * Emag
+                        f[s_chi_layer[bc_idx]] = bc[2] * Emag * gamma_cond
                     end
                 end
             end
