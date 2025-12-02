@@ -1,6 +1,7 @@
 """
     function jf_approx(
         uhat::Array{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         mult_bandlimit::Int,
@@ -21,6 +22,7 @@ when performing iterative solves.
 """
 function jf_approx(
     uhat::Array{Float64},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     mult_bandlimit::Int,
@@ -29,15 +31,26 @@ function jf_approx(
 )::SparseMatrixCSC{Float64,Int}
     N = size_u(pSolver, pStackup)
     Jf = spzeros(N, N)
-    jf_approx_diffusion!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
-    jf_approx_boundary_conditions!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_diffusion!(Jf, uhat, qtilde, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_boundary_conditions!(
+        Jf,
+        uhat,
+        qtilde,
+        t,
+        q,
+        mult_bandlimit,
+        pSolver,
+        pStackup,
+    )
     jf_approx_self_consistency!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
     return Jf
 end
 
 """
     function jf_approx_realaxis(
-        uhat::Array{ComplexF64},
+        uhat_greens_func::Array{ComplexF64},
+        uhat_order_param::Array{Float64},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         mult_bandlimit::Int,
@@ -51,6 +64,7 @@ real frequency axis. See also [jf\\_approx](@ref).
 function jf_approx_realaxis(
     uhat_greens_func::Array{ComplexF64},
     uhat_order_param::Array{Float64},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     mult_bandlimit::Int,
@@ -60,8 +74,17 @@ function jf_approx_realaxis(
     uhat = [uhat_order_param; uhat_greens_func]
     N = size_u(pSolver, pStackup)
     Jf = spzeros(eltype(uhat), N, N)
-    jf_approx_diffusion!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
-    jf_approx_boundary_conditions!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_diffusion!(Jf, uhat, qtilde, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_boundary_conditions!(
+        Jf,
+        qtilde,
+        uhat,
+        t,
+        q,
+        mult_bandlimit,
+        pSolver,
+        pStackup,
+    )
     N_order = size_order_param(pSolver, pStackup) * pStackup.num_S
     return Jf[(N_order+1):end, (N_order+1):end]
 end
@@ -70,6 +93,7 @@ end
     function jf_approx_diffusion!(
         Jf::SparseMatrixCSC{<:Number, Int},
         uhat::Array{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -81,6 +105,7 @@ Estimate jacobian for diffusion equation. See also [jf\\_approx](@ref).
 function jf_approx_diffusion!(
     Jf::SparseMatrixCSC{<:Number,Int},
     uhat::Array{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     mult_bandlimit::Int,
@@ -266,6 +291,7 @@ end
     function jf_approx_boundary_conditions!(
         Jf::SparseMatrixCSC{<:Number, Int},
         uhat::Array{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -277,6 +303,7 @@ Estimate jacobian for boundary conditions. See also [jf\\_approx](@ref).
 function jf_approx_boundary_conditions!(
     Jf::SparseMatrixCSC{<:Number,Int},
     uhat::Array{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     mult_bandlimit::Int,
@@ -289,7 +316,6 @@ function jf_approx_boundary_conditions!(
         s_phi = slice_phi(pSolver, pStackup)
         s_chi = slice_chi(pSolver, pStackup)
     end
-    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     for ne = 1:(pSolver.N_energy)
         Emag =
             pSolver.realaxis ? pSolver.energies[ne] :

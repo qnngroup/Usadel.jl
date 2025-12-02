@@ -88,7 +88,16 @@ function solve_usadel_matsubara(
         uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
         # create preconditioner
         if pSolver.pJFNK.matrix_free
-            Jf_usadel = jf_approx(uinit, t, qlist[1], pSolver.N_grid, pSolver, pStackup)
+            qtilde_init = get_qtilde(uinit, qlist[1], pSolver, pStackup)
+            Jf_usadel = jf_approx(
+                uinit,
+                qtilde_init,
+                t,
+                qlist[1],
+                pSolver.N_grid,
+                pSolver,
+                pStackup,
+            )
             Tinv_usadel = lu(Jf_usadel)
         else
             Tinv_usadel = lu(sparse(1.0I, 2, 2))
@@ -139,8 +148,16 @@ function solve_usadel_matsubara(
                     prev_converged += 1
                 else
                     # update preconditioner
-                    Jf_usadel =
-                        jf_approx(uinit, t, q_solve, pSolver.N_grid, pSolver, pStackup)
+                    qtilde_guess = get_qtilde(uguess, q_solve, pSolver, pStackup)
+                    Jf_usadel = jf_approx(
+                        uguess,
+                        qtilde_guess,
+                        t,
+                        q_solve,
+                        pSolver.N_grid,
+                        pSolver,
+                        pStackup,
+                    )
                     Tinv_usadel = lu(Jf_usadel)
                     prev_converged = 0
                     if qi == 1
@@ -298,6 +315,7 @@ function solve_usadel_realaxis(
                         Jf_re = jf_approx_realaxis(
                             uguess_ne,
                             uhat_matsubara[1:N_order_param, ti, qi],
+                            qtilde[:, ti, qi],
                             t,
                             q,
                             pSolver.N_grid,
@@ -444,10 +462,12 @@ function solve_usadel_matsubara_fixed_point(
         uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
         # create preconditioner
         if pSolver.pJFNK.matrix_free
+            qtilde_init = get_qtilde(uinit, qlist[1], pSolver, pStackup)
             Jf_usadel = jf_approx(
                 uinit,
+                qtilde_init,
                 t,
-                0.5 * (qlist[end] + qlist[1]),
+                qlist[1],
                 pSolver.N_grid,
                 pSolver,
                 pStackup,
