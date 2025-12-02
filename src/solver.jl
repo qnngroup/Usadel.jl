@@ -33,7 +33,7 @@ The material configuration and geometry is specified with `pStackup`.
 
 Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
 temperature index `ti` and gauge-invariant momentum index `qi`), ``\\tilde q``
-(`qtilde[:, ti, qi]` is the phase gradient on either end of the structure at
+(`qtilde[:, ti, qi]` is the phase gradient for each layer of the structure at
 temperature `ti` and gauge-invariant momentum index `qi`.
 `qtilde[1, ti, qi] = qlist[qi]`), and whether or not the solver converged.
 Also returns, for each `ti`, `qi` pair: the number of adaptive `q` steps taken,
@@ -60,7 +60,7 @@ function solve_usadel_matsubara(
     # allocate solution
     u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
     # allocate q_tilde (needed as input to real-axis solver)
-    qtilde = Array{Float64}(undef, 2, length(tlist), length(qlist))
+    qtilde = Array{Float64}(undef, pStackup.num_layer, length(tlist), length(qlist))
     # progress bar
     progress = Progress(
         length(qlist) * length(tlist);

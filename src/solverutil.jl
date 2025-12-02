@@ -175,9 +175,9 @@ function _quad_interpolate(
         a = b0 / 4
     else
         if extremum < min(left, right)
-            a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
-        else
             a = (b0 + sqrt(b0^2 - 4 * b^2)) / 4
+        else
+            a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
         end
     end
     if a == 0
@@ -281,7 +281,6 @@ function generate_uinit(
             # heuristic for estimating value of delta at the interface based on
             # the bulk value of delta on either side as well as the transparency
             # of the interface.
-            a = 1 - 1 / (2 + gamma)
             a = (1 + gamma) / (2 + gamma)
             delta_intf[:, interface] .=
                 a * delta_bulk[hi_tc_layer] + (1 - a) * delta_bulk[lo_tc_layer]

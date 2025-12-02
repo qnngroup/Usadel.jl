@@ -340,7 +340,7 @@ end
             chi[1] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_left]
             dchi[1] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_left]
             if isinf(pStackup.l[layer_left])
-                dchi[1] += qtilde[(layer_left == 1) ? 1 : 2]
+                dchi[1] += qtilde[(layer_left == 1) ? 1 : pStackup.num_layer]
             end
         end
     end
@@ -357,7 +357,7 @@ end
             chi[2] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_right]
             dchi[2] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_right]
             if isinf(pStackup.l[layer_right])
-                dchi[2] += qtilde[(layer_right == 1) ? 1 : 2]
+                dchi[2] += qtilde[(layer_right == 1) ? 1 : pStackup.num_layer]
             end
         end
     end
@@ -372,7 +372,9 @@ end
         pStackup::StackupParameters,
     )::Vector{Float64}
 
-Computes qtilde, the superfluid momentum at infinity for a semi-infinite contact.
+Computes qtilde, the an estimate for the linear part of the superfluid momentum.
+For end contacts, evaluates Greens function at the vacuum interface.
+For internal layers, evaluates at midpoint (Tn(0) = cos(n*pi/2)).
 """
 @inline function get_qtilde(
     uhat::Vector{Float64},
@@ -380,29 +382,53 @@ Computes qtilde, the superfluid momentum at infinity for a semi-infinite contact
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Vector{Float64}
-    s_delta = slice_delta(pSolver, pStackup)
-    s_phi = slice_phi(pSolver, pStackup)
     # determine bulk phase evolution rate (qtilde) to conserve current
-    qtilde = zeros(2)
+    s_theta = slice_theta(pSolver, pStackup)
+    qtilde = Array{Float64}(undef, pStackup.num_layer)
+    if pSolver.use_spectral
+        Tn_center = cos.((0:(pSolver.N_grid-1)) .* pi/2)
+    else
+        Tn_center = zeros(pSolver.N_grid);
+        Tn_center[div(pSolver.N_grid, 2)] = 1;
+    end
+    if pSolver.sum_type == :sparseir
+        summand = Array{Float64}(undef, pSolver.N_energy)
+    end
     if pStackup.jdir == :normal
         qtilde[1] = q
-        sum_left = 0
-        sum_right = 0
-        s_theta = slice_theta(pSolver, pStackup)
-        for ne = 1:(pSolver.N_energy)
-            # slices
-            s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
-            s_theta_left = s_theta_energy[slice_greens_func_layer(pSolver, 1)]
-            s_theta_right =
-                s_theta_energy[slice_greens_func_layer(pSolver, pStackup.num_layer)]
-            theta_left =
-                pSolver.dirichlet[isinf(pStackup.l[1]) ? 2 : 1]' * uhat[s_theta_left]
-            theta_right = pSolver.dirichlet[2]' * uhat[s_theta_right]
-            sum_left += pSolver.matsubara_weights[ne] * sin(theta_left)^2
-            sum_right += pSolver.matsubara_weights[ne] * sin(theta_right)^2
+        local j
+        for layer = 1:pStackup.num_layer
+            pair_density = 0
+            for ne = 1:pSolver.N_energy
+                s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+                s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+                if layer == 1
+                    theta =
+                        pSolver.dirichlet[isinf(pStackup.l[1]) ? 2 : 1]' *
+                        uhat[s_theta_layer]
+                elseif layer == pStackup.num_layer
+                    theta = pSolver.dirichlet[2]' * uhat[s_theta_layer]
+                else
+                    theta = Tn_center' * uhat[s_theta_layer]
+                end
+                if pSolver.sum_type == :sparseir
+                    summand[ne] = theta
+                else
+                    pair_density += pSolver.matsubara_weights[ne] * sin(theta)^2
+                end
+            end
+            if pSolver.sum_type == :sparseir
+                pair_density = real(
+                    SparseIR.fit(pSolver.matsubara_sampling, summand)' *
+                    pSolver.matsubara_weights,
+                )
+            end
+            if layer == 1
+                j = q * pStackup.Nr[layer] * pStackup.Dr[layer] * pair_density
+            else
+                qtilde[layer] = j / (pStackup.Nr[layer] * pStackup.Dr[layer] * pair_density)
+            end
         end
-        j_left = q * (pStackup.Nr[1] * pStackup.Dr[1] * sum_left)
-        qtilde[2] = j_left / (pStackup.Nr[end] * pStackup.Dr[end] * sum_right)
     end
     return qtilde
 end
