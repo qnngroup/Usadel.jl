@@ -393,6 +393,8 @@ spectral current as well as total
 (frequency-integrated) current. Takes as arguments
 a solution vector ``\\hat{u}`` at a given reduced
 temperature ``t`` and gauge-invariant momentum ``q``.
+Returns current in units of zero-temperature depairing
+current of highest ``T_c`` layer: ``j_0``.
 
 See also [calculate\\_current\\_inplane](@ref) and
 [calculate\\_current\\_normal](@ref).
@@ -458,7 +460,13 @@ function _calculate_spectral_current(
     end
     # scale to get in correct units
     k = 4 * pi * t
-    return j_sum * k, j_energy * k
+    # scale by zero-temperature depairing current
+    # see:
+    #   Clem, Kogan (PRB 2012)
+    #   Kupriyanov, Lukichev (LowTempPhys 1980)
+    #   Maki (ProgTheorPhys 1963,1964)
+    j0 = (1.765^1.5) * 1.491
+    return j_sum * k / j0, j_energy * k / j0
 end
 
 """
@@ -483,12 +491,6 @@ function calculate_current_inplane(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
-    # scale by zero-temperature depairing current
-    # see:
-    #   Clem, Kogan (PRB 2012)
-    #   Kupriyanov, Lukichev (LowTempPhys 1980)
-    #   Maki (ProgTheorPhys 1963,1964)
-    j0 = (1.765^1.5) * 1.491
     j_sum, _ = _calculate_spectral_current(uhat, t, q, pSolver, pStackup)
     num_inf = sum(isinf.(pStackup.l))
     current = 0
@@ -516,11 +518,10 @@ function calculate_current_inplane(
             current += trapz(range(-1, 1, pSolver.N_grid), j) * (pStackup.l[layer] / 2)
         end
     end
-    # convert back to a current density in units of j0
     if num_inf == 0
-        return current / (pStackup.l_tot * j0)
+        return current / pStackup.l_tot
     else
-        return current / (num_inf * j0)
+        return current / num_inf
     end
 end
 
@@ -545,14 +546,8 @@ function calculate_current_normal(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
-    # scale by zero-temperature depairing current
-    # see:
-    #   Clem, Kogan (PRB 2012)
-    #   Kupriyanov, Lukichev (LowTempPhys 1980)
-    #   Maki (ProgTheorPhys 1963,1964)
-    j0 = (1.765^1.5) * 1.491
     j_sum, _ = _calculate_spectral_current(uhat, t, q, pSolver, pStackup)
-    return j_sum[1, 1] / j0
+    return j_sum[1, 1]
 end
 
 """
