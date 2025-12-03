@@ -77,8 +77,8 @@ function jf_approx_realaxis(
     jf_approx_diffusion!(Jf, uhat, qtilde, t, q, mult_bandlimit, pSolver, pStackup)
     jf_approx_boundary_conditions!(
         Jf,
-        qtilde,
         uhat,
+        qtilde,
         t,
         q,
         mult_bandlimit,
