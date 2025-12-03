@@ -2,6 +2,7 @@
     function Usadel.plot_f_uhat!(
         p::Plots.Plot,
         uhat::Array{<:Number},
+        qtilde::Array{Float64},
         tlist::Vector{Float64},
         qlist::Vector{Float64},
         tselect::Int,
@@ -30,6 +31,7 @@ and set the color palette with `colors`.
 function Usadel.plot_f_uhat!(
     p::Plots.Plot,
     uhat::Array{<:Number},
+    qtilde::Array{Float64},
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     tselect::Int,
@@ -44,7 +46,8 @@ function Usadel.plot_f_uhat!(
 )::Nothing
     t = tlist[tselect]
     q = qlist[qselect]
-    plot_qty, ylabel = f(uhat[:, tselect, qselect], t, q, pSolver, pStackup)
+    plot_qty, ylabel =
+        f(uhat[:, tselect, qselect], qtilde[:, tselect, qselect], t, q, pSolver, pStackup)
     z_0 = 0
     x_n =
         pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :

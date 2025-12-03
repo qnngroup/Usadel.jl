@@ -338,10 +338,11 @@ end
         if pStackup.jdir == :normal
             s_chi_left = s_chi_energy[slice_greens_func_layer(pSolver, layer_left)]
             chi[1] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_left]
-            dchi[1] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_left]
-            if isinf(pStackup.l[layer_left])
-                dchi[1] += qtilde[(layer_left == 1) ? 1 : pStackup.num_layer]
+            if !isinf(pStackup.l[layer_left])
+                chi[1] += pStackup.l[layer_left] * qtilde[layer_left]
             end
+            dchi[1] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_left]
+            dchi[1] += qtilde[layer_left]
         end
     end
     if layer_right <= pStackup.num_layer
@@ -356,9 +357,7 @@ end
             s_chi_right = s_chi_energy[slice_greens_func_layer(pSolver, layer_right)]
             chi[2] = pSolver.dirichlet[boundary_index]' * uhat[s_chi_right]
             dchi[2] = scale * pSolver.neumann[boundary_index]' * uhat[s_chi_right]
-            if isinf(pStackup.l[layer_right])
-                dchi[2] += qtilde[(layer_right == 1) ? 1 : pStackup.num_layer]
-            end
+            dchi[2] += qtilde[layer_right]
         end
     end
     return theta, dtheta, chi, dchi
@@ -437,6 +436,7 @@ end
     @inline function f_diffusion!(
         f::Vector{<:Number},
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -452,6 +452,7 @@ Applies ``\\hat{\\Theta}`` differential equation
 @inline function f_diffusion!(
     f::Vector{<:Number},
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -501,6 +502,7 @@ Applies ``\\hat{\\Theta}`` differential equation
                 temp_dchi = pSolver.luS0 \ (D1 * temp_chi)
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
                 chebyshev_values!(temp_dchi, pSolver.dct_c2g)
+                temp_dchi .+= qtilde[layer]
             end
             # nonlinear term
             for nx = 1:(pSolver.N_grid)
@@ -563,9 +565,9 @@ end
     @inline function f_boundary_conditions!(
         f::Vector{<:Number},
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
-        qtilde::Vector{Float64},
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         temp_f::Vector{<:Number},
@@ -581,9 +583,9 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
 @inline function f_boundary_conditions!(
     f::Vector{<:Number},
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
-    qtilde::Vector{Float64},
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     temp_f::Vector{<:Number},
@@ -625,8 +627,8 @@ See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
                         (2 / pStackup.l[layer]) * pSolver.neumann[1]' * temp_theta
                     if pStackup.jdir == :normal
                         f[s_chi_layer[pSolver.bc_idx[1]]] =
-                            (2 / pStackup.l[layer]) * pSolver.neumann[1]' * temp_chi -
-                            qtilde[1]
+                            (2 / pStackup.l[layer]) * pSolver.neumann[1]' * temp_chi# -
+                        #qtilde[layer]
                     end
                 end
                 # if layer is infinite-thickness, no vacuum boundary condition
@@ -893,13 +895,13 @@ function f_usadel(
     # determine bulk phase evolution rate (qtilde) to conserve current
     qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     # apply diffusion, boundary conditions, and self-consistency equation to f
-    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_diffusion!(f, uhat, qtilde, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     f_boundary_conditions!(
         f,
         uhat,
+        qtilde,
         t,
         q,
-        qtilde,
         pSolver,
         pStackup,
         temp_f,
@@ -927,13 +929,13 @@ function f_usadel_realaxis(
     temp_2 = similar(temp_f)
     temp_3 = similar(temp_f)
     # apply diffusion, boundary conditions, and self-consistency equation to f
-    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_diffusion!(f, uhat, qtilde, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     f_boundary_conditions!(
         f,
         uhat,
+        qtilde,
         t,
         q,
-        qtilde,
         pSolver,
         pStackup,
         temp_f,
@@ -977,13 +979,13 @@ function _f_usadel_theta(
     # determine bulk phase evolution rate (qtilde) to conserve current
     qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     # apply diffusion, boundary conditions, and self-consistency equation to f
-    f_diffusion!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_diffusion!(f, uhat, qtilde, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     f_boundary_conditions!(
         f,
         uhat,
+        qtilde,
         t,
         q,
-        qtilde,
         pSolver,
         pStackup,
         temp_f,

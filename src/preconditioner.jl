@@ -154,6 +154,7 @@ function jf_approx_diffusion!(
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
                 chebyshev_values!(temp_dchi, pSolver.dct_c2g)
                 chebyshev_values!(temp_d2chi, pSolver.dct_c2g)
+                temp_dchi .+= qtilde[layer]
             end
             # first diffusion equation, Theta dependence
             for nx = 1:(pSolver.N_grid)

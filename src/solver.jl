@@ -168,6 +168,7 @@ function solve_usadel_matsubara(
                     q_solve = max(qlist[qi-1], q_solve - dq)
                 end
             end
+            converged = converged & (q_solve == q)
             # get current
             current = abs(calculate_current_inplane(u[:, ti, qi], t, q, pSolver, pStackup))
             next!(
@@ -366,6 +367,7 @@ function solve_usadel_realaxis(
                         E_solve = max(pSolver.energies[ne-1], E_solve - dE)
                     end
                 end
+                converged = converged & (E_solve == pSolver.energies[ne])
                 next!(
                     progress;
                     showvalues = [

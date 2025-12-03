@@ -301,7 +301,6 @@ function generate_uinit(
             end
         end
     end
-    phase = 0
     j =
         pStackup.Dr[1] * pStackup.Nr[1] * q * delta_bulk[1] / (4 * t) *
         tanh(delta_bulk[1] / (2 * t))
@@ -324,28 +323,8 @@ function generate_uinit(
                 isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
             )
         end
-        # assume phi = chi and dchi = q.
-        if delta_bulk[layer] == 0
-            q_layer = 0
-        else
-            q_layer =
-                j / (
-                    pStackup.Dr[layer] * pStackup.Nr[layer] * delta_bulk[layer] / (4 * t) *
-                    tanh(delta_bulk[layer] / (2 * t))
-                )
-        end
-        if isinf(pStackup.l[layer])
-            phi[:, layer] = phase * ones(pSolver.N_grid)
-        else
-            phi[:, layer] = phase .+ (x_n .+ 1) * (pStackup.l[layer] / 2) * q_layer
-            phase += pStackup.l[layer] * q_layer
-        end
-        for ne = 1:pSolver.N_energy
-            chi[:, ne, layer] = phi[:, layer]
-        end
     end
-    chi[:, :, :] .-= chi[end, 1, end]
-    phi[:, :] .-= phi[end, end]
+    # assume nonlinear part of phase is zero, so don't do anything
     return generate_uhat(delta, phi, theta, chi, pSolver, pStackup)
 end
 
@@ -454,9 +433,7 @@ function _calculate_spectral_current(
                 end
                 dchi = pSolver.luS0 \ (D * dchi)
                 chebyshev_values!(dchi, pSolver.dct_c2g)
-                if isinf(pStackup.l[layer])
-                    dchi .+= qtilde[layer == 1 ? 1 : 2]
-                end
+                dchi .+= qtilde[layer]
             end
             for nx = 1:pSolver.N_grid
                 qx = pStackup.jdir == :normal ? dchi[nx] : q

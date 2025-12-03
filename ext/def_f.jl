@@ -1,6 +1,7 @@
 """
     function Usadel.plot_def_f_theta(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -12,6 +13,7 @@ with shape `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_theta(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -26,6 +28,7 @@ end
 """
     function Usadel.plot_def_f_chi(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -37,6 +40,7 @@ with shape `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_chi(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -44,6 +48,18 @@ function Usadel.plot_def_f_chi(
 )::Tuple{Array{<:Number},LaTeXString}
     # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
     _, _, _, chi = split_uhat(uhat, pSolver, pStackup)
+    x_n =
+        pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
+        range(-1, 1, pSolver.N_grid)
+    z_n = (1 .+ x_n) ./ (1 .- x_n)
+    for layer = 1:pStackup.num_layer
+        z =
+            isinf(pStackup.l[layer]) ? (layer == 1 ? -z_n : z_n) :
+            pStackup.l[layer] * (x_n ./ 2 .+ 0.5)
+        for nx = 1:pSolver.N_grid
+            chi[nx, :, layer] .+= qtilde[layer] * z[nx]
+        end
+    end
     ylabel = pSolver.realaxis ? L"\chi(z,\omega)" : L"\chi(z,i\omega_n)"
     return chi, ylabel
 end
@@ -51,6 +67,7 @@ end
 """
     function Usadel.plot_def_f_phase_diff(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -62,6 +79,7 @@ with shape `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_phase_diff(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -82,6 +100,7 @@ end
 """
     function Usadel.plot_def_f_delta(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -93,6 +112,7 @@ with shape `(pSolver.N_grid, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_delta(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -106,6 +126,7 @@ end
 """
     function Usadel.plot_def_f_phi(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -117,6 +138,7 @@ with shape `(pSolver.N_grid, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_phi(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -124,9 +146,20 @@ function Usadel.plot_def_f_phi(
 )::Tuple{Array{<:Number},LaTeXString}
     # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
     _, phi, _, _ = split_uhat(uhat, pSolver, pStackup)
+    x_n =
+        pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
+        range(-1, 1, pSolver.N_grid)
+    z_n = (1 .+ x_n) ./ (1 .- x_n)
     for layer = 1:pStackup.num_layer
         if pStackup.is_N[layer]
             phi[:, layer] .= NaN
+            continue
+        end
+        z =
+            isinf(pStackup.l[layer]) ? (layer == 1 ? -z_n : z_n) :
+            pStackup.l[layer] * (x_n ./ 2 .+ 0.5)
+        for nx = 1:pSolver.N_grid
+            phi[nx, layer] += qtilde[layer] * z[nx]
         end
     end
     return phi, L"\varphi(z,\omega)"
@@ -135,6 +168,7 @@ end
 """
     function Usadel.plot_def_f_dos(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -146,6 +180,7 @@ Returns ``\\operatorname{Re}\\cos(\\Theta)``
 """
 function Usadel.plot_def_f_dos(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -166,6 +201,7 @@ end
 """
     function Usadel.plot_def_f_pairpot(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -177,6 +213,7 @@ Returns ``\\operatorname{Im}\\sin(\\Theta)``
 """
 function Usadel.plot_def_f_pairpot(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -197,6 +234,7 @@ end
 """
     function Usadel.plot_def_f_matsubara_summand(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -208,6 +246,7 @@ Returns ``|\\Delta| - \\omega_ne^{i(\\chi-\\varphi)}\\sin\\Theta``.
 """
 function Usadel.plot_def_f_matsubara_summand(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -244,6 +283,7 @@ end
 """
     function Usadel.plot_def_f_j_energy(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -256,6 +296,7 @@ supercurrent density ``j_{\\omega_n}`` with shape
 """
 function Usadel.plot_def_f_j_energy(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -269,6 +310,7 @@ end
 """
     function Usadel.plot_def_f_j_total(
         uhat::Vector{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -280,6 +322,7 @@ density ``j`` with shape `(pSolver.N_grid, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_j_total(
     uhat::Vector{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
