@@ -97,7 +97,7 @@ end
         pStackup::StackupParameters,
     )::Vector{<:Number}
 
-Helper function for [generate\\_uinit](@ref).
+Helper function for [`generate_uinit`](@ref).
 Uses arrays of ``\\Delta(x_n)``, ``\\varphi(x_n)``, ``\\Theta(x_n)``, and
 ``\\chi(x_n)`` to construct an unknown vector ``\\hat{u}``.
 """
@@ -148,7 +148,7 @@ end
         x_n::Vector{Float64},
     )::Vector{Float64}
 
-Helper for [generate\\_uinit](@ref) used to smoothly interpolate variables between
+Helper for [`generate_uinit`](@ref) used to smoothly interpolate variables between
 estimated bulk and interfacial values. Generates values of 2nd-order interpolating
 polynomial that takes on the values left (``x=-1``) and right (``x=1``) and extremum.
 """
@@ -337,7 +337,7 @@ end
 
 Generates initial guess for complex-valued ``\\Theta`` in quasiparticle energy
 formulation of Usadel equations. Requires a self-consistent solution for ``\\Delta``
-computed on imaginary frequency axis (see [solve\\_usadel\\_matsubara](@ref)).
+computed on imaginary frequency axis (see [`solve_usadel_matsubara`](@ref)).
 ``\\Delta`` is supplied by passing the solution vector `uhat_matsubara` computed with the
 Matsubara solver.
 """
@@ -396,8 +396,8 @@ temperature ``t`` and gauge-invariant momentum ``q``.
 Returns current in units of zero-temperature depairing
 current of highest ``T_c`` layer: ``j_0``.
 
-See also [calculate\\_current\\_inplane](@ref) and
-[calculate\\_current\\_normal](@ref).
+See also [`calculate_current_inplane`](@ref) and
+[`calculate_current_normal`](@ref).
 """
 function _calculate_spectral_current(
     uhat::Array{Float64},
@@ -563,8 +563,8 @@ Calculates out-of-plane current for several solution
 vectors ``\\hat{u}`` at reduced temperatures given by
 `tlist` and gauge-invariant momenta given by `qlist`.
 
-See also [calculate\\_current\\_inplane](@ref) and
-[calculate\\_current\\_normal](@ref).
+See also [`calculate_current_inplane`](@ref) and
+[`calculate_current_normal`](@ref).
 """
 function calculate_current(
     uhat::Array{Float64},

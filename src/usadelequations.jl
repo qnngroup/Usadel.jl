@@ -199,7 +199,7 @@ end
     )::Number
 
 Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
-See also [bc\\_transparency](@ref) and [\\_int\\_tn\\_transparency](@ref). Note that
+See also [`bc_transparency`](@ref) and [`_int_tn_transparency`](@ref). Note that
 this is not the usual definition of the matrix current ``I`` used in the
 literature, and instead is a real-valued integral that appears in both the
 real and imaginary components of the full Tanaka-Nazarov boundary condition.
@@ -275,7 +275,7 @@ end
     )::Vector{<:Number}
 
 Computes boundary condition for drop in pair amplitude due to current
-across finite-transparency boundary. See also [tanaka\\_nazarov\\_I\\_avg](@ref)
+across finite-transparency boundary. See also [`tanaka_nazarov_I_avg`](@ref)
 
 ``\\gamma\\xi_c\\hat G_1\\partial_x\\hat G_1 = \\langle \\hat I \\rangle``
 """
@@ -578,7 +578,7 @@ end
 
 Applies boundary conditions for ``\\hat{\\Theta}`` differential equation.
 
-See also [bc\\_current\\_conservation](@ref) and [bc\\_transparency](@ref)
+See also [`bc_current_conservation`](@ref) and [`bc_transparency`](@ref)
 """
 @inline function f_boundary_conditions!(
     f::Vector{<:Number},
@@ -877,8 +877,8 @@ end
 Applies Usadel differential equation, boundary conditions, and
 Matsubara gap self-consistency equation simultaneously.
 
-See also [f\\_diffusion!](@ref), [f\\_boundary\\_conditions!](@ref),
-and [f\\_self\\_consistency!](@ref).
+See also [`f_diffusion!`](@ref), [`f_boundary_conditions!`](@ref),
+and [`f_self_consistency!`](@ref).
 """
 function f_usadel(
     uhat::Vector{Float64},
@@ -957,7 +957,7 @@ end
         pStackup::StackupParameters,
     )::Vector{Float64}
 
-Used only for [solve\\_usadel\\_matsubara\\_fixed\\_point](@ref).
+Used only for [`solve_usadel_matsubara_fixed_point`](@ref).
 Can be used to solve diffusion equation and boundary
 conditions for ``\\Theta`` and ``\\chi`` holding
 ``\\Delta`` and ``\\varphi`` constant.
@@ -1007,7 +1007,7 @@ end
         pStackup::StackupParameters,
     )::Vector{Float64}
 
-Used only for [solve\\_usadel\\_matsubara\\_fixed\\_point](@ref).
+Used only for [`solve_usadel_matsubara_fixed_point`](@ref).
 Can be used to solve self-consistency equation for ``\\Delta``
 and ``\\varphi`` holding ``\\Theta`` and ``\\chi`` constant.
 """

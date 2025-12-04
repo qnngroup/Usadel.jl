@@ -228,7 +228,7 @@ Solve Usadel equations in terms of real energies normalized to the gap energy
 specified by `pSolver.energies`, over a list of reduced temperatures `tlist` and
 gauge-invariant momenta `qlist`. Requires a solution ``\\Delta(x)`` that
 gives the spatial dependence of the superconducting gap for the same
-`tlist` and `qlist`. This can be determined with [solve\\_usadel\\_matsubara](@ref).
+`tlist` and `qlist`. This can be determined with [`solve_usadel_matsubara`](@ref).
 Uses adaptive `ne`-stepping to handle singularities.
 
 If `progress_bar` is `true`, then displays a progress bar.
@@ -410,11 +410,11 @@ end
 
 Solve Matsubara formulation of Usadel equations self-consistently with a fixed-point
 iteration scheme. Used for comparing efficacy of fixed-point iteration to the
-simultaneous Newton solve implemented by [solve\\_usadel\\_matsubara](@ref).
+simultaneous Newton solve implemented by [`solve_usadel_matsubara`](@ref).
 
 This method should not be used unless you are benchmarking different solver
 methods as it is much slower and does not have any benefits over the simultaneous
-solver implemented in [solve\\_usadel\\_matsubara](@ref).
+solver implemented in [`solve_usadel_matsubara`](@ref).
 
 If `allow_unconverged` is `true`, then doesn't error when the iterative
 method fails to converge and instead returns the result, printing a warning
@@ -424,7 +424,7 @@ the warning will be suppressed.
 It is strongly recommended to never set `allow_unconverged` to `true` unless
 you are benchmarking different solver methods.
 
-See also [\\_f\\_usadel\\_theta](@ref) and [\\_f\\_usadel\\_delta](@ref).
+See also [`_f_usadel_theta`](@ref) and [`_f_usadel_delta`](@ref).
 """
 function solve_usadel_matsubara_fixed_point(
     tlist::AbstractArray{Float64},

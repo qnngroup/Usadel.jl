@@ -59,7 +59,7 @@ end
     )::SparseMatrixCSC{ComplexF64,Int}
 
 Approximate sparse Jacobian for Usadel equations on
-real frequency axis. See also [jf\\_approx](@ref).
+real frequency axis. See also [`jf_approx`](@ref).
 """
 function jf_approx_realaxis(
     uhat_greens_func::Array{ComplexF64},
@@ -100,7 +100,7 @@ end
         pStackup::StackupParameters,
     )
 
-Estimate jacobian for diffusion equation. See also [jf\\_approx](@ref).
+Estimate jacobian for diffusion equation. See also [`jf_approx`](@ref).
 """
 function jf_approx_diffusion!(
     Jf::SparseMatrixCSC{<:Number,Int},
@@ -299,7 +299,7 @@ end
         pStackup::StackupParameters,
     )
 
-Estimate jacobian for boundary conditions. See also [jf\\_approx](@ref).
+Estimate jacobian for boundary conditions. See also [`jf_approx`](@ref).
 """
 function jf_approx_boundary_conditions!(
     Jf::SparseMatrixCSC{<:Number,Int},
@@ -661,7 +661,7 @@ end
         pStackup::StackupParameters,
     )
 
-Estimate jacobian for self-consistency equation. See also [jf\\_approx](@ref).
+Estimate jacobian for self-consistency equation. See also [`jf_approx`](@ref).
 """
 function jf_approx_self_consistency!(
     Jf::SparseMatrixCSC{Float64,Int},

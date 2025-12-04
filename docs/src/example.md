@@ -16,33 +16,65 @@ Now add the necessary packages for plotting
 ] add Plots
 ] add LaTeXStrings
 ```
-Now either `add` or `dev` the Usadel package:
+Now either `add` or `dev` the `Usadel` package (if you intend to make changes to the `Usadel` package, it is recommended to `dev` it:
 ```
-] add Usadel
-```
-
-## Calculating density of states for a monolayer
-
-Now, back in the Julia REPL (get here by pressing backspace), we can get started with an example:
-```
-> using Revise; include("example.jl")
-> plot_dos(0.5, collect(range(0,0.6,4)), collect(range(0.01, 5, 20)), 1, solve_equilibrium_theta)
+] add /path/to/clone/of/Usadel.jl
 ```
 
-This will plot the density of states for a single layer of material at ``t = 0.5`` for ``q \in \{0, 0.2, 0.4, 0.6\}``:
+## Solving on the imaginary axis
 
-![density of states for monolayer of material shows broadening of density of states peak for increasing ``q``](example_monolayer_dos.svg)
-
-Note that for ``q = 0``, the solution reduces to the BCS case.
-
-## Density of states in a proximitized system
-
-Now, lets try plotting the density of states as a function of position in a superconductor-metal bilayer:
+Now, back in the Julia REPL (get here by pressing backspace), we can get started with an example.
+Let's configure our solver parameters first
+```julia
+N_grid = 32
+N_energy = 8
+pJFNK = JFNKParameters(20, 50)
+pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
 ```
-> plot_dos(0.5, [0.0 0.2 0.4 0.6], collect(range(0.01, 5, 20)), 1, solve_equilibrium_theta)
+This will precompute an optimal in-place FFT for the ultraspherical spectral method and will set up weights and abscissae for the Monien quadrature.
+This may take a few seconds to run the first time through.
+See [`JFNKParameters`](@ref) and [`SolverParameters`](@ref) for more details.
+
+Now, we will set up our stackup that we want to solve.
+First we'll simulate an ``SS^{\prime}`` structure where current flows in-plane with or parallel to the interface bewteen the two materials.
+We will define a bilayer where the second layer is much dirtier and lower ``T_c`` than the first layer.
+```julia
+s0 = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
+s1 = Material(s0.n, s0.rho, 2 * s0.xi, s0.Tc)
+s2 = Material(0.5 * s0.n, 2 * s0.rho, 2 * s0.xi, 0.2 * s0.Tc)
+gamma = [0.1] # >> 1 implies weak proximitzation, ~< 1 implies strong proximitization
+Z = [1e6] # >> 1 implies a diffusive contact, ~< 1 implies specular contact
+pStackup = StackupParameters([s1, s2], gamma, Z, :inplane)
+```
+See [`Material`](@ref) and [`StackupParameters`](@ref) for more details.
+
+Next, we'll set up our environmental variables.
+We'll define a range of superfluid momenta `qlist` to solve over. These are equivalent to the out-of-plane phase gradient for the bilayer device.
+We'll also define a temperature list `tlist` to solve over. For now we'll just solve at one temperature.
+```julia
+qlist = collect(range(0.0,0.8,20))
+tlist = [0.1]
 ```
 
-![density of states for bilayer of material shows supression of superconducting gap near SN interface](example_bilayer_dos.svg)
-We can see the gap is close to the BCS solution deep in the superconducting layer on the left, but as we approach the normal metal on the right, the size of the gap shrinks, and the peak is smeared.
-Note there is still a finite gap in the normal metal.
-For a thicker metal layer, this gap shrinks until it becomes zero in the limit of an infinite normal reservoir.
+Finally, we can solve the Usadel equations
+```julia
+max_q_step = 5
+uhat, _, converged, _, _, _, _ = solve_usadel_matsubara(tlist, qlist, max_q_step, pSolver, pStackup, true);
+```
+See [`solve_usadel_matsubara`](@ref) for more details.
+
+## Visualization
+
+We can plot the current-phase relation:
+```julia
+p = plot()
+plot_jq!(p, uhat, tlist, qlist, pSolver, pStackup)
+```
+See [`plot_jq!`](@ref) for more details.
+
+Or we can plot the order parameter for the first (and in this case only) temperature and first superfluid momentum (in this case 0)
+```julia
+p = plot()
+plot_f_uhat!(p, uhat, tlist, qlist, 1, 1, pSolver, pStackup, false, false, plot_def_f_delta)
+```
+See [`plot_f_uhat!`](@ref) and [`plot_def_f_delta`](@ref) for more details.

@@ -246,7 +246,7 @@ end
     )::Tuple{SparseIR.MatsubaraSampling, Vector{Float64}, Vector{Float64}}
 
 Set up Sparse-IR quadrature. Uses orthogonal polynomial representation
-on imaginary axis. Must call [\\_sparse\\_ir\\_est\\_accuracy](@ref) first
+on imaginary axis. Must call [`_sparse_ir_est_accuracy`](@ref) first
 to get `sparse_ir` basis.
 """
 function _sparse_ir_setup(
@@ -393,7 +393,7 @@ struct SolverParameters
     that works only for summands with asymptotic expansions in even powers of
     ``n^{-1}`` for `:monieneven`, or the more general
     [2016 technique](https://doi.org/10.4171/owr/2015/32) for summands
-    that can be expanded in integer powers of ``n^{-1}``. See [monien\\_general](@ref)
+    that can be expanded in integer powers of ``n^{-1}``. See [`monien_general`](@ref)
     for more details. If `quadrature` is `:unitspace`, then use a evenly-spaced sum
     with a cutoff of `N_energy`. For `quadrature = :expprune`, uses exponential pruning
     like that of EPW 
