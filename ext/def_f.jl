@@ -48,16 +48,18 @@ function Usadel.plot_def_f_chi(
 )::Tuple{Array{<:Number},LaTeXString}
     # delta, phi, theta, chi = split_uhat(uhat, pSolver, pStackup)
     _, _, _, chi = split_uhat(uhat, pSolver, pStackup)
-    x_n =
-        pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
-        range(-1, 1, pSolver.N_grid)
-    z_n = (1 .+ x_n) ./ (1 .- x_n)
-    for layer = 1:pStackup.num_layer
-        z =
-            isinf(pStackup.l[layer]) ? (layer == 1 ? -z_n : z_n) :
-            pStackup.l[layer] * (x_n ./ 2 .+ 0.5)
-        for nx = 1:pSolver.N_grid
-            chi[nx, :, layer] .+= qtilde[layer] * z[nx]
+    if pStackup.jdir == :normal
+        x_n =
+            pSolver.use_spectral ? chebyshev_nodes(pSolver.N_grid) :
+            range(-1, 1, pSolver.N_grid)
+        z_n = (1 .+ x_n) ./ (1 .- x_n)
+        for layer = 1:pStackup.num_layer
+            z =
+                isinf(pStackup.l[layer]) ? (layer == 1 ? -z_n : z_n) :
+                pStackup.l[layer] * (x_n ./ 2 .+ 0.5)
+            for nx = 1:pSolver.N_grid
+                chi[nx, :, layer] .+= qtilde[layer] * z[nx]
+            end
         end
     end
     ylabel = pSolver.realaxis ? L"\chi(z,\omega)" : L"\chi(z,i\omega_n)"
@@ -155,11 +157,13 @@ function Usadel.plot_def_f_phi(
             phi[:, layer] .= NaN
             continue
         end
-        z =
-            isinf(pStackup.l[layer]) ? (layer == 1 ? -z_n : z_n) :
-            pStackup.l[layer] * (x_n ./ 2 .+ 0.5)
-        for nx = 1:pSolver.N_grid
-            phi[nx, layer] += qtilde[layer] * z[nx]
+        if pStackup.jdir == :normal
+            z =
+                isinf(pStackup.l[layer]) ? (layer == 1 ? -z_n : z_n) :
+                pStackup.l[layer] * (x_n ./ 2 .+ 0.5)
+            for nx = 1:pSolver.N_grid
+                phi[nx, layer] += qtilde[layer] * z[nx]
+            end
         end
     end
     return phi, L"\varphi(z,\omega)"
@@ -303,7 +307,7 @@ function Usadel.plot_def_f_j_energy(
     pStackup::StackupParameters,
 )::Tuple{Array{<:Number},LaTeXString}
     _, j_energy = Usadel._calculate_spectral_current(uhat, t, q, pSolver, pStackup)
-    ylabel = L"j_{\omega_n}"
+    ylabel = L"j_{\omega_n}/j_0"
     return j_energy, ylabel
 end
 
@@ -329,6 +333,6 @@ function Usadel.plot_def_f_j_total(
     pStackup::StackupParameters,
 )::Tuple{Array{<:Number},LaTeXString}
     j_total, _ = Usadel._calculate_spectral_current(uhat, t, q, pSolver, pStackup)
-    ylabel = L"j"
+    ylabel = L"j/j_0"
     return j_total, ylabel
 end

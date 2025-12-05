@@ -280,7 +280,6 @@ function check_realaxis(
         qlist,
         20,
         pSolverReAx,
-        pSolver,
         pStackup,
         false,
     )
@@ -330,7 +329,7 @@ end
                 pJFNK = JFNKParameters(20, 100)
             end
             for quadrature in quadratures
-                N_energy = (quadrature == :monienfrac) ? 8 : 20
+                N_energy = (quadrature == :monienfrac) ? 8 : 30
                 tlist = 10 .^ range(-2, -0.2, N_t)
                 for discretization in discretizations
                     if any(isinf.(pStackup.l)) & (discretization == :finitedifference)

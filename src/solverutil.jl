@@ -350,7 +350,6 @@ function generate_uinit_realaxis(
     phi = zeros(pSolver.N_grid, pStackup.num_layer)
     theta = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     chi = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
-    # theta[nx] = atan(1im * delta[nx], omega)
     # determine theta
     s_delta = slice_delta(pSolver, pStackup)
     if pStackup.jdir == :normal
@@ -363,6 +362,9 @@ function generate_uinit_realaxis(
         end
         for ne = 1:pSolver.N_energy
             for nx = 1:pSolver.N_grid
+                # should be
+                # theta[nx] = atan(1im * delta[nx], omega)
+                # however, add a small real part and decrease the amplitude a bit; this seems to be a bit better
                 theta[nx, ne, layer] =
                     0.1 +
                     0.5*atan((1im * uhat_matsubara[s_delta_layer[nx]])/pSolver.energies[ne])

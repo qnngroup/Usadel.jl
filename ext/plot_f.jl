@@ -46,6 +46,7 @@ function Usadel.plot_f_uhat!(
 )::Nothing
     t = tlist[tselect]
     q = qlist[qselect]
+    omega_n = pi * t * (2 * pSolver.energies .- 1)
     plot_qty, ylabel =
         f(uhat[:, tselect, qselect], qtilde[:, tselect, qselect], t, q, pSolver, pStackup)
     z_0 = 0
@@ -73,13 +74,12 @@ function Usadel.plot_f_uhat!(
                 label = L"z = %$(round(z[nx],sigdigits=2))"
                 plot!(
                     p,
-                    pSolver.energies,
+                    pSolver.realaxis ? pSolver.energies : omega_n,
                     logscale ? abs.(plot_qty[nx, :, layer]) : plot_qty[nx, :, layer],
                     linewidth = linewidth,
                     label = label,
                     legend = :bottomleft,
                     yaxis = logscale ? :log : :identity,
-                    #xaxis = :log,
                     color = nx,
                     #palette = colors[((layer-1)*length(z)+1):(layer*length(z))],
                     framestyle = :box,
@@ -99,8 +99,7 @@ function Usadel.plot_f_uhat!(
                 if pSolver.realaxis
                     label = L"\omega = %$(round(pSolver.energies[ne],sigdigits=3))"
                 else
-                    omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-                    label = L"i\omega_n = i%$(round(omega_n,sigdigits=3))"
+                    label = L"i\omega_n = i%$(round(omega_n[ne],sigdigits=3))"
                 end
                 if layer != 1
                     label = ""
@@ -122,7 +121,15 @@ function Usadel.plot_f_uhat!(
             end
         end
     end
-    xlabel!(p, vs_energy ? L"n" : L"x/\xi_{c0}")
+    if vs_energy
+        if pSolver.realaxis
+            xlabel!(p, L"\hbar\omega/k_BT_{c0}")
+        else
+            xlabel!(p, L"\hbar\omega_n/k_BT_{c0}")
+        end
+    else
+        xlabel!(p, L"x/\xi_{c0}")
+    end
     ylabel!(p, ylabel)
     return nothing
 end
