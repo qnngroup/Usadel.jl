@@ -1,11 +1,16 @@
-using Documenter, Usadel, LaTeXStrings, Plots
+using Documenter, Usadel, LaTeXStrings, Plots, Literate
+
+EXAMPLE = joinpath(@__DIR__, "..", "examples", "example.jl")
+OUTPUT = joinpath(@__DIR__, "src", "generated")
+
+Literate.markdown(EXAMPLE, OUTPUT)
 
 makedocs(
     sitename = "Usadel.jl",
     pages = [
         "index.md",
         "Reference" => "reference.md",
-        "Example" => "example.md",
+        "Example" => "generated/example.md",
         "Plotting" => "usadelplot.md",
     ],
     modules = [

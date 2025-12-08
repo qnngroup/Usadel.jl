@@ -15,6 +15,8 @@ Generate the docs with the following command (must be rerun every time the sourc
 ```
 julia --project=docs/ docs/make.jl
 ```
+This may take a while, since `make.jl` uses [`Literate.jl`](https://fredrikekre.github.io/Literate.jl/v2/) to generate the example documentation from [example.jl](examples/example.jl),
+which may require precompilation when running [example.jl](examples/example.jl).
 
 You can then open the built docs located at `/path/to/repo/Usadel.jl/docs/build/index.html` with a web browser.
 
