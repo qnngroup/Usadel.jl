@@ -1,6 +1,7 @@
 """
     function jf_approx(
         uhat::Array{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         mult_bandlimit::Int,
@@ -21,6 +22,7 @@ when performing iterative solves.
 """
 function jf_approx(
     uhat::Array{Float64},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     mult_bandlimit::Int,
@@ -29,15 +31,26 @@ function jf_approx(
 )::SparseMatrixCSC{Float64,Int}
     N = size_u(pSolver, pStackup)
     Jf = spzeros(N, N)
-    jf_approx_diffusion!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
-    jf_approx_boundary_conditions!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_diffusion!(Jf, uhat, qtilde, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_boundary_conditions!(
+        Jf,
+        uhat,
+        qtilde,
+        t,
+        q,
+        mult_bandlimit,
+        pSolver,
+        pStackup,
+    )
     jf_approx_self_consistency!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
     return Jf
 end
 
 """
     function jf_approx_realaxis(
-        uhat::Array{ComplexF64},
+        uhat_greens_func::Array{ComplexF64},
+        uhat_order_param::Array{Float64},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         mult_bandlimit::Int,
@@ -51,6 +64,7 @@ real frequency axis. See also [`jf_approx`](@ref).
 function jf_approx_realaxis(
     uhat_greens_func::Array{ComplexF64},
     uhat_order_param::Array{Float64},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     mult_bandlimit::Int,
@@ -60,8 +74,17 @@ function jf_approx_realaxis(
     uhat = [uhat_order_param; uhat_greens_func]
     N = size_u(pSolver, pStackup)
     Jf = spzeros(eltype(uhat), N, N)
-    jf_approx_diffusion!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
-    jf_approx_boundary_conditions!(Jf, uhat, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_diffusion!(Jf, uhat, qtilde, t, q, mult_bandlimit, pSolver, pStackup)
+    jf_approx_boundary_conditions!(
+        Jf,
+        uhat,
+        qtilde,
+        t,
+        q,
+        mult_bandlimit,
+        pSolver,
+        pStackup,
+    )
     N_order = size_order_param(pSolver, pStackup) * pStackup.num_S
     return Jf[(N_order+1):end, (N_order+1):end]
 end
@@ -70,6 +93,7 @@ end
     function jf_approx_diffusion!(
         Jf::SparseMatrixCSC{<:Number, Int},
         uhat::Array{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -81,6 +105,7 @@ Estimate jacobian for diffusion equation. See also [`jf_approx`](@ref).
 function jf_approx_diffusion!(
     Jf::SparseMatrixCSC{<:Number,Int},
     uhat::Array{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     mult_bandlimit::Int,
@@ -129,6 +154,7 @@ function jf_approx_diffusion!(
                 chebyshev_values!(temp_chi, pSolver.dct_c2g)
                 chebyshev_values!(temp_dchi, pSolver.dct_c2g)
                 chebyshev_values!(temp_d2chi, pSolver.dct_c2g)
+                temp_dchi .+= qtilde[layer]
             end
             # first diffusion equation, Theta dependence
             for nx = 1:(pSolver.N_grid)
@@ -236,9 +262,37 @@ function jf_approx_diffusion!(
 end
 
 """
+    function _dalpha_int_tn_transparency(alpha::Number)::Number
+
+See also [`_int_tn_transparency`](@ref).
+Analytically computes the quantity:
+``\\partial_{\\alpha}\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+\\alpha}``
+
+Uses closed form in terms of ``\\coth^{-1}`` when ``\\alpha`` is not too large or too small.
+Uses two different Taylor expansions for ``\\alpha \\gg 1`` and ``\\alpha \\ll 1``.
+Accuracy of Taylor expansion doesn't matter since high accuracy of the value is not very important for the preconditioner.
+"""
+function _dalpha_int_tn_transparency(alpha::Number)::Number
+    if (1e-10 < abs(alpha)) & (abs(alpha) < 1e10)
+        return (sqrt(1 + alpha) - (2 + alpha)*acoth(sqrt(1+alpha)))/(1+alpha)^1.5
+    elseif abs(alpha) < 1
+        # taylor expansion for small alpha
+        return (1 - log(4/alpha)) + (1/2) * (-3 + 2 * log(4/alpha)) * alpha -
+               9/16 * (-3 + 2 * log(4/alpha)) * alpha^2 +
+               1/48 * (-89 + 60 * log(4/alpha)) * alpha^3 +
+               5/1536 * (-617 + 420 * log(4/alpha)) * alpha^4
+    else
+        # taylor expansion for large alpha
+        beta = 1/(1 + alpha)
+        return -4/3 * beta^2 - 8/15 * beta^3 - 12/35 * beta^4 - 16/63*beta^5 - 20/99*beta^6
+    end
+end
+
+"""
     function jf_approx_boundary_conditions!(
         Jf::SparseMatrixCSC{<:Number, Int},
         uhat::Array{<:Number},
+        qtilde::Vector{Float64},
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -250,6 +304,7 @@ Estimate jacobian for boundary conditions. See also [`jf_approx`](@ref).
 function jf_approx_boundary_conditions!(
     Jf::SparseMatrixCSC{<:Number,Int},
     uhat::Array{<:Number},
+    qtilde::Vector{Float64},
     t::Float64,
     q::Float64,
     mult_bandlimit::Int,
@@ -271,6 +326,8 @@ function jf_approx_boundary_conditions!(
             s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
         end
         for layer = 1:(pStackup.num_layer)
+            scale =
+                isinf(pStackup.l[layer]) ? (layer == 1 ? -2 : 2) : (2 / pStackup.l[layer])
             s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
             s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
             if pStackup.jdir == :normal
@@ -278,7 +335,8 @@ function jf_approx_boundary_conditions!(
                 s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
             end
             if (layer == 1) & (!isinf(pStackup.l[layer]))
-                Jf[s_theta_layer[pSolver.bc_idx[1]], s_theta_layer] = pSolver.neumann[1]
+                Jf[s_theta_layer[pSolver.bc_idx[1]], s_theta_layer] =
+                    (2 / pStackup.l[layer]) * pSolver.neumann[1]
                 if pStackup.jdir == :normal
                     Jf[s_theta_layer[pSolver.bc_idx[1]], s_chi_layer] .= 0
                     Jf[s_chi_layer[pSolver.bc_idx[1]], s_chi_layer] =
@@ -288,7 +346,8 @@ function jf_approx_boundary_conditions!(
             end
             if (layer == pStackup.num_layer) & (!isinf(pStackup.l[layer]))
                 bc_idx = pSolver.bc_idx[pStackup.num_layer == 1 ? 2 : 1]
-                Jf[s_theta_layer[bc_idx], s_theta_layer] = pSolver.neumann[2]
+                Jf[s_theta_layer[bc_idx], s_theta_layer] =
+                    (2 / pStackup.l[layer]) * pSolver.neumann[2]
                 if pStackup.jdir == :normal
                     Jf[s_theta_layer[bc_idx], s_chi_layer] .= 0
                     Jf[s_chi_layer[bc_idx], s_chi_layer] = pSolver.dirichlet[2]
@@ -300,6 +359,7 @@ function jf_approx_boundary_conditions!(
                     uhat,
                     s_theta_energy,
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
+                    qtilde,
                     layer,
                     :left,
                     pSolver,
@@ -309,6 +369,7 @@ function jf_approx_boundary_conditions!(
                     uhat,
                     s_theta_energy,
                     pStackup.jdir == :normal ? s_chi_energy : s_theta_energy,
+                    qtilde,
                     layer,
                     :right,
                     pSolver,
@@ -320,31 +381,38 @@ function jf_approx_boundary_conditions!(
                     sigma[2] = pStackup.Nr[layer+1] * pStackup.Dr[layer+1]
                 end
                 if layer < pStackup.num_layer
+                    theta, dtheta, chi, dchi =
+                        theta_right, dtheta_right, chi_right, dchi_right
                     s_theta_layer_right =
                         s_theta_energy[slice_greens_func_layer(pSolver, layer + 1)]
+                    if isinf(pStackup.l[layer])
+                        if layer == 1
+                            neumann_left = -2 * pSolver.neumann[1]
+                            dirichlet_left = pSolver.dirichlet[1]
+                        else
+                            neumann_left = 2 * pSolver.neumann[2]
+                            dirichlet_left = pSolver.dirichlet[2]
+                        end
+                    else
+                        neumann_left = (2 / pStackup.l[layer]) * pSolver.neumann[2]
+                        dirichlet_left = pSolver.dirichlet[2]
+                    end
+                    scale_right = isinf(pStackup.l[layer+1]) ? 2 : (2 / pStackup.l[layer+1])
+                    neumann_right = scale_right * pSolver.neumann[1]
+                    dirichlet_right = pSolver.dirichlet[1]
                     # enforce current continuity on right interface
                     Jf[s_theta_layer[pSolver.bc_idx[2]], s_theta_layer] =
                         -sigma[1] *
                         (
-                            sin(chi_right[1]) *
-                            cos(2 * theta_right[1]) *
-                            dchi_right[1] *
-                            pSolver.dirichlet[2] -
-                            cos(chi_right[1]) *
-                            (2 / pStackup.l[layer]) *
-                            pSolver.neumann[2]
+                            sin(chi[1]) * cos(2 * theta[1]) * dchi[1] * dirichlet_left -
+                            cos(chi[1]) * neumann_left
                         ) *
                         Emag
                     Jf[s_theta_layer[pSolver.bc_idx[2]], s_theta_layer_right] =
                         sigma[2] *
                         (
-                            sin(chi_right[2]) *
-                            cos(2 * theta_right[2]) *
-                            dchi_right[2] *
-                            pSolver.dirichlet[1] -
-                            cos(chi_right[2]) *
-                            (2 / pStackup.l[layer+1]) *
-                            pSolver.neumann[1]
+                            sin(chi[2]) * cos(2 * theta[2]) * dchi[2] * dirichlet_right -
+                            cos(chi[2]) * neumann_right
                         ) *
                         Emag
                     if pStackup.jdir == :normal
@@ -354,166 +422,240 @@ function jf_approx_boundary_conditions!(
                             -(sigma[1] / 2) *
                             (
                                 (
-                                    2 * sin(chi_right[1]) * dtheta_right[1] +
-                                    cos(chi_right[1]) *
-                                    sin(2 * theta_right[1]) *
-                                    dchi_right[1]
-                                ) * pSolver.dirichlet[2] +
-                                sin(chi_right[1]) *
-                                sin(2 * theta_right[1]) *
-                                (2 / pStackup.l[layer]) *
-                                pSolver.neumann[2]
+                                    2 * sin(chi[1]) * dtheta[1] +
+                                    cos(chi[1]) * sin(2 * theta[1]) * dchi[1]
+                                ) * dirichlet_left +
+                                sin(chi[1]) * sin(2 * theta[1]) * neumann_left
                             ) *
                             Emag
                         Jf[s_theta_layer[pSolver.bc_idx[2]], s_chi_layer_right] =
                             (sigma[2] / 2) *
                             (
                                 (
-                                    2 * sin(chi_right[2]) * dtheta_right[2] +
-                                    cos(chi_right[2]) *
-                                    sin(2 * theta_right[2]) *
-                                    dchi_right[2]
-                                ) * pSolver.dirichlet[1] +
-                                sin(chi_right[2]) *
-                                sin(2 * theta_right[2]) *
-                                (2 / pStackup.l[layer+1]) *
-                                pSolver.neumann[1]
+                                    2 * sin(chi[2]) * dtheta[2] +
+                                    cos(chi[2]) * sin(2 * theta[2]) * dchi[2]
+                                ) * dirichlet_right +
+                                sin(chi[2]) * sin(2 * theta[2]) * neumann_right
                             ) *
                             Emag
                         # second equation (imaginary part)
                         Jf[s_chi_layer[pSolver.bc_idx[2]], s_theta_layer] =
                             sigma[1] *
                             (
-                                cos(chi_right[1]) *
-                                cos(2 * theta_right[1]) *
-                                dchi_right[1] *
-                                pSolver.dirichlet[2] +
-                                sin(chi_right[1]) *
-                                (2 / pStackup.l[layer]) *
-                                pSolver.neumann[2]
+                                cos(chi[1]) * cos(2 * theta[1]) * dchi[1] * dirichlet_left +
+                                sin(chi[1]) * neumann_left
                             ) *
                             Emag
                         Jf[s_chi_layer[pSolver.bc_idx[2]], s_theta_layer_right] =
                             -sigma[2] *
                             (
-                                cos(chi_right[2]) *
-                                cos(2 * theta_right[2]) *
-                                dchi_right[2] *
-                                pSolver.dirichlet[1] +
-                                sin(chi_right[2]) *
-                                (2 / pStackup.l[layer+1]) *
-                                pSolver.neumann[1]
+                                cos(chi[2]) *
+                                cos(2 * theta[2]) *
+                                dchi[2] *
+                                dirichlet_right + sin(chi[2]) * neumann_right
                             ) *
                             Emag
                         Jf[s_chi_layer[pSolver.bc_idx[2]], s_chi_layer] =
                             (sigma[1] / 2) *
                             (
                                 (
-                                    2 * cos(chi_right[1]) * dtheta_right[1] -
-                                    sin(chi_right[1]) *
-                                    sin(2 * theta_right[1]) *
-                                    dchi_right[1]
-                                ) * pSolver.dirichlet[2] +
-                                cos(chi_right[1]) *
-                                sin(2 * theta_right[1]) *
-                                (2 / pStackup.l[layer]) *
-                                pSolver.neumann[2]
+                                    2 * cos(chi[1]) * dtheta[1] -
+                                    sin(chi[1]) * sin(2 * theta[1]) * dchi[1]
+                                ) * dirichlet_left +
+                                cos(chi[1]) * sin(2 * theta[1]) * neumann_left
                             ) *
                             Emag
                         Jf[s_chi_layer[pSolver.bc_idx[2]], s_chi_layer_right] =
                             -(sigma[2] / 2) *
                             (
                                 (
-                                    2 * cos(chi_right[2]) * dtheta_right[2] -
-                                    sin(chi_right[2]) *
-                                    sin(2 * theta_right[2]) *
-                                    dchi_right[2]
-                                ) * pSolver.dirichlet[1] +
-                                cos(chi_right[2]) *
-                                sin(2 * theta_right[2]) *
-                                (2 / pStackup.l[layer+1]) *
-                                pSolver.neumann[1]
+                                    2 * cos(chi[2]) * dtheta[2] -
+                                    sin(chi[2]) * sin(2 * theta[2]) * dchi[2]
+                                ) * dirichlet_right +
+                                cos(chi[2]) * sin(2 * theta[2]) * neumann_right
                             ) *
                             Emag
                     end
                 end
                 if layer > 1
+                    theta, dtheta, chi, dchi = theta_left, dtheta_left, chi_left, dchi_left
                     gamma =
                         pStackup.Nr[layer-1] *
                         pStackup.Dr[layer-1] *
                         pStackup.gamma[layer-1] / 2
+                    gamma_cond = (gamma != 0) ? 1/sqrt(gamma) : 1
+                    Z = pStackup.Z[layer-1]
                     s_theta_layer_left =
                         s_theta_energy[slice_greens_func_layer(pSolver, layer - 1)]
+                    beta =
+                        1+cos(theta[1]) * cos(theta[2])+cos(chi[2]-chi[1]) *
+                                                        sin(theta[1]) *
+                                                        sin(theta[2])
+                    if imag(beta) == 0
+                        beta = real(beta)
+                        beta = (beta >= 2) ? 2 - eps() : beta
+                    else
+                        beta = (real(beta) >= 2) ? 2 + 1im*imag(beta) - eps() : beta
+                    end
+                    partial_beta =
+                        (
+                            _int_tn_transparency(
+                                Z*sqrt(2/(2-beta)),
+                            )+(2*Z^2/(2-beta)) *
+                              _dalpha_int_tn_transparency(2*Z^2/(2-beta))
+                        ) / (_int_tn_transparency(Z) * (2 - beta)^2)
+                    I_avg = tanaka_nazarov_I_avg(theta, chi, Z)
+                    alpha =
+                        cos(theta[2])*sin(theta[1]) -
+                        cos(chi[2]-chi[1])*sin(theta[2])*cos(theta[1])
+                    if isinf(pStackup.l[layer-1])
+                        if layer-1 == 1
+                            neumann_left = -2 * pSolver.neumann[1]
+                            dirichlet_left = pSolver.dirichlet[1]
+                        else
+                            neumann_left = 2 * pSolver.neumann[2]
+                            dirichlet_left = pSolver.dirichlet[2]
+                        end
+                    else
+                        neumann_left = (2 / pStackup.l[layer-1]) * pSolver.neumann[2]
+                        dirichlet_left = pSolver.dirichlet[2]
+                    end
+                    dirichlet_right = pSolver.dirichlet[1]
                     # enforce transparency on left interface
                     bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
+                    # F[theta]nu_theta_1
                     Jf[s_theta_layer[bc_idx], s_theta_layer_left] =
                         (
-                            gamma * (2 / pStackup.l[layer-1]) * pSolver.neumann[2] +
-                            0.5 *
+                            gamma * neumann_left +
                             (
-                                cos(dchi_left[2] - dchi_left[1]) *
-                                sin(theta_left[2]) *
-                                sin(theta_left[1]) +
-                                cos(theta_left[2]) * cos(theta_left[1])
-                            ) *
-                            pSolver.dirichlet[2]
-                        ) * Emag
-                    Jf[s_theta_layer[bc_idx], s_theta_layer] =
-                        -0.5 *
-                        (
-                            cos(dchi_left[2] - dchi_left[1]) *
-                            cos(theta_left[2]) *
-                            cos(theta_left[1]) + sin(theta_left[2]) * sin(theta_left[1])
+                                partial_beta *
+                                alpha *
+                                (
+                                    cos(chi[2] - chi[1]) * cos(theta[1]) * sin(theta[2]) -
+                                    sin(theta[1])*cos(theta[2])
+                                ) +
+                                I_avg * (
+                                    cos(chi[2] - chi[1]) *
+                                    sin(theta[1]) *
+                                    sin(theta[2])+cos(theta[1]) * cos(theta[2])
+                                )
+                            ) * dirichlet_left
                         ) *
-                        pSolver.dirichlet[1] *
-                        Emag
+                        Emag *
+                        gamma_cond
+                    # F[theta]nu_theta_2
+                    Jf[s_theta_layer[bc_idx], s_theta_layer] =
+                        (
+                            partial_beta *
+                            alpha *
+                            (
+                                cos(chi[2]-chi[1])*sin(
+                                    theta[1],
+                                )*cos(theta[2])-cos(theta[1])*sin(theta[2])
+                            ) -
+                            I_avg * (
+                                cos(chi[2] - chi[1]) * cos(theta[2]) * cos(theta[1]) +
+                                sin(theta[2]) * sin(theta[1])
+                            )
+                        ) *
+                        dirichlet_right *
+                        Emag *
+                        gamma_cond
                     if pStackup.jdir == :normal
                         s_chi_layer_left =
                             s_chi_energy[slice_greens_func_layer(pSolver, layer - 1)]
+                        # F[theta]nu_chi_1
                         Jf[s_theta_layer[bc_idx], s_chi_layer_left] =
-                            -0.5 *
-                            sin(dchi_left[2] - dchi_left[1]) *
-                            sin(theta_left[2]) *
-                            cos(theta_left[1]) *
-                            pSolver.dirichlet[2] *
-                            Emag
+                            (
+                                partial_beta *
+                                alpha *
+                                sin(chi[2]-chi[1]) *
+                                sin(theta[1]) *
+                                sin(theta[2]) -
+                                I_avg *
+                                sin(chi[2] - chi[1]) *
+                                sin(theta[2]) *
+                                cos(theta[1])
+                            ) *
+                            dirichlet_left *
+                            Emag *
+                            gamma_cond
+                        # F[theta]nu_chi_2
                         Jf[s_theta_layer[bc_idx], s_chi_layer] =
-                            0.5 *
-                            sin(dchi_left[2] - dchi_left[1]) *
-                            sin(theta_left[2]) *
-                            cos(theta_left[1]) *
-                            pSolver.dirichlet[1] *
-                            Emag
+                            -(
+                                partial_beta *
+                                alpha *
+                                sin(chi[2]-chi[1]) *
+                                sin(theta[1]) *
+                                sin(theta[2]) -
+                                I_avg *
+                                sin(chi[2] - chi[1]) *
+                                sin(theta[2]) *
+                                cos(theta[1])
+                            ) *
+                            dirichlet_right *
+                            Emag *
+                            gamma_cond
                         # second equation (imaginary part)
+                        # F[chi]nu_theta_1
                         Jf[s_chi_layer[bc_idx], s_theta_layer_left] =
-                            gamma *
-                            cos(theta_left[1]) *
-                            dchi_left[1] *
-                            pSolver.dirichlet[2] *
-                            Emag
+                            (
+                                gamma * cos(theta[1]) * dchi[1] -
+                                partial_beta *
+                                sin(chi[2] - chi[1]) *
+                                sin(theta[2]) *
+                                (
+                                    cos(chi[2] - chi[1]) * cos(theta[1]) * sin(theta[2]) -
+                                    sin(theta[1])*cos(theta[2])
+                                )
+                            ) *
+                            dirichlet_left *
+                            Emag *
+                            gamma_cond
+                        # F[chi]nu_theta_2
                         Jf[s_chi_layer[bc_idx], s_theta_layer] =
-                            -0.5 *
-                            sin(chi_left[2] - chi_left[1]) *
-                            cos(theta_left[2]) *
-                            pSolver.dirichlet[1] *
-                            Emag
+                            (
+                                -partial_beta *
+                                sin(chi[2] - chi[1]) *
+                                sin(theta[2]) *
+                                (
+                                    cos(chi[2]-chi[1])*sin(
+                                        theta[1],
+                                    )*cos(theta[2])-cos(theta[1])*sin(theta[2])
+                                ) - I_avg*sin(chi[2]-chi[1])*cos(theta[2])
+                            ) *
+                            dirichlet_right *
+                            Emag *
+                            gamma_cond
+                        # F[chi]nu_chi_1
                         Jf[s_chi_layer[bc_idx], s_chi_layer_left] =
                             (
-                                gamma *
-                                (2 / pStackup.l[layer-1]) *
-                                sin(theta_left[1]) *
-                                pSolver.neumann[2] +
-                                0.5 *
-                                cos(dchi_left[2] - dchi_left[1]) *
-                                sin(theta_left[2]) *
-                                pSolver.dirichlet[2]
-                            ) * Emag
+                                gamma * sin(theta[1]) * neumann_left +
+                                (
+                                    -partial_beta *
+                                    sin(chi[2]-chi[1]) *
+                                    sin(theta[2]) *
+                                    sin(chi[2]-chi[1]) *
+                                    sin(theta[1]) *
+                                    sin(theta[2]) +
+                                    I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
+                                ) * dirichlet_left
+                            ) *
+                            Emag *
+                            gamma_cond
+                        # F[chi]nu_chi_2
                         Jf[s_chi_layer[bc_idx], s_chi_layer] =
-                            -0.5 *
-                            cos(dchi_left[2] - dchi_left[1]) *
-                            sin(theta_left[2]) *
-                            pSolver.dirichlet[1] *
-                            Emag
+                            (
+                                partial_beta *
+                                sin(chi[2]-chi[1]) *
+                                sin(theta[2]) *
+                                sin(chi[2]-chi[1]) *
+                                sin(theta[1]) *
+                                sin(theta[2]) - I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
+                            ) *
+                            dirichlet_right *
+                            Emag *
+                            gamma_cond
                     end
                 end
             end

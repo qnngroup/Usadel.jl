@@ -2,11 +2,11 @@ using Usadel
 using QuadGK
 using Test
 
-@testset verbose = true "numerics" begin
+@testset verbose = true "usadelequations" begin
     @testset "tanaka-nazarov-Iavg" begin
         for Z in [10.0 .^ (-12:2:12); 10.0 .^ (24 * rand(5) .- 12)]
-            for theta_1 in [0:0.6:pi/2; pi / 2]
-                for theta_2 in [0:0.6:pi/2; pi / 2]
+            for theta_1 in [0:0.6:(pi/2); pi / 2]
+                for theta_2 in [0:0.6:(pi/2); pi / 2]
                     for chi_1 in [0:1.2:pi; pi]
                         for chi_2 in [0:1.2:pi; pi]
                             theta = [theta_1; theta_2]

@@ -175,9 +175,9 @@ function _quad_interpolate(
         a = b0 / 4
     else
         if extremum < min(left, right)
-            a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
-        else
             a = (b0 + sqrt(b0^2 - 4 * b^2)) / 4
+        else
+            a = (b0 - sqrt(b0^2 - 4 * b^2)) / 4
         end
     end
     if a == 0
@@ -241,7 +241,9 @@ function generate_uinit(
             # length should not change amount of proximitization, so we roll off weighting
             # at 1 coherence length. if length is very small, then the effect of
             # proximitization will be small, so weight less strongly.
-            w_i = pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
+            w_i =
+                isinf(pStackup.l[layer+i]) ? 1 :
+                pStackup.l[layer+i] / (1 + pStackup.l[layer+i])
             g_i = i == 0 ? 1 : 1 / (2 + pStackup.gamma[layer+(i==-1 ? -1 : 0)])
             w += g_i * w_i
             delta_bulk[layer] += w_i * g_i * delta_bulk_unproximitized[layer+i]
@@ -279,7 +281,6 @@ function generate_uinit(
             # heuristic for estimating value of delta at the interface based on
             # the bulk value of delta on either side as well as the transparency
             # of the interface.
-            a = 1 - 1 / (2 + gamma)
             a = (1 + gamma) / (2 + gamma)
             delta_intf[:, interface] .=
                 a * delta_bulk[hi_tc_layer] + (1 - a) * delta_bulk[lo_tc_layer]
@@ -300,7 +301,6 @@ function generate_uinit(
             end
         end
     end
-    phase = 0
     j =
         pStackup.Dr[1] * pStackup.Nr[1] * q * delta_bulk[1] / (4 * t) *
         tanh(delta_bulk[1] / (2 * t))
@@ -323,28 +323,8 @@ function generate_uinit(
                 isinf(pStackup.l[layer]) & (layer == 1) ? -x_n : x_n,
             )
         end
-        # assume phi = chi and dchi = q.
-        if delta_bulk[layer] == 0
-            q_layer = 0
-        else
-            q_layer =
-                j / (
-                    pStackup.Dr[layer] * pStackup.Nr[layer] * delta_bulk[layer] / (4 * t) *
-                    tanh(delta_bulk[layer] / (2 * t))
-                )
-        end
-        if isinf(pStackup.l[layer])
-            phi[:, layer] = phase * ones(pSolver.N_grid)
-        else
-            phi[:, layer] = phase .+ (x_n .+ 1) * (pStackup.l[layer] / 2) * q_layer
-            phase += pStackup.l[layer] * q_layer
-        end
-        for ne = 1:pSolver.N_energy
-            chi[:, ne, layer] = phi[:, layer]
-        end
     end
-    chi[:, :, :] .-= chi[end, 1, end]
-    phi[:, :] .-= phi[end, end]
+    # assume nonlinear part of phase is zero, so don't do anything
     return generate_uhat(delta, phi, theta, chi, pSolver, pStackup)
 end
 
@@ -370,7 +350,6 @@ function generate_uinit_realaxis(
     phi = zeros(pSolver.N_grid, pStackup.num_layer)
     theta = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
     chi = zeros(ComplexF64, pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)
-    # theta[nx] = atan(1im * delta[nx], omega)
     # determine theta
     s_delta = slice_delta(pSolver, pStackup)
     if pStackup.jdir == :normal
@@ -383,6 +362,9 @@ function generate_uinit_realaxis(
         end
         for ne = 1:pSolver.N_energy
             for nx = 1:pSolver.N_grid
+                # should be
+                # theta[nx] = atan(1im * delta[nx], omega)
+                # however, add a small real part and decrease the amplitude a bit; this seems to be a bit better
                 theta[nx, ne, layer] =
                     0.1 +
                     0.5*atan((1im * uhat_matsubara[s_delta_layer[nx]])/pSolver.energies[ne])
@@ -413,6 +395,8 @@ spectral current as well as total
 (frequency-integrated) current. Takes as arguments
 a solution vector ``\\hat{u}`` at a given reduced
 temperature ``t`` and gauge-invariant momentum ``q``.
+Returns current in units of zero-temperature depairing
+current of highest ``T_c`` layer: ``j_0``.
 
 See also [`calculate_current_inplane`](@ref) and
 [`calculate_current_normal`](@ref).
@@ -432,6 +416,7 @@ function _calculate_spectral_current(
         dchi = Array{Float64}(undef, pSolver.N_grid)
         s_chi = slice_chi(pSolver, pStackup)
     end
+    qtilde = get_qtilde(uhat, q, pSolver, pStackup)
     for ne = 1:pSolver.N_energy
         s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
         if pStackup.jdir == :normal
@@ -452,6 +437,7 @@ function _calculate_spectral_current(
                 end
                 dchi = pSolver.luS0 \ (D * dchi)
                 chebyshev_values!(dchi, pSolver.dct_c2g)
+                dchi .+= qtilde[layer]
             end
             for nx = 1:pSolver.N_grid
                 qx = pStackup.jdir == :normal ? dchi[nx] : q
@@ -476,7 +462,13 @@ function _calculate_spectral_current(
     end
     # scale to get in correct units
     k = 4 * pi * t
-    return j_sum * k, j_energy * k
+    # scale by zero-temperature depairing current
+    # see:
+    #   Clem, Kogan (PRB 2012)
+    #   Kupriyanov, Lukichev (LowTempPhys 1980)
+    #   Maki (ProgTheorPhys 1963,1964)
+    j0 = (1.765^1.5) * 1.491
+    return j_sum * k / j0, j_energy * k / j0
 end
 
 """
@@ -501,32 +493,38 @@ function calculate_current_inplane(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
-    # scale by zero-temperature depairing current
-    # see:
-    #   Clem, Kogan (PRB 2012)
-    #   Kupriyanov, Lukichev (LowTempPhys 1980)
-    #   Maki (ProgTheorPhys 1963,1964)
-    j0 = (1.765^1.5) * 1.491
     j_sum, _ = _calculate_spectral_current(uhat, t, q, pSolver, pStackup)
-    for layer = 1:(pStackup.num_layer-1)
-        # divide current at interfaces by 2 so we average contribution of the two overlapping gridpoints
-        j_sum[end, layer] /= 2
-        j_sum[1, layer+1] /= 2
-    end
+    num_inf = sum(isinf.(pStackup.l))
     current = 0
     for layer = 1:pStackup.num_layer
         j = j_sum[:, layer]
         if pSolver.use_spectral
-            # perform integration by transforming to coefficient space and using
-            # analytic expression for integral of Chebyshev basis polynomials
             chebyshev_coeffs!(j, pSolver.dct_g2c)
-            current += (pSolver.x_int_Tn' * j) * (pStackup.l[layer] / 2)
+            if num_inf == 0
+                # perform integration by transforming to coefficient space and using
+                # analytic expression for integral of Chebyshev basis polynomials
+                current += (pSolver.x_int_Tn' * j) * (pStackup.l[layer] / 2)
+            elseif isinf(pStackup.l[layer])
+                # just get the current density at infinity
+                # always dirichlet[2] or Tn(+1), since for left-most infinite layer,
+                # domain is already flipped (i.e. TLn(-infty) <-> Tn(+1))
+                current += pSolver.dirichlet[2]' * j
+            end
         else
+            if num_inf != 0
+                error(
+                    "Cannot model infinite-thickness structures with finite-difference method",
+                )
+            end
+            # num_inf must be zero
             current += trapz(range(-1, 1, pSolver.N_grid), j) * (pStackup.l[layer] / 2)
         end
     end
-    # convert back to a current density in units of j0
-    return current / (pStackup.l_tot * j0)
+    if num_inf == 0
+        return current / pStackup.l_tot
+    else
+        return current / num_inf
+    end
 end
 
 """
@@ -550,14 +548,8 @@ function calculate_current_normal(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Float64
-    # scale by zero-temperature depairing current
-    # see:
-    #   Clem, Kogan (PRB 2012)
-    #   Kupriyanov, Lukichev (LowTempPhys 1980)
-    #   Maki (ProgTheorPhys 1963,1964)
-    j0 = (1.765^1.5) * 1.491
     j_sum, _ = _calculate_spectral_current(uhat, t, q, pSolver, pStackup)
-    return j_sum[1, 1] / j0
+    return j_sum[1, 1]
 end
 
 """

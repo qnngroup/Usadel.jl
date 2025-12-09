@@ -10,17 +10,6 @@ function theta_to_coeffs!(
     end
 end
 
-function chebyshev_arb_values(uhat_k::Vector{<:Number}, grid::Vector{Float64})
-    u_n = Array{eltype(uhat_k)}(undef, length(grid))
-    for (n, x) in enumerate(grid)
-        u_n[n] = 0
-        for (k, uhk) in enumerate(uhat_k)
-            u_n[n] += uhk * cos((k - 1) * acos(x))
-        end
-    end
-    return u_n
-end
-
 function run_benchmark(
     pSolverRef::SolverParameters,
     pSolverTrials::Array{SolverParameters},
@@ -86,7 +75,8 @@ function run_benchmark(
                             # interpolate reference onto grid by directly evaluating Chebyshev expansion of reference
                             x_fd = collect(range(-1, 1, pSolver.N_grid))
                             for layer = 1:pStackup.num_layer
-                                interp_ref = chebyshev_arb_values(theta_ref[:, layer], x_fd)
+                                interp_ref =
+                                    Usadel.chebyshev_interp(theta_ref[:, layer], x_fd)
                                 err[istack, isolve, ti, qi] +=
                                     norm(interp_ref - theta[:, layer], 2)
                                 norm_ref += norm(interp_ref, 2)

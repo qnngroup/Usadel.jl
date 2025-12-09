@@ -7,5 +7,7 @@ data/
 scratchwork/Manifest.toml
 paper/Manifest.toml
 docs/build
+docs/src/generated/
 docs/Manifest.toml
 Manifest.toml
+*.cov

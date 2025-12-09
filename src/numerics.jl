@@ -302,6 +302,8 @@ end
         feval::Function,
         Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
         u0::Vector{<:Number},
+        p::Array{<:Number},
+        Ap::Array{<:Number},
         pGCR::IterativeParameters,
     )::Tuple{Vector{Float64},Vector{<:Number}}
 
@@ -475,4 +477,20 @@ function int_ChebyTn(N::Int)::Array{Float64}
         int_Tn[2] = 0
     end
     return int_Tn
+end
+
+"""
+    function chebyshev_interp(uhat_k::Vector{<:Number}, grid::Vector{Float64})
+
+Compute values on arbitrary gridpoints `grid` of Chebyshev series given by `uhat_k`.
+"""
+function chebyshev_interp(uhat_k::Vector{<:Number}, grid::Vector{Float64})
+    u_n = Array{eltype(uhat_k)}(undef, length(grid))
+    for (n, x) in enumerate(grid)
+        u_n[n] = 0
+        for (k, uhk) in enumerate(uhat_k)
+            u_n[n] += uhk * cos((k - 1) * acos(x))
+        end
+    end
+    return u_n
 end
