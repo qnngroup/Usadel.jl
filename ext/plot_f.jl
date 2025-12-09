@@ -1,4 +1,32 @@
 """
+    function Usadel.color_energies(gradient::Symbol, pSolver::SolverParameters)
+
+Generate a color palette for coloring over energies/Matsubara frequencies.
+"""
+function Usadel.color_energies(gradient::Symbol, pSolver::SolverParameters)
+    N = Int(ceil(pSolver.N_energy * 1.3))
+    return palette(cgrad(gradient), N, rev = true)[(end-pSolver.N_energy):end]
+end
+
+"""
+    function Usadel.color_coordinates(
+        gradient::Symbol,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )
+
+Generate a color palette for coloring over coordinates.
+"""
+function Usadel.color_coordinates(
+    gradient::Symbol,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)
+    N = Int(ceil(pSolver.N_grid * pStackup.num_layer * 1.1))
+    return palette(cgrad(gradient), N, rev = true)[(end-pSolver.N_grid*pStackup.num_layer):end]
+end
+
+"""
     function Usadel.plot_f_uhat!(
         p::Plots.Plot,
         uhat::Array{<:Number},
@@ -11,22 +39,23 @@
         pStackup::StackupParameters,
         vs_energy::Bool,
         logscale::Bool,
-        f::Function,
-        custom_ylabel::Union{String,LaTeXString};
-        colors = :default,
+        f::Function;
+        colors = Usadel.color_energies(:default, pSolver),
         linewidth = 1.5,
     )::Nothing
 
 General function to plot functions of the unknown vector `u`.
 Pass in an instance of a plot `p`, a solution `u`, list of temperatures and superfluid momenta
 `tlist` and `qlist`, solver parameters `pSolver`, stackup parameters `pStackup`.
-If `vs_energy`, will use ``\\omega_n`` for the x axis, otherwise uses ``x``.
-If `logscale`, will logscale the y axis. `f` must be a function with the following signature:
+Select which value of ``q`` and ``t`` at which the solution should be plotted with `qselect` and `tselect`.
+If `vs_energy` is `true`, will use ``\\omega_n`` (or ``\\omega``) for the x axis, otherwise uses ``z``.
+If `logscale` is `true`, will logscale the y axis.
+`f` must be a function with the following signature:
 
-`(Vector{<:Number}, Float64, Float64, SolverParameters, StackupParameters) -> Array{Float64}`
+`(Vector{<:Number}, Vector{Float64}, Float64, Float64, SolverParameters, StackupParameters) -> Tuple{Array{<:Number}, LaTeXString}`
 
-See [plot\\_def\\_f\\_matsubara\\_summand](@ref) for an example. Set the ylabel with `custom_ylabel`,
-and set the color palette with `colors`.
+See [`plot_def_f_matsubara_summand`](@ref) for an example. Set the color palette with `colors`.
+See [`color_energies`](@ref) and [`color_coordinates`](@ref) for examples of how to generate a color palette.
 """
 function Usadel.plot_f_uhat!(
     p::Plots.Plot,
@@ -41,7 +70,7 @@ function Usadel.plot_f_uhat!(
     vs_energy::Bool,
     logscale::Bool,
     f::Function;
-    colors = :default,
+    colors = Usadel.color_energies(:default, pSolver),
     linewidth = 1.5,
 )::Nothing
     t = tlist[tselect]
@@ -81,7 +110,7 @@ function Usadel.plot_f_uhat!(
                     legend = :bottomleft,
                     yaxis = logscale ? :log : :identity,
                     color = nx,
-                    #palette = colors[((layer-1)*length(z)+1):(layer*length(z))],
+                    palette = colors[((layer-1)*length(z)+1):(layer*length(z))],
                     framestyle = :box,
                     markershape = markercycle[layer%4],
                     markersize = 1,

@@ -52,6 +52,8 @@ function plot_def_f_matsubara_summand() end
 function plot_def_f_j_energy() end
 function plot_def_f_j_total() end
 function plot_jq!() end
+function color_energies() end
+function color_coordinates() end
 export plot_f_uhat!
 export plot_def_f_theta
 export plot_def_f_chi
@@ -64,5 +66,7 @@ export plot_def_f_matsubara_summand
 export plot_def_f_j_energy
 export plot_def_f_j_total
 export plot_jq!
+export color_energies
+export color_coordinates
 
 end

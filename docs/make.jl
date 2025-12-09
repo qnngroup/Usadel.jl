@@ -9,8 +9,8 @@ makedocs(
     sitename = "Usadel.jl",
     pages = [
         "index.md",
-        "Reference" => "reference.md",
         "Example" => "generated/example.md",
+        "Reference" => "reference.md",
         "Plotting" => "usadelplot.md",
     ],
     modules = [

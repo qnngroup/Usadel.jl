@@ -12,8 +12,8 @@ Plots the current-momentum relation. Provide a plot handle `p`,
 a solution `uhat`, list of temperatures and momenta `tlist`, `qlist`,
 and solver/stackup parameters `pSolver`, `pStackup`.
 
-Current is normalized to zero-temperature depairing current of
-highest ``T_c`` layer.
+Current is normalized to ``j_0``, the zero-temperature depairing
+current of highest ``T_c`` layer.
 """
 function Usadel.plot_jq!(
     p::Plots.Plot,
