@@ -302,6 +302,8 @@ end
         feval::Function,
         Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
         u0::Vector{<:Number},
+        p::Array{<:Number},
+        Ap::Array{<:Number},
         pGCR::IterativeParameters,
     )::Tuple{Vector{Float64},Vector{<:Number}}
 

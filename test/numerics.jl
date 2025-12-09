@@ -5,10 +5,6 @@ using SparseArrays
 using LinearAlgebra
 using Test
 
-# TODO add the following tests
-#  - check Newton method on toy problem
-#  - check MFGCR against Julia \ direct solve
-#  - check Jacobian_FD
 @testset verbose = true "numerics" begin
     # check Chebyshev roots grid<->coeff transforms
     # also check chebyshev_interp
@@ -97,5 +93,38 @@ using Test
                 end
             end
         end
+    end
+    @testset "newton-krylov" begin
+        for N = 2:32
+            # first test exact Newton-LU method on a linear problem
+            # since problem is linear, Newton should converge in 1 iteration
+            pJFNK = JFNKParameters(1)
+            # generate an orthogonal matrix
+            Q, R = qr(randn(N, N))
+            A = Q*Diagonal(sign.(diag(R)))
+            f(x) = A*x
+            converged, gcr_iter, newton_iter, x0 =
+                Usadel.newton(f, lu(sparse(1.0I, N, N)), zeros(N), pJFNK)
+            # check converged
+            @test converged
+            # check x0 is a root
+            @test norm(f(x0)) < 1e-9
+            # test GCR method on the same problem
+            pGCR = IterativeParameters(1e-9, 1e-9, N)
+            p = Array{Float64}(undef, N, pGCR.max_iter)
+            Ap = similar(p)
+            rnorms, u = Usadel.mfgcr(f, lu(sparse(1.0I, N, N)), zeros(N), p, Ap, pGCR)
+            @test rnorms[end] < 1e-9
+            @test norm(f(u)) < 1e-9
+            # it should converge in 1 iteration with exact preconditioner
+            pGCR = IterativeParameters(1e-9, 1e-9, 1)
+            rnorms, u = Usadel.mfgcr(f, lu(sparse(A)), zeros(N), p, Ap, pGCR)
+            @test rnorms[end] < 1e-9
+            @test norm(f(u)) < 1e-9
+        end
+    end
+    @testset "fd-jacobian" begin
+        xlist = collect(range(-10, 10, 21))
+        @test norm(Usadel.Jacobian_FD(x -> x .^ 2, xlist, 1e-8) - 2 * diagm(xlist)) < 1e-6
     end
 end
