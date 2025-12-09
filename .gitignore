@@ -10,3 +10,4 @@ docs/build
 docs/src/generated/
 docs/Manifest.toml
 Manifest.toml
+*.cov

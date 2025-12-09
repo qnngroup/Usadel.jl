@@ -326,19 +326,20 @@ end
                 pJFNK = JFNKParameters(20, 500)
             else
                 qlist = collect(range(0.0, 0.3, N_q))
-                pJFNK = JFNKParameters(20, 100)
+                pJFNK = JFNKParameters(20, 200)
             end
             for quadrature in quadratures
                 N_energy = (quadrature == :monienfrac) ? 8 : 30
                 tlist = 10 .^ range(-2, -0.2, N_t)
                 for discretization in discretizations
-                    if any(isinf.(pStackup.l)) & (discretization == :finitedifference)
+                    if isinf(pStackup.l_tot) & (discretization == :finitedifference)
                         continue
                     end
                     # don't use a lot of grid points for monolayer since the solver
                     # is a bit ill-conditioned, so the curvature test fails if there
                     # are too many gridpoints
-                    N_grid = pStackup.num_layer == 1 ? 8 : 32
+                    N_grid = (discretization == :finitedifference) ? 64 : 16
+                    N_grid = (pStackup.num_layer == 1) ? 4 : N_grid
                     stackup_name = join(map(t -> (t ? "n" : "s"), pStackup.is_N), "")
                     stackup_name *= pStackup.jdir == :normal ? "-jj-" : "-bilayer-"
                     quadrature_name =
