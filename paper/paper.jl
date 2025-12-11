@@ -11,6 +11,8 @@ using LinearAlgebra
 using BenchmarkTools
 using ProgressMeter
 
+using SparseIR
+
 # saving
 using JLD2
 using Dates
