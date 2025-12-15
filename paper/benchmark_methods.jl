@@ -42,6 +42,7 @@ function run_benchmark(
             println("      computing err")
             for (ti, t) in enumerate(tlist)
                 tlist_short = [t]
+                gcr_iter = nothing
                 try
                     u, _, converged, _, gcr_iter, _ = solve_usadel_matsubara(
                         tlist_short,
@@ -100,14 +101,19 @@ function run_benchmark(
                 else
                     println("      err (t=$t) $(err[istack, isolve, ti, 1])")
                 end
-                println("      gcr iter    (t=$t) $(sum(sum.(gcr_iter)))")
-                println("      newton iter (t=$t) $(length(gcr_iter)))")
+                if !isnothing(gcr_iter)
+                    println("      gcr iter    (t=$t) $(sum(sum.(gcr_iter)))")
+                    println("      newton iter (t=$t) $(length(gcr_iter))")
+                end
             end
             # benchmark
             if benchmark
                 println("      benchmarking")
                 for (ti, t) in enumerate(tlist)
                     tlist_short = [t]
+                    if isnan(err[istack, isolve, ti, 1])
+                        continue
+                    end
                     performance[istack, isolve, ti] = @benchmark solve_usadel_matsubara(
                         $tlist_short,
                         $qlist,
@@ -176,7 +182,6 @@ function compare_quadrature(
     log2_max = log2(N_energy_max)
     methods = [:monienfrac, :monien, :monieneven, :unitspace, :expprune, :sparseir]
     N_energy_list = unique(Int.(round.(2 .^ range(1, log2_max, 10))))
-    # expprune/sparseir need different N_energy_list
     # solver options (20 Newton iterations, 50 Krylov iterations)
     pJFNK = JFNKParameters(20, 50)
     # configurations for reference solutions
@@ -187,6 +192,7 @@ function compare_quadrature(
     for N in N_energy_list
         for method in methods
             N_e = N
+            # expprune/sparseir need different N_energy_list
             if method == :expprune
                 N_e *= 2
             elseif method == :unitspace

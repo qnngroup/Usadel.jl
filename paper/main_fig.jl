@@ -2,8 +2,8 @@ function main_fig_discretization_gendata(benchmark = true)
     quadrature = :monienfrac
     tlist = [0.001, 0.01, 0.1, 0.5]
     qlist = [0.0]
-    lgN_max_US = 10
-    lgN_max_FD = 11
+    lgN_max_US = 9
+    lgN_max_FD = 10
     return [
         compare_discretization(
             [make_stackups()[2]],
@@ -14,7 +14,7 @@ function main_fig_discretization_gendata(benchmark = true)
             lgN_max_FD,
             quadrature,
             benchmark,
-        ) for N_energy in [5, 30]
+        ) for N_energy in [30]
     ]
 end
 
