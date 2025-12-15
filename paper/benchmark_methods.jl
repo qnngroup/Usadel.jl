@@ -284,11 +284,11 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                         )
                     end
                     for i = 1:length(sweeps)
-                        if (sweep_key[i][2] != :monien) & (sweep_key[i][2] != :monienfrac) &
-                           (sweep_key[i][2] != :monieneven)
+                        if (sweep_key[i][2] != :monienfrac) &
+                           (sweep_key[i][2] != :sparseir) & (sweep_key[i][2] != :expprune) &
+                           (sweep_key[i][2] != :unitspace)
                             continue
                         end
-                        println(size[sweep_key[i]])
                         label_disc = (sweep_key[i][1] ? "US " : "FD ")
                         if !isgridsweep[sweep_key[i]]
                             label_disc =
