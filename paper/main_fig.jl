@@ -53,3 +53,24 @@ function main_fig_quadrature_gendata(benchmark = true)
     )
     return proximitized, monolayer
 end
+
+function plot_quadrature_comparison()
+    fname = "data/error_quadrature_2025-12-13T11:01:53.450.jld2"
+    # compare monienfrac, monien, sparseir, unitspace, expprune
+    # only SN bilayer (stackup index 2)
+    p = plot_benchmark(
+        fname,
+        true,
+        false;
+        allowed_stackups = (2,),
+        allowed_quadratures = (:monienfrac, :sparseir, :unitspace),
+        allowed_temps = (0.01, 0.1, 0.5),
+        solver_markercycle = (:rect, :circ, :star, :utriangle, :dtriangle, :diamond),
+        solver_colorpalettes = (:Blues, :Greens, :Oranges, :Purples, :Reds, :PuRd),
+        stackup_linecycle = (:solid,),
+    )
+    plot!(p, xlims = (1e-16, 1e0))
+    plot!(p, title = "")
+    plot!(p, xlabel = "relative error")
+    return p
+end

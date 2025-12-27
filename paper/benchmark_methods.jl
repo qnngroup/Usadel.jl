@@ -218,12 +218,21 @@ function all_equal(v)
     return all(y -> y == v[1], v)
 end
 
-function plot_benchmark(fname, benchmarked, vs_memory)
+function plot_benchmark(
+    fname,
+    benchmarked,
+    vs_memory;
+    allowed_stackups = :all,
+    allowed_quadratures = :all,
+    allowed_temps = :all,
+    solver_markercycle = (:rect,),
+    solver_colorpalettes = (:Blues, :Greens, :Oranges, :Purples, :Reds, :PuRd),
+    stackup_linecycle = (:solid, :dash),
+)
     p = plot()
     if vs_memory
         p2 = plot()
     end
-    markercycle = [:rect, :circ, :utriangle]
     jldopen(fname, "r") do file
         pSolverTrials = file["pSolverTrials"]
         pStackups = file["pStackups"]
@@ -232,8 +241,8 @@ function plot_benchmark(fname, benchmarked, vs_memory)
         error = file["error"]
         performance = file["performance"]
         N = max(Int(ceil(length(tlist) * 1.7)), 3)
-        palettes = [:Blues, :Greens, :Oranges, :Purples, :Reds, :PuRd]
-        colors = [palette(cgrad(p), N)[(end-length(tlist)):end] for p in palettes]
+        colors =
+            [palette(cgrad(p), N)[(end-length(tlist)):end] for p in solver_colorpalettes]
         # first get the various different configurations we want to group together
         # based on use_spectral and quadrature rule type
         sweeps = Dict()
@@ -254,7 +263,17 @@ function plot_benchmark(fname, benchmarked, vs_memory)
             (key, solvers) in pairs(sweeps)
         )
         for (istack, pStackup) in enumerate(pStackups)
+            if allowed_stackups != :all
+                if !(istack in allowed_stackups)
+                    continue
+                end
+            end
             for (ti, t) in enumerate(tlist)
+                if allowed_temps != :all
+                    if !(t in allowed_temps)
+                        continue
+                    end
+                end
                 for (qi, q) in enumerate(qlist)
                     errors = Dict(key => [] for key in keys(sweeps))
                     time = Dict(key => [] for key in keys(sweeps))
@@ -284,10 +303,10 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                         )
                     end
                     for i = 1:length(sweeps)
-                        if (sweep_key[i][2] != :monienfrac) &
-                           (sweep_key[i][2] != :sparseir) & (sweep_key[i][2] != :expprune) &
-                           (sweep_key[i][2] != :unitspace)
-                            continue
+                        if allowed_quadratures != :all
+                            if !(sweep_key[i][2] in allowed_quadratures)
+                                continue
+                            end
                         end
                         label_disc = (sweep_key[i][1] ? "US " : "FD ")
                         if !isgridsweep[sweep_key[i]]
@@ -304,8 +323,13 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                             errors[sweep_key[i]],
                             benchmarked ? time[sweep_key[i]] : size[sweep_key[i]],
                             color = ti,
+                            linestyle = stackup_linecycle[(istack-1)%length(
+                                stackup_linecycle,
+                            )+1],
                             palette = colors[(i-1)%length(colors)+1],
-                            markershape = markercycle[(istack-1)%length(markercycle)+1],
+                            markershape = solver_markercycle[(i-1)%length(
+                                solver_markercycle,
+                            )+1],
                             xaxis = :log,
                             yaxis = :log,
                             xticks = 10.0 .^ (-16:4:0),
@@ -318,9 +342,13 @@ function plot_benchmark(fname, benchmarked, vs_memory)
                                 errors[sweep_key[i]],
                                 memory[sweep_key[i]],
                                 color = ti,
-                                linestyle = :dash,
+                                linestyle = stackup_linecycle[(istack-1)%length(
+                                    stackup_linecycle,
+                                )+1],
                                 palette = colors[(i-1)%length(colors)+1],
-                                markershape = markercycle[(istack-1)%length(markercycle)+1],
+                                markershape = solver_markercycle[(i-1)%length(
+                                    solver_markercycle,
+                                )+1],
                                 xaxis = :log,
                                 yaxis = :log,
                                 xticks = 10.0 .^ (-16:4:0),
