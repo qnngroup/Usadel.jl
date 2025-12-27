@@ -57,14 +57,14 @@ end
 function plot_quadrature_comparison()
     fname = "data/error_quadrature_2025-12-13T11:01:53.450.jld2"
     # compare monienfrac, monien, sparseir, unitspace, expprune
-    # only SN bilayer (stackup index 2)
+    # only SS' bilayer (stackup index 1)
     p = plot()
     p, colors = plot_benchmark(
         p,
         fname,
         true,
         false;
-        allowed_stackups = (2,),
+        allowed_stackups = (1,),
         allowed_quadratures = (:monienfrac, :sparseir, :unitspace),
         allowed_temps = (0.01, 0.1, 0.5),
         solver_markercycle = (:circ, :rect, :star, :utriangle, :dtriangle, :diamond),
@@ -88,7 +88,7 @@ function plot_quadrature_comparison()
     annotate!(
         p,
         2e-8,
-        3e1,
+        3.5e1,
         text(
             "sparseir",
             pointsize = 8,
@@ -100,7 +100,7 @@ function plot_quadrature_comparison()
     )
     annotate!(
         p,
-        1e-4,
+        2e-5,
         8e1,
         text(
             "unitspace",
@@ -111,9 +111,9 @@ function plot_quadrature_comparison()
             family = "Computer Modern",
         ),
     )
-    plot!(p, [1e-15], [3.5e0], markershape = :circ, color = colors[1][end])
-    plot!(p, [1e-10], [3e1], markershape = :diamond, color = colors[6][end])
-    plot!(p, [2e-9], [8e1], markershape = :utriangle, color = colors[4][end])
+    plot!(p, [2e-15], [3.5e0], markershape = :circ, color = colors[1][end])
+    plot!(p, [1e-10], [3.5e1], markershape = :diamond, color = colors[6][end])
+    plot!(p, [1e-9], [8e1], markershape = :utriangle, color = colors[4][end])
     plot!(p, title = "")
     plot!(p, xlabel = "relative error")
     plot!(
