@@ -58,19 +58,71 @@ function plot_quadrature_comparison()
     fname = "data/error_quadrature_2025-12-13T11:01:53.450.jld2"
     # compare monienfrac, monien, sparseir, unitspace, expprune
     # only SN bilayer (stackup index 2)
-    p = plot_benchmark(
+    p = plot()
+    p, colors = plot_benchmark(
+        p,
         fname,
         true,
         false;
         allowed_stackups = (2,),
         allowed_quadratures = (:monienfrac, :sparseir, :unitspace),
         allowed_temps = (0.01, 0.1, 0.5),
-        solver_markercycle = (:rect, :circ, :star, :utriangle, :dtriangle, :diamond),
+        solver_markercycle = (:circ, :rect, :star, :utriangle, :dtriangle, :diamond),
         solver_colorpalettes = (:Blues, :Greens, :Oranges, :Purples, :Reds, :PuRd),
         stackup_linecycle = (:solid,),
     )
     plot!(p, xlims = (1e-16, 1e0))
+    annotate!(
+        p,
+        1e-14,
+        3.5e0,
+        text(
+            "monienfrac",
+            pointsize = 8,
+            halign = :left,
+            valign = :vcenter,
+            color = colors[1][end],
+            family = "Computer Modern",
+        ),
+    )
+    annotate!(
+        p,
+        2e-8,
+        3e1,
+        text(
+            "sparseir",
+            pointsize = 8,
+            halign = :hcenter,
+            valign = :vcenter,
+            color = colors[6][end],
+            family = "Computer Modern",
+        ),
+    )
+    annotate!(
+        p,
+        1e-4,
+        8e1,
+        text(
+            "unitspace",
+            pointsize = 8,
+            halign = :right,
+            valign = :vcenter,
+            color = colors[4][end],
+            family = "Computer Modern",
+        ),
+    )
+    plot!(p, [1e-15], [3.5e0], markershape = :circ, color = colors[1][end])
+    plot!(p, [1e-10], [3e1], markershape = :diamond, color = colors[6][end])
+    plot!(p, [2e-9], [8e1], markershape = :utriangle, color = colors[4][end])
     plot!(p, title = "")
     plot!(p, xlabel = "relative error")
+    plot!(
+        p,
+        framestyle = :box,
+        yminorgrid = true,
+        xticks = 10.0 .^ (-16:4:0),
+        xminorgrid = false,
+    )
+    resize_fig!(p, (7, 9))
     return p
 end

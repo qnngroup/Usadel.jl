@@ -219,6 +219,7 @@ function all_equal(v)
 end
 
 function plot_benchmark(
+    p,
     fname,
     benchmarked,
     vs_memory;
@@ -229,10 +230,10 @@ function plot_benchmark(
     solver_colorpalettes = (:Blues, :Greens, :Oranges, :Purples, :Reds, :PuRd),
     stackup_linecycle = (:solid, :dash),
 )
-    p = plot()
     if vs_memory
         p2 = plot()
     end
+    local colors
     jldopen(fname, "r") do file
         pSolverTrials = file["pSolverTrials"]
         pStackups = file["pStackups"]
@@ -383,7 +384,7 @@ function plot_benchmark(
         p3 = p
     end
     plot!(p3, title = fname)
-    return p3
+    return p3, colors
 end
 
 function benchmark_fixed_point_vs_simultaneous()
