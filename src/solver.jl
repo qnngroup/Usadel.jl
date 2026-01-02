@@ -188,6 +188,7 @@ function solve_usadel_matsubara(
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
                     error_msg = "did not converge for t = $(t), q = $(q), "
+                    error_msg *= "q_steps = $(q_steps[ti, qi]) (at q = $(round(q_solve, sigdigits=3))), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi]), "
                     error_msg *= "newton err = $(newton_err[ti, qi])"
                     if allow_unconverged
@@ -400,6 +401,7 @@ function solve_usadel_realaxis(
                 )
                 if (!converged)
                     error_msg = "did not converge for E = $(round(pSolver.energies[ne], sigdigits=3)), q = $(q), t = $(t), "
+                    error_msg *= "E_steps = $(E_steps[ti, qi, ne]) (at E = $(round(E_solve, sigdigits=3))), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne]), "
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
                     if allow_unconverged
