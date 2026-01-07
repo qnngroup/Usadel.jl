@@ -35,8 +35,13 @@ function intro_fig_mkid_jq(p)
         next!(progress)
     end
     plot!(p, xlabel = L"q\xi_{c0}")
-    plot!(p, ylabel = L"j/j_{d,0}")
+    plot!(p, ylabel = L"j/j_{d,S}")
+    plot!(p, xlim = (-0.02, 1.02))
+    plot!(p, ylim = (-0.02, 1.02))
     plot!(p, framestyle = :box)
+    plot!(p, legend=false, xticks=[0,1], yticks=[0,1], xminorgrid=true, yminorgrid=true)
+    resize_fig!(p, (3.6,3.0))
+    savefig(p, "images/intro_fig_jq.pdf")
     return p
 end
 
@@ -103,8 +108,8 @@ function intro_fig_mkid_gap(p)
     end
     plot!(p, xlabel = L"N_{qp}(\omega)/N_{qp,0}")
     plot!(p, ylabel = L"\omega/\Delta_0")
-    plot!(p, xlim = (-0.05, 5.05))
-    plot!(p, ylim = (-0.01, 1.01))
+    plot!(p, xlim = (-0.05, 6.05))
+    plot!(p, ylim = (-0.01, 1.1))
     plot!(p, framestyle = :box)
     return p
 end
@@ -114,65 +119,78 @@ function intro_fig_mkid_gap_vs_j(p)
     # goes from plain S to SS' with thick S'
     pStackups, pSolver, palette = setup_intro_fig_mkid()
     plot!(p, palette = palette)
-    N_q = 51
-    qlist = collect(range(0.0, 1.0, N_q))
+    N_q = 30
+    qdep = 1.0
     tlist = [0.1]
     last_gap = 1.8
     progress = Progress(length(pStackups); dt = 0.1, showspeed = true)
     for (istack, pStackup) in enumerate(pStackups)
         pSolverReAx =
-        #SolverParameters(pSolver, collect(range(0.001 * last_gap, last_gap, 801)))
-            SolverParameters(pSolver, collect(range(0.001 * last_gap, last_gap, 201)))
-        uhat, qtilde, _, _, _, _ =
+            SolverParameters(pSolver, collect(range(0.001 * last_gap, last_gap, 20)))
+        # first solve over qlist so we can get the depairing current
+        qlist = collect(range(0, 1.1 * qdep, N_q))
+        uhat, _, _, _, _, _ =
             solve_usadel_matsubara(tlist, qlist, 10, pSolver, pStackup, false)
         current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)[:, 1]
-        gap = -1 * ones(length(qlist))
-        dos = zeros(length(qlist), pSolverReAx.N_energy)
-        gapless_index = 1
-        num_q_done = 0
-        for (ne, E) in enumerate(pSolverReAx.energies)
-            pSolverReAxSingle = SolverParameters(pSolver, [0.01, E])
-            uhat_reax, _, _, _, _ = solve_usadel_realaxis(
-                uhat,
-                qtilde,
-                tlist,
-                qlist[1:(end-num_q_done)],
-                20,
-                pSolverReAxSingle,
-                pStackup,
-                false,
-            )
-            s_theta = Usadel.slice_theta(pSolverReAxSingle, pStackup)
-            s_theta =
-                s_theta[Usadel.slice_greens_func_energy(pSolverReAxSingle, pStackup, 2)]
-            s_theta = s_theta[Usadel.slice_greens_func_layer(
-                pSolverReAxSingle,
-                pStackup.num_layer,
-            )]
-            for qi = 1:(length(qlist)-num_q_done)
-                # get greens function on exterior surface of S' layer
-                # or top of S layer if S' layer is absent
-                theta_sprime = pSolver.dirichlet[2]' * uhat_reax[s_theta, 1, qi]
-                dos[qi, ne] = Float64(real(cos(theta_sprime)))
-            end
-            if dos[end-num_q_done, ne] > 1e-10
-                num_q_done += 1
+        depairing_index = argmax(current)
+        idep = current[depairing_index]
+        # update depairing momentum
+        qdep = qlist[depairing_index]
+        # now solve up to depairing momentum with coarse qlist to get the gapless current
+        qlist = collect(range(0, qdep, div(N_q, 2)))
+        local dos, gap
+        q_gapless = qdep
+        s_theta = Usadel.slice_theta(pSolverReAx, pStackup)
+        s_theta = s_theta[Usadel.slice_greens_func_energy(pSolverReAx, pStackup, 2)]
+        s_theta = s_theta[Usadel.slice_greens_func_layer(pSolverReAx, pStackup.num_layer)]
+        for i=1:2
+            uhat, qtilde, _, _, _, _ =
+                solve_usadel_matsubara(tlist, qlist, 10, pSolver, pStackup, false)
+            current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)[:, 1]
+            dos = zeros(length(qlist), pSolverReAx.N_energy)
+            gap = -1 * ones(length(qlist))
+            num_q_done = 0
+            for (ne, E) in enumerate(pSolverReAx.energies)
+                pSolverReAxSingle = SolverParameters(pSolver, [0.01, E])
+                uhat_reax, _, _, _, _ = solve_usadel_realaxis(
+                    uhat,
+                    qtilde,
+                    tlist,
+                    qlist[1:(end-num_q_done)],
+                    20,
+                    pSolverReAxSingle,
+                    pStackup,
+                    false,
+                )
+                for qi = 1:(length(qlist)-num_q_done)
+                    # get greens function on exterior surface of S' layer
+                    # or top of S layer if S' layer is absent
+                    theta_sprime = pSolver.dirichlet[2]' * uhat_reax[s_theta, 1, qi]
+                    dos[qi, ne] = Float64(real(cos(theta_sprime)))
+                end
+                if dos[end-num_q_done, ne] > 1e-10
+                    num_q_done += 1
+                end
                 if num_q_done == length(qlist)
                     break
                 end
             end
-        end
-        for (ne, E) in enumerate(pSolverReAx.energies)
-            for qi = 1:length(qlist)
-                if (gap[qi] < 0) & (dos[qi, ne] > 1e-10)
-                    gap[qi] = pSolverReAx.energies[max(1, ne - 1)]
-                    gapless_index = max(qi, gapless_index)
+            for (ne, E) in enumerate(pSolverReAx.energies)
+                for qi = 1:length(qlist)
+                    if (gap[qi] < 0) & (dos[qi, ne] > 1e-10)
+                        gap[qi] = pSolverReAx.energies[max(1, ne - 1)]
+                    end
                 end
             end
+            for qi = length(qlist):-1:1
+                if gap[qi] < 1e-2
+                    q_gapless = qlist[qi]
+                end
+            end
+            qlist = collect(range(0, q_gapless + 2 * (qlist[2] - qlist[1]), N_q))
+            pSolverReAx =
+                SolverParameters(pSolver, collect(range(0.001 * last_gap, last_gap, 80)))
         end
-        depairing_index = argmax(current)
-        idep = current[depairing_index]
-        qdep = qlist[depairing_index]
         last_gap = abs(gap[1])
         plot!(
             p,
@@ -183,16 +201,72 @@ function intro_fig_mkid_gap_vs_j(p)
             markershape = :circ,
             markersize = 2,
         )
-        # update qlist
-        qlist = collect(range(0.0, qdep, N_q))
         next!(progress)
     end
     plot!(p, xlabel = L"j/j_{d,0}")
     plot!(p, ylabel = L"\omega_g/\Delta_0")
     plot!(p, xlim = (-0.01, 1.01))
-    plot!(p, ylim = (-0.01, 1.01))
+    plot!(p, ylim = (-0.01, 1.1))
     plot!(p, framestyle = :box)
     return p
 end
 
-function intro_fig() end
+function intro_fig()
+    println("plotting DOS for different stackups")
+    pStackups, _, palette = setup_intro_fig_mkid()
+    pa = plot()
+    intro_fig_mkid_gap(pa)
+    plot!(pa, legend=false)
+    plot!(pa, legend=false, xticks=[0,2,4,6], yticks=[0,1], yminorgrid = true, xminorgrid = true, xminorticks=2, yminorticks=5)
+    quiver!(pa, [2.8], [0.70], quiver=([-1.1],[0.0]), color=:black)
+    annotate!(
+        pa,
+        3.0,
+        0.62,
+        text(
+            L"j\uparrow",
+            pointsize = 8,
+            halign = :left,
+            valign = :bottom,
+            color = :black,
+            family = "Computer Modern",
+        ),
+    )
+    for (istack, pStackup) in enumerate(pStackups)
+        plot!(pa, [4.5],[0.6-0.1*istack], palette=palette, color=istack, markershape=:circ, markersize=2)
+        annotate!(
+            pa,
+            4.8,
+            0.6-0.1*istack,
+            text(
+                L"%$(round(pStackup.num_layer == 1 ? 0 : pStackup.l[end], sigdigits=2))",
+                pointsize = 7,
+                halign = :left,
+                valign = :vcenter,
+                color = :black,
+                family = "Computer Modern",
+            ),
+        )
+    end
+    annotate!(
+        pa,
+        4.6,
+        0.64,
+        text(
+            L"d_{S^{\prime}}",
+            pointsize = 8,
+            halign = :left,
+            valign = :vcenter,
+            color = :black,
+            family = "Computer Modern",
+        ),
+    )
+    println("plotting gap vs. current for different stackups")
+    pb = plot()
+    intro_fig_mkid_gap_vs_j(pb)
+    plot!(pb, legend=false, xticks=[0,1], yticks=[0,1], xminorgrid=true, yminorgrid=true)
+    p = plot(pa, pb)
+    resize_fig!(p, (7,4))
+    savefig(p, "images/intro_fig.pdf")
+    return p
+end
