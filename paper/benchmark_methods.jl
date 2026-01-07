@@ -437,7 +437,7 @@ function benchmark_fixed_point_vs_simultaneous(; benchmark = true)
                 pStackup,
                 false;
                 allow_unconverged = true,
-                suppress_warning = false,
+                suppress_warning = true,
             )
             error_simultaneous[n, ti] = norm(uhat_cutoff[:, 1, :] - uhat_ref[:, ti, :], 2)
             println("    err (N=$N_newton, t=$t)\t\t$(error_simultaneous[n, ti])")
@@ -485,7 +485,7 @@ function benchmark_fixed_point_vs_simultaneous(; benchmark = true)
         N_fixed_point_list =
             unique(Int.(round.(10.0 .^ range(0, log10(max_fixed_point), 10))))
         for (n, N_fixed_point) in enumerate(N_fixed_point_list)
-            uhat_cutoff, _, _, newton_err = Usadel.solve_usadel_matsubara_fixed_point(
+            uhat_cutoff, _, _, _ = Usadel.solve_usadel_matsubara_fixed_point(
                 [t],
                 qlist,
                 N_fixed_point,
