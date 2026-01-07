@@ -104,12 +104,7 @@ function solve_usadel_matsubara(
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
-                _, _, _, uguess = newton(
-                    (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
-                    Tinv_usadel,
-                    uinit,
-                    pSolver.pJFNK,
-                )
+                uguess = uinit
             else
                 uguess = u[:, ti, qi-1]
             end
@@ -149,27 +144,37 @@ function solve_usadel_matsubara(
                     end
                     prev_converged += 1
                 else
-                    # update preconditioner
-                    if pSolver.pJFNK.matrix_free
-                        qtilde_guess = get_qtilde(uguess, q_solve, pSolver, pStackup)
-                        Jf_usadel = jf_approx(
-                            uguess,
-                            qtilde_guess,
-                            t,
-                            q_solve,
-                            pSolver.N_grid,
-                            pSolver,
-                            pStackup,
-                        )
-                        Tinv_usadel = lu(Jf_usadel)
-                    end
-                    prev_converged = 0
-                    if qi == 1
+                    if (qi == 1) & (q_steps[ti, qi] > 1)
                         # can't resolve by q-stepping
                         break
                     end
-                    dq /= 2
-                    q_solve = max(qlist[qi-1], q_solve - dq)
+                    if (qi == 1) & (q_solve != 0)
+                        # try solving for q == 0
+                        _, _, _, uguess = newton(
+                            (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
+                            Tinv_usadel,
+                            uinit,
+                            pSolver.pJFNK,
+                        )
+                    else
+                        # update preconditioner
+                        if pSolver.pJFNK.matrix_free
+                            qtilde_guess = get_qtilde(uguess, q_solve, pSolver, pStackup)
+                            Jf_usadel = jf_approx(
+                                uguess,
+                                qtilde_guess,
+                                t,
+                                q_solve,
+                                pSolver.N_grid,
+                                pSolver,
+                                pStackup,
+                            )
+                            Tinv_usadel = lu(Jf_usadel)
+                        end
+                        prev_converged = 0
+                        dq /= 2
+                        q_solve = max(qlist[qi-1], q_solve - dq)
+                    end
                 end
             end
             converged = converged & done
@@ -505,12 +510,7 @@ function solve_usadel_matsubara_fixed_point(
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
-                _, _, _, uguess = newton(
-                    (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackupKL),
-                    Tinv_usadel,
-                    uinit,
-                    pSolver.pJFNK,
-                )
+                uguess = uinit
             else
                 uguess = u[:, ti, qi-1]
             end
