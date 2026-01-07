@@ -452,6 +452,7 @@ function benchmark_fixed_point_vs_simultaneous(; benchmark = true)
                     false;
                     allow_unconverged = true,
                     suppress_warning = true,
+                    skip_qstepping = true,
                 )
                 run(b, seconds = 1, samples = 1000)
                 result = run(b, seconds = 2, samples = 1000)

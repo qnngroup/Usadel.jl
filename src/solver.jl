@@ -8,6 +8,7 @@
         progress_bar::Bool;
         allow_unconverged::Bool = false,
         suppress_warning::Bool = false,
+        skip_qstepping::Bool = false,
     )::Tuple{Array{Float64},Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently, given a list
@@ -24,6 +25,8 @@ If `suppress_warning` is also `true` in addition to `allow_unconverged`, then
 the warning will be suppressed.
 It is strongly recommended to never set `allow_unconverged` to `true` unless
 you are benchmarking different solver methods.
+`skip_qstepping` will skip the q-stepping algorithm that attempts to solve by
+taking smaller incremental steps in q; it should be left to `false` unless benchmarking.
 
 Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
 If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
@@ -49,6 +52,7 @@ function solve_usadel_matsubara(
     progress_bar::Bool;
     allow_unconverged::Bool = false,
     suppress_warning::Bool = false,
+    skip_qstepping::Bool = false,
 )::Tuple{
     Array{Float64},
     Array{Float64},
@@ -144,6 +148,9 @@ function solve_usadel_matsubara(
                     end
                     prev_converged += 1
                 else
+                    if skip_qstepping
+                        break
+                    end
                     if (qi == 1) & (q_steps[ti, qi] > 1)
                         # can't resolve by q-stepping
                         break
