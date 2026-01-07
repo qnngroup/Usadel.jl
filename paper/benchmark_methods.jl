@@ -469,7 +469,7 @@ function benchmark_fixed_point_vs_simultaneous(; benchmark = true)
     _, _, _, newton_err = Usadel.solve_usadel_matsubara_fixed_point(
         tlist,
         qlist,
-        1000,
+        10000,
         pSolver,
         pStackup,
         false,
