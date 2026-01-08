@@ -388,8 +388,8 @@ function plot_benchmark(
 end
 
 function benchmark_fixed_point_vs_simultaneous(; benchmark = true)
-    N_grid = 512
-    N_energy = 30
+    N_grid = 128
+    N_energy = 16
     # solver options (20 Newton iterations, 50 Krylov iterations)
     pJFNK = JFNKParameters(20, 50)
     # configurations for reference solutions
@@ -412,7 +412,7 @@ function benchmark_fixed_point_vs_simultaneous(; benchmark = true)
     )
 
     error_simultaneous = zeros(maximum(length.(newton_err) .- 1), length(tlist))
-    time_simultaneous = similar(error_simultaneous)
+    time_simultaneous = zeros(size(error_simultaneous))
 
     # use newton/simultaneous method, but don't require solver to converge, and limit
     # number of allowed newton iterations.
@@ -531,35 +531,50 @@ function benchmark_fixed_point_vs_simultaneous(; benchmark = true)
     return fname
 end
 
-function plot_fixed_point_vs_simultaneous(fname)
+function plot_fixed_point_vs_simultaneous(
+    fname;
+    markercycle = (:circ, :utriangle),
+    colorpalettes = (:Blues, :Oranges),
+)
     p = plot()
+    local colors
     jldopen(fname, "r") do file
         time_simultaneous = file["time_simultaneous"]
         error_simultaneous = file["error_simultaneous"]
         time_fixed_point = file["time_fixed_point"]
         error_fixed_point = file["error_fixed_point"]
-        plot!(
-            p,
-            time_simultaneous * 1e3,
-            error_simultaneous,
-            label = "simultaneous",
-            markershape = :circ,
-        )
-        plot!(
-            p,
-            time_fixed_point * 1e3,
-            error_fixed_point,
-            label = "fixed point",
-            markershape = :rect,
-        )
-        ymin = max(minimum(error_simultaneous), 1e-16)
-        ymax = max(maximum(error_simultaneous), maximum(error_fixed_point)) * 10
-        plot!(p, yaxis = :log)
-        lims = [f(l) for (f, l) in zip((floor, ceil), log10.([ymin, ymax]))]
-        print(lims)
-        plot!(p, ylim = 10.0 .^ lims, yticks = 10.0 .^ (lims[1]:2:lims[2]))
-        plot!(p, xlabel = "runtime [ms]")
-        return plot!(p, ylabel = "relative error")
+        tlist = file["tlist"]
+        N = max(Int(ceil(length(tlist) * 1.7)), 3)
+        colors = [palette(cgrad(p), N)[(end-length(tlist)):end] for p in colorpalettes]
+        for (ti, t) in enumerate(tlist)
+            plot!(
+                p,
+                error_simultaneous[:, ti],
+                time_simultaneous[:, ti],
+                label = "simultaneous",
+                markershape = markercycle[1+(0%length(markercycle))],
+                color = ti,
+                palette = colors[1+(0%length(colors))],
+            )
+            plot!(
+                p,
+                error_fixed_point[:, ti],
+                time_fixed_point[:, ti],
+                label = "fixed point",
+                markershape = markercycle[1+(1%length(markercycle))],
+                color = ti,
+                palette = colors[1+(1%length(colors))],
+            )
+        end
+        xmin = max(minimum(error_simultaneous), 1e-16)
+        xmax = max(maximum(error_simultaneous), maximum(error_fixed_point)) * 10
+        plot!(p, yaxis = :log, xaxis = :log)
+        xlims = [f(l) for (f, l) in zip((floor, ceil), log10.([xmin, xmax]))]
+        plot!(p, ylabel = "runtime [s]")
+        plot!(p, xlabel = "relative error")
+        plot!(p, yminorgrid = true, yminorticks = 10)
+        plot!(p, framestyle = :box)
+        return plot!(p, title = fname)
     end
-    return p
+    return p, colors
 end

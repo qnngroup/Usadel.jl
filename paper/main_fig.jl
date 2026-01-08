@@ -81,11 +81,11 @@ function plot_quadrature_comparison()
     plot!(p, xlims = (1e-16, 1e0))
     annotate!(
         p,
-        1e-14,
-        3.5e0,
+        5e-14,
+        2.1e0,
         text(
             "monienfrac",
-            pointsize = 8,
+            pointsize = 6,
             halign = :left,
             valign = :vcenter,
             color = colors[1][end],
@@ -94,12 +94,12 @@ function plot_quadrature_comparison()
     )
     annotate!(
         p,
-        2e-8,
+        1e-11,
         3.5e1,
         text(
             "sparseir",
-            pointsize = 8,
-            halign = :hcenter,
+            pointsize = 6,
+            halign = :left,
             valign = :vcenter,
             color = colors[6][end],
             family = "Computer Modern",
@@ -107,28 +107,29 @@ function plot_quadrature_comparison()
     )
     annotate!(
         p,
-        2e-5,
+        5e-12,
         8e1,
         text(
             "unitspace",
-            pointsize = 8,
-            halign = :right,
+            pointsize = 6,
+            halign = :left,
             valign = :vcenter,
             color = colors[4][end],
             family = "Computer Modern",
         ),
     )
-    plot!(p, [2e-15], [3.5e0], markershape = :circ, color = colors[1][end])
-    plot!(p, [1e-10], [3.5e1], markershape = :diamond, color = colors[6][end])
-    plot!(p, [1e-9], [8e1], markershape = :utriangle, color = colors[4][end])
+    plot!(p, [5e-15], [2.1e0], markershape = :circ, color = colors[1][end])
+    plot!(p, [8e-13], [3.5e1], markershape = :diamond, color = colors[6][end])
+    plot!(p, [5e-13], [8e1], markershape = :utriangle, color = colors[4][end])
     plot!(p, title = "")
     plot!(p, xlabel = "relative error")
     plot!(
         p,
         framestyle = :box,
         yminorgrid = true,
-        xticks = 10.0 .^ (-16:4:0),
-        xminorgrid = false,
+        xticks = 10.0 .^ (-16:8:0),
+        xminorgrid = true,
+        xminorticks = 1,
     )
     resize_fig!(p, (7, 9))
     return p
@@ -136,7 +137,7 @@ end
 
 function plot_discretization_comparison()
     fname = "data/error_discretization_2025-12-14T09:02:53.460.jld2"
-    # compare monienfrac, monien, sparseir, unitspace, expprune
+    # compare ultraspherical and finite difference
     # only SS' bilayer (stackup index 1)
     p = plot()
     p, colors = plot_benchmark(
@@ -154,11 +155,11 @@ function plot_discretization_comparison()
     plot!(p, xlims = (1e-16, 1e0))
     annotate!(
         p,
-        5e-9,
-        6e0,
+        8e-12,
+        2e1,
         text(
             "ultraspherical",
-            pointsize = 8,
+            pointsize = 6,
             halign = :left,
             valign = :vcenter,
             color = colors[1][end],
@@ -167,30 +168,90 @@ function plot_discretization_comparison()
     )
     annotate!(
         p,
-        3e-7,
-        1.5e0,
+        3e-14,
+        1.5e-2,
         text(
-            "finite difference",
-            pointsize = 8,
+            "finite\ndifference",
+            pointsize = 6,
             halign = :left,
             valign = :vcenter,
             color = colors[2][end],
             family = "Computer Modern",
         ),
     )
-    plot!(p, [1e-9], [6e0], markershape = :circ, color = colors[1][end])
-    plot!(p, [5e-8], [1.5e0], markershape = :utriangle, color = colors[2][end])
+    plot!(p, [5e-13], [2e1], markershape = :circ, color = colors[1][end])
+    plot!(p, [1e-15], [1.5e-2], markershape = :utriangle, color = colors[2][end])
     plot!(p, title = "")
     plot!(p, xlabel = "relative error")
     plot!(
         p,
         framestyle = :box,
         yminorgrid = true,
-        xticks = 10.0 .^ (-16:4:0),
-        xminorgrid = false,
+        xticks = 10.0 .^ (-16:8:0),
+        xminorgrid = true,
+        xminorticks = 1,
     )
     resize_fig!(p, (7, 9))
     return p
+end
+
+function plot_iteration_comparison()
+    # good ones
+    #fname = "data/fixed_point_vs_simultaneous_2026-01-06T18:35:10.285.jld2"
+    #fname = "data/fixed_point_vs_simultaneous_2026-01-07T23:29:43.284.jld2"
+    #fname = "data/fixed_point_vs_simultaneous_2026-01-08T06:39:23.980.jld2"
+    fname = "data/fixed_point_vs_simultaneous_2026-01-08T06:55:58.266.jld2"
+    p, colors = plot_fixed_point_vs_simultaneous(
+        fname;
+        markercycle = (:circ, :utriangle),
+        colorpalettes = (:Blues, :Oranges),
+    )
+    plot!(p, yticks = [1, 10])
+    plot!(p, ylims = (7e-1, 2e1))
+    plot!(p, xlims = (1e-16, 1e1))
+    plot!(p, legend = false)
+    annotate!(
+        p,
+        5e-14,
+        1.5e0,
+        text(
+            "simultaneous",
+            pointsize = 6,
+            halign = :left,
+            valign = :vcenter,
+            color = colors[1][end],
+            family = "Computer Modern",
+        ),
+    )
+    annotate!(
+        p,
+        3e-12,
+        7.0e0,
+        text(
+            "fixed-point",
+            pointsize = 6,
+            halign = :left,
+            valign = :vcenter,
+            color = colors[2][end],
+            family = "Computer Modern",
+        ),
+    )
+    plot!(p, [2e-15], [1.5e0], markershape = :circ, color = colors[1][end])
+    plot!(p, [1e-13], [7e0], markershape = :utriangle, color = colors[2][end])
+    plot!(p, xticks = 10.0 .^ (-16:8:0), xminorgrid = true, xminorticks = 1)
+    plot!(p, title = "")
+    resize_fig!(p, (7, 9))
+    return p
+end
+
+function plot_solver_benchmarks()
+    pa = plot_iteration_comparison()
+    pb = plot_discretization_comparison()
+    plot!(pb, xlim = (1e-17, 1e0))
+    pc = plot_quadrature_comparison()
+    p = plot(pa, pb, pc, layout = (1, 3))
+    resize_fig!(p, (11, 7))
+    return savefig(p, "images/main_fig_trio.pdf")
 end
 
 function plot_matsubara_setup_comparison() end
