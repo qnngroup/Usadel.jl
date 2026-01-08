@@ -247,11 +247,25 @@ end
 function plot_solver_benchmarks()
     pa = plot_iteration_comparison()
     pb = plot_discretization_comparison()
+    quiver!(pb, [1e-8], [4], quiver = ([-9.99999e-9], [-3]), color = :black)
+    annotate!(
+        pb,
+        1e-8,
+        4,
+        text(
+            L"T\uparrow",
+            pointsize = 8,
+            halign = :left,
+            valign = :bottom,
+            color = :black,
+            family = "Computer Modern",
+        ),
+    )
     plot!(pb, xlim = (1e-17, 1e0))
     pc = plot_quadrature_comparison()
     p = plot(pa, pb, pc, layout = (1, 3))
-    resize_fig!(p, (11, 7))
-    return savefig(p, "images/main_fig_trio.pdf")
+    resize_fig!(p, (13, 5))
+    plot!(p, bottom_margin = 2mm)
+    savefig(p, "images/main_fig_trio.pdf")
+    return p
 end
-
-function plot_matsubara_setup_comparison() end

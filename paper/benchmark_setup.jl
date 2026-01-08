@@ -105,29 +105,41 @@ function benchmark_matsubara(N_list)
     return fname
 end
 
-function plot_matsubara_method_comparison(fname)
+function plot_matsubara_method_comparison(
+    fname;
+    markercycle = (:utriangle, :rect, :diamond, :star, :dtriangle, :circ),
+    colorcycle = (:orange, :green, :purple, :grey, :red, :blue),
+    allowed_methods = :all,
+    layout = (1, 2),
+)
     p_setup = plot()
     p_apply = plot()
-    markers = [:rect, :hexagon, :dtriangle, :diamond, :circ, :utriangle]
     jldopen(fname, "r") do file
         N_list = file["N_list"]
         methods = file["method_list"]
         time = file["time"]
         memory = file["memory"]
         for (i, f) in zip(1:6, methods)
+            if allowed_methods != :all
+                if !(f in allowed_methods)
+                    continue
+                end
+            end
             plot!(
                 p_setup,
                 N_list,
                 time[:, 1, i],
                 label = String(f),
-                markershape = markers[i],
+                markershape = markercycle[(i-1)%length(markercycle)+1],
+                color = colorcycle[(i-1)%length(colorcycle)+1],
             )
             plot!(
                 p_apply,
                 N_list,
                 time[:, 2, i],
                 label = String(f),
-                markershape = markers[i],
+                markershape = markercycle[(i-1)%length(markercycle)+1],
+                color = colorcycle[(i-1)%length(colorcycle)+1],
             )
         end
         for p in [p_setup, p_apply]
@@ -141,7 +153,10 @@ function plot_matsubara_method_comparison(fname)
             )
         end
     end
-    plot!(p_setup, ylabel = "setup time [s]")
-    plot!(p_apply, ylabel = "application time [s]")
-    return plot(p_setup, p_apply)
+    plot!(p_setup, ylabel = "setup time [s]", xlabel = L"N_{\rm energy}")
+    plot!(p_apply, ylabel = "application time [s]", xlabel = L"N_{\rm energy}")
+    plot!(p_setup, framestyle = :box)
+    plot!(p_apply, framestyle = :box)
+    p = plot(p_setup, p_apply, layout = layout)
+    return plot!(p, suptitle = fname)
 end
