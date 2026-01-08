@@ -4,6 +4,10 @@ Julia package for solving 1D Usadel equations self-consistently on the imaginary
 The self-consistent gap solution can be used to directly solve for the pairing angle on the real axis rather than using numerical analytical continuation.
 The laplace operator is discretized with an ultraspherical spectral method [[1](#us)], and the Matsubara sum in the self-consistency equation is evaluated using a gaussian quadrature technique for sums due to Monien [[2](#monien-even), [3](#monien-general)], and both the diffusion equation (+boundary conditions) and self-consistency equation are solved simultaenously.
 
+## Installation
+
+[julialang.org](https://julialang.org/)
+
 ## Generating documentation
 
 Set up the docgen project (required only once for initial setup, or whenever requirements/dependencies of `Usadel.jl` change)

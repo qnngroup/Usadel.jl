@@ -54,6 +54,7 @@ function plot_def_f_j_total() end
 function plot_jq!() end
 function color_energies() end
 function color_coordinates() end
+function plot_theta_reax() end
 export plot_f_uhat!
 export plot_def_f_theta
 export plot_def_f_chi
@@ -68,5 +69,6 @@ export plot_def_f_j_total
 export plot_jq!
 export color_energies
 export color_coordinates
+export plot_theta_reax
 
 end

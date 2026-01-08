@@ -9,4 +9,8 @@ Polynomials = "f27b6e38-b328-58d1-80ce-0feddd5e7a45"
 ProfileCanvas = "efd6af41-a80b-495e-886c-e51b0c7d77a3"
 ProgressMeter = "92933f4c-e287-5a05-a399-4b506db050ca"
 Revise = "295af30f-e4ad-537b-8983-00126c2a3abe"
+SparseIR = "4fe2279e-80f0-4adb-8463-ee114ff56b7d"
 Usadel = "3d014096-09f8-4fef-9ee9-7a5551c10e0d"
+
+[sources]
+Usadel = {path = ".."}

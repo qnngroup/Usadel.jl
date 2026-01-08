@@ -8,6 +8,7 @@
         progress_bar::Bool;
         allow_unconverged::Bool = false,
         suppress_warning::Bool = false,
+        skip_qstepping::Bool = false,
     )::Tuple{Array{Float64},Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently, given a list
@@ -24,6 +25,8 @@ If `suppress_warning` is also `true` in addition to `allow_unconverged`, then
 the warning will be suppressed.
 It is strongly recommended to never set `allow_unconverged` to `true` unless
 you are benchmarking different solver methods.
+`skip_qstepping` will skip the q-stepping algorithm that attempts to solve by
+taking smaller incremental steps in q; it should be left to `false` unless benchmarking.
 
 Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
 If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
@@ -49,6 +52,7 @@ function solve_usadel_matsubara(
     progress_bar::Bool;
     allow_unconverged::Bool = false,
     suppress_warning::Bool = false,
+    skip_qstepping::Bool = false,
 )::Tuple{
     Array{Float64},
     Array{Float64},
@@ -104,12 +108,7 @@ function solve_usadel_matsubara(
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
-                _, _, _, uguess = newton(
-                    (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
-                    Tinv_usadel,
-                    uinit,
-                    pSolver.pJFNK,
-                )
+                uguess = uinit
             else
                 uguess = u[:, ti, qi-1]
             end
@@ -149,27 +148,40 @@ function solve_usadel_matsubara(
                     end
                     prev_converged += 1
                 else
-                    # update preconditioner
-                    if pSolver.pJFNK.matrix_free
-                        qtilde_guess = get_qtilde(uguess, q_solve, pSolver, pStackup)
-                        Jf_usadel = jf_approx(
-                            uguess,
-                            qtilde_guess,
-                            t,
-                            q_solve,
-                            pSolver.N_grid,
-                            pSolver,
-                            pStackup,
-                        )
-                        Tinv_usadel = lu(Jf_usadel)
+                    if skip_qstepping
+                        break
                     end
-                    prev_converged = 0
-                    if qi == 1
+                    if (qi == 1) & (q_steps[ti, qi] > 1)
                         # can't resolve by q-stepping
                         break
                     end
-                    dq /= 2
-                    q_solve = max(qlist[qi-1], q_solve - dq)
+                    if (qi == 1) & (q_solve != 0)
+                        # try solving for q == 0
+                        _, _, _, uguess = newton(
+                            (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
+                            Tinv_usadel,
+                            uinit,
+                            pSolver.pJFNK,
+                        )
+                    else
+                        # update preconditioner
+                        if pSolver.pJFNK.matrix_free
+                            qtilde_guess = get_qtilde(uguess, q_solve, pSolver, pStackup)
+                            Jf_usadel = jf_approx(
+                                uguess,
+                                qtilde_guess,
+                                t,
+                                q_solve,
+                                pSolver.N_grid,
+                                pSolver,
+                                pStackup,
+                            )
+                            Tinv_usadel = lu(Jf_usadel)
+                        end
+                        prev_converged = 0
+                        dq /= 2
+                        q_solve = max(qlist[qi-1], q_solve - dq)
+                    end
                 end
             end
             converged = converged & done
@@ -188,6 +200,7 @@ function solve_usadel_matsubara(
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
                     error_msg = "did not converge for t = $(t), q = $(q), "
+                    error_msg *= "q_steps = $(q_steps[ti, qi]) (at q = $(round(q_solve, sigdigits=3))), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi]), "
                     error_msg *= "newton err = $(newton_err[ti, qi])"
                     if allow_unconverged
@@ -400,6 +413,7 @@ function solve_usadel_realaxis(
                 )
                 if (!converged)
                     error_msg = "did not converge for E = $(round(pSolver.energies[ne], sigdigits=3)), q = $(q), t = $(t), "
+                    error_msg *= "E_steps = $(E_steps[ti, qi, ne]) (at E = $(round(E_solve, sigdigits=3))), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne]), "
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
                     if allow_unconverged
@@ -503,12 +517,7 @@ function solve_usadel_matsubara_fixed_point(
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
-                _, _, _, uguess = newton(
-                    (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackupKL),
-                    Tinv_usadel,
-                    uinit,
-                    pSolver.pJFNK,
-                )
+                uguess = uinit
             else
                 uguess = u[:, ti, qi-1]
             end

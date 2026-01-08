@@ -50,19 +50,34 @@ function monieneven(N::Int)
     return nothing
 end
 
-function benchmark_matsubara_setups(N_list)
-    # time each technique for setting up quadratures
-    time = Array{Float64}(undef, length(N_list), 6)
-    memory = Array{Float64}(undef, length(N_list), 6)
+function apply_matsubara(pSolver::SolverParameters, matsubara_data::Vector{Float64})
+    if pSolver.sum_type == :sparseir
+        result = real(
+            SparseIR.fit(pSolver.matsubara_sampling, matsubara_data)' *
+            pSolver.matsubara_weights,
+        )
+    else
+        result = pSolver.matsubara_weights' * matsubara_data
+    end
+    return result
+end
+
+function benchmark_matsubara(N_list)
+    # time each technique for setting up quadratures, as well as application
+    time = Array{Float64}(undef, length(N_list), 2, 6)
+    memory = Array{Float64}(undef, length(N_list), 2, 6)
     progress = Progress(length(N_list) * 6; dt = 0.1, showspeed = true)
     f_list = [unitspace; expprune; sparseir; monieneven; monien; monienfrac]
+    method_list = [:unitspace, :expprune, :sparseir, :monieneven, :monien, :monienfrac]
+    pJFNK = JFNKParameters() # dummy with default config
     for (n, N) in enumerate(N_list)
         N_max = Usadel.monien_general(max(1, Int(round(log(N)))), 2.0, 1.0)[1][end]
-        for (i, f) in zip(1:6, f_list)
-            if i == 2
+        for (i, f, method) in zip(1:6, f_list, method_list)
+            pSolver = SolverParameters(4, N, pJFNK, :finitedifference, method)
+            if method == :expprune
                 f(N, N_max)
                 b = @benchmarkable $f($N, $N_max)
-            elseif i == 3
+            elseif method == :sparseir
                 _, accuracy = Usadel._sparse_ir_est_accuracy(N, 1e-2)
                 f(N, accuracy)
                 b = @benchmarkable $f($N, $accuracy)
@@ -70,54 +85,63 @@ function benchmark_matsubara_setups(N_list)
                 f(N)
                 b = @benchmarkable $f($N)
             end
-            result = run(b, seconds = 0.01, samples = 1)
-            time[n, i] = minimum(result).time / 1e9
-            memory[n, i] = median(result).memory
+            # time setup
+            result = run(b, seconds = 0.1, samples = 10)
+            time[n, 1, i] = minimum(result).time / 1e9
+            memory[n, 1, i] = median(result).memory
+            # time application
+            omega_n = 0.1 * pi * (2 * pSolver.energies .- 1)
+            delta = 0.1
+            summand = delta ./ omega_n .- delta ./ sqrt.(omega_n .^ 2 .+ delta^2)
+            b = @benchmarkable apply_matsubara($pSolver, $summand)
+            result = run(b, seconds = 0.1, samples = 10)
+            time[n, 2, i] = minimum(result).time / 1e9
+            memory[n, 2, i] = median(result).memory
             next!(progress)
         end
     end
-    fname = "data/quadrature_setup_$(Dates.now()).jld2"
-    func_names = ["$(f)" for f in f_list]
-    jldsave(fname; N_list, time, memory, func_names)
+    fname = "data/quadrature_method_$(Dates.now()).jld2"
+    jldsave(fname; N_list, time, memory, method_list)
     return fname
 end
 
-function plot_matsubara_setups(fname)
-    p_time = plot()
-    p_memory = plot()
+function plot_matsubara_method_comparison(fname)
+    p_setup = plot()
+    p_apply = plot()
     markers = [:rect, :hexagon, :dtriangle, :diamond, :circ, :utriangle]
     jldopen(fname, "r") do file
         N_list = file["N_list"]
-        func_names = file["func_names"]
+        methods = file["method_list"]
         time = file["time"]
         memory = file["memory"]
-        for (i, f) in zip(1:6, func_names)
-            plot!(p_time, N_list, time[:, i], label = f, markershape = markers[i])
+        for (i, f) in zip(1:6, methods)
             plot!(
-                p_memory,
+                p_setup,
                 N_list,
-                memory[:, i] / 2^20,
-                label = f,
+                time[:, 1, i],
+                label = String(f),
+                markershape = markers[i],
+            )
+            plot!(
+                p_apply,
+                N_list,
+                time[:, 2, i],
+                label = String(f),
                 markershape = markers[i],
             )
         end
-        plot!(p_time, yaxis = :log)
-        lims = [f(l) for (f, l) in zip((floor, ceil), log10.(ylims(p_time)))]
-        plot!(
-            p_time,
-            yaxis = :log,
-            yticks = 10.0 .^ (lims[1]:1:lims[2]),
-            ylabel = "runtime [s]",
-            legend = :bottomright,
-        )
-        plot!(p_memory, yaxis = :log)
-        lims = [f(l) for (f, l) in zip((floor, ceil), log10.(ylims(p_memory)))]
-        return plot!(
-            p_memory,
-            yticks = 10.0 .^ (lims[1]:1:lims[2]),
-            ylabel = "memory [MiB]",
-            legend = :bottomright,
-        )
+        for p in [p_setup, p_apply]
+            plot!(p, yaxis = :log)
+            lims = [f(l) for (f, l) in zip((floor, ceil), log10.(ylims(p)))]
+            plot!(
+                p,
+                yaxis = :log,
+                yticks = 10.0 .^ (lims[1]:1:lims[2]),
+                legend = :bottomright,
+            )
+        end
     end
-    return plot(p_time, p_memory)
+    plot!(p_setup, ylabel = "setup time [s]")
+    plot!(p_apply, ylabel = "application time [s]")
+    return plot(p_setup, p_apply)
 end
