@@ -1,4 +1,4 @@
-# # Example
+# # Quickstart
 # First, we'll import the necessary packages.
 # Importing [Plots.jl](https://docs.juliaplots.org/stable/) and
 # [LaTeXStrings.jl](https://github.com/JuliaStrings/LaTeXStrings.jl)
