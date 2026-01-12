@@ -31,6 +31,8 @@ export StackupParameters
 export SolverParameters
 
 export chebyshev_nodes
+export chebyshev_values!
+export chebyshev_coeffs!
 export split_thetahat
 export split_deltahat
 export split_uhat
