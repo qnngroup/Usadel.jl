@@ -6,7 +6,10 @@ The laplace operator is discretized with an ultraspherical spectral method [[1](
 
 ## Installation
 
-[julialang.org](https://julialang.org/)
+This project requires julia to run.
+Follow the recommended instructions on the [julialang.org](https://julialang.org/) website to install.
+
+After installation of julia, it is recommended to generate the documentation
 
 ## Generating documentation
 
@@ -19,10 +22,23 @@ Generate the docs with the following command (must be rerun every time the sourc
 ```
 julia --project=docs/ docs/make.jl
 ```
-This may take a while, since `make.jl` uses [`Literate.jl`](https://fredrikekre.github.io/Literate.jl/v2/) to generate the example documentation from [example.jl](examples/example.jl),
-which may require precompilation when running [example.jl](examples/example.jl).
+This may take a while on the first run through, since `make.jl` uses [`Literate.jl`](https://fredrikekre.github.io/Literate.jl/v2/) to generate the example documentation from the examples, which may require precompilation.
+After the first run, building the documentation should take less than a minute.
 
-You can then open the built docs located at `/path/to/repo/Usadel.jl/docs/build/index.html` with a web browser.
+Once built, you can open the documentation located at `/path/to/repo/Usadel.jl/docs/build/index.html` with a web browser.
+
+## Scratchwork examples
+
+Beyond the examples provided in [examples/](examples/), check out [solver_test.ipynb](scratchwork/solver_test.ipynb) for how to use the solver.
+
+In order to run a notebook, you will need a project with the `IJulia` package installed.
+the [scratchwork/](scratchwork/) project directory already has this configured, so you can do the following in a julia REPL (press `]` and `backspace` to go between the `Pkg` REPL and julia REPL):
+
+```
+] activate scratchwork/
+> using IJulia
+> jupyterlab()
+```
 
 # References
 <a name="us"></a>
