@@ -433,8 +433,8 @@ function newton(
             rGCR, dk = mfgcr(feval, Tinv, unext, p, Ap, pSolver.pGCR)
             gcr_iter[k] = length(rGCR)
         else
-            Jf = Jacobian_FD(feval, unext, pSolver.Jf_fd)
-            droptol!(sparse(Jf), pSolver.Jf_threshold)
+            Jf = Jacobian_FD(feval, unext, pSolver.pNewton.err_rel * 1e3)
+            droptol!(sparse(Jf), pSolver.pNewton.err_rel * 1e3)
             dk = Jf \ (-feval(unext))
         end
         unext = unext + dk

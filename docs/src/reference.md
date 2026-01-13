@@ -39,6 +39,8 @@ solve_usadel_matsubara
 calculate_current
 split_uhat
 chebyshev_nodes
+chebyshev_coeffs!
+chebyshev_values!
 ```
 
 ## Private functions

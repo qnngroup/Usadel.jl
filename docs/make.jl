@@ -1,15 +1,17 @@
 using Documenter, Usadel, LaTeXStrings, Plots, Literate
 
-EXAMPLE = joinpath(@__DIR__, "..", "examples", "example.jl")
+QUICKSTART = joinpath(@__DIR__, "..", "examples", "quickstart.jl")
+VORTEX = joinpath(@__DIR__, "..", "examples", "vortex.jl")
 OUTPUT = joinpath(@__DIR__, "src", "generated")
 
-Literate.markdown(EXAMPLE, OUTPUT)
+Literate.markdown(QUICKSTART, OUTPUT)
+Literate.markdown(VORTEX, OUTPUT)
 
 makedocs(
     sitename = "Usadel.jl",
     pages = [
         "index.md",
-        "Example" => "generated/example.md",
+        "Examples" => "examples.md",
         "Reference" => "reference.md",
         "Plotting" => "usadelplot.md",
     ],
