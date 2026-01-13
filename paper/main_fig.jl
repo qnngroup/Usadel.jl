@@ -81,7 +81,7 @@ function plot_quadrature_comparison()
     plot!(p, xlims = (1e-16, 1e0))
     annotate!(
         p,
-        5e-14,
+        5e-12,
         2.1e0,
         text(
             "monienfrac",
@@ -94,8 +94,8 @@ function plot_quadrature_comparison()
     )
     annotate!(
         p,
-        1e-11,
-        3.5e1,
+        5e-11,
+        4.6e1,
         text(
             "sparseir",
             pointsize = 6,
@@ -107,8 +107,8 @@ function plot_quadrature_comparison()
     )
     annotate!(
         p,
-        5e-12,
-        8e1,
+        5e-11,
+        8.2e1,
         text(
             "unitspace",
             pointsize = 6,
@@ -118,9 +118,30 @@ function plot_quadrature_comparison()
             family = "Computer Modern",
         ),
     )
-    plot!(p, [5e-15], [2.1e0], markershape = :circ, color = colors[1][end])
-    plot!(p, [8e-13], [3.5e1], markershape = :diamond, color = colors[6][end])
-    plot!(p, [5e-13], [8e1], markershape = :utriangle, color = colors[4][end])
+    plot!(
+        p,
+        [1e-13, 3.3e-13, 1e-12],
+        2.0e0*ones(3),
+        markershape = :circ,
+        markersize = 3,
+        color = colors[1][[2, 3, 4]],
+    )
+    plot!(
+        p,
+        [1e-12, 3.3e-12, 1e-11],
+        4.5e1*ones(3),
+        markershape = :diamond,
+        markersize = 3,
+        color = colors[6][[2, 3, 4]],
+    )
+    plot!(
+        p,
+        [1e-12, 3.3e-12, 1e-11],
+        8e1*ones(3),
+        markershape = :utriangle,
+        markersize = 3,
+        color = colors[4][[2, 3, 4]],
+    )
     plot!(p, title = "")
     plot!(p, xlabel = "relative error")
     plot!(
@@ -155,7 +176,7 @@ function plot_discretization_comparison()
     plot!(p, xlims = (1e-16, 1e0))
     annotate!(
         p,
-        8e-12,
+        5e-12,
         2e1,
         text(
             "ultraspherical",
@@ -168,7 +189,7 @@ function plot_discretization_comparison()
     )
     annotate!(
         p,
-        3e-14,
+        5e-14,
         1.5e-2,
         text(
             "finite\ndifference",
@@ -179,8 +200,22 @@ function plot_discretization_comparison()
             family = "Computer Modern",
         ),
     )
-    plot!(p, [5e-13], [2e1], markershape = :circ, color = colors[1][end])
-    plot!(p, [1e-15], [1.5e-2], markershape = :utriangle, color = colors[2][end])
+    plot!(
+        p,
+        [1e-13, 3.3e-13, 1e-12],
+        2e1*ones(3),
+        markershape = :circ,
+        markersize = 3,
+        color = colors[1][[2, 3, 4]],
+    )
+    plot!(
+        p,
+        [1e-15, 3.3e-15, 1e-14],
+        1.5e-2*ones(3),
+        markershape = :utriangle,
+        markersize = 3,
+        color = colors[2][[2, 3, 4]],
+    )
     plot!(p, title = "")
     plot!(p, xlabel = "relative error")
     plot!(
@@ -205,6 +240,7 @@ function plot_iteration_comparison()
         fname;
         markercycle = (:circ, :utriangle),
         colorpalettes = (:Blues, :Oranges),
+        allowed_temps = (0.01, 0.1, 0.5),
     )
     plot!(p, yticks = [1, 10])
     plot!(p, ylims = (7e-1, 2e1))
@@ -213,7 +249,7 @@ function plot_iteration_comparison()
     annotate!(
         p,
         5e-14,
-        1.5e0,
+        1.75e0,
         text(
             "simultaneous",
             pointsize = 6,
@@ -225,7 +261,7 @@ function plot_iteration_comparison()
     )
     annotate!(
         p,
-        3e-12,
+        5e-12,
         7.0e0,
         text(
             "fixed-point",
@@ -236,8 +272,22 @@ function plot_iteration_comparison()
             family = "Computer Modern",
         ),
     )
-    plot!(p, [2e-15], [1.5e0], markershape = :circ, color = colors[1][end])
-    plot!(p, [1e-13], [7e0], markershape = :utriangle, color = colors[2][end])
+    plot!(
+        p,
+        [1e-15, 3.3e-15, 1e-14],
+        1.7e0*ones(3),
+        markershape = :circ,
+        markersize = 3,
+        color = colors[1][[2, 3, 4]],
+    )
+    plot!(
+        p,
+        [1e-13, 3.3e-13, 1e-12],
+        7e0*ones(3),
+        markershape = :utriangle,
+        markersize = 3,
+        color = colors[2][[2, 3, 4]],
+    )
     plot!(p, xticks = 10.0 .^ (-16:8:0), xminorgrid = true, xminorticks = 1)
     plot!(p, title = "")
     resize_fig!(p, (7, 9))

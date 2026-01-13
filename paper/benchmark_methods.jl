@@ -535,6 +535,7 @@ function plot_fixed_point_vs_simultaneous(
     fname;
     markercycle = (:circ, :utriangle),
     colorpalettes = (:Blues, :Oranges),
+    allowed_temps = (0.01, 0.1, 0.5),
 )
     p = plot()
     local colors
@@ -547,6 +548,9 @@ function plot_fixed_point_vs_simultaneous(
         N = max(Int(ceil(length(tlist) * 1.7)), 3)
         colors = [palette(cgrad(p), N)[(end-length(tlist)):end] for p in colorpalettes]
         for (ti, t) in enumerate(tlist)
+            if !(t in allowed_temps)
+                continue
+            end
             plot!(
                 p,
                 error_simultaneous[:, ti],

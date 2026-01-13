@@ -39,8 +39,15 @@ function intro_fig_mkid_jq(p)
     plot!(p, xlim = (-0.02, 1.02))
     plot!(p, ylim = (-0.02, 1.02))
     plot!(p, framestyle = :box)
-    plot!(p, legend=false, xticks=[0,1], yticks=[0,1], xminorgrid=true, yminorgrid=true)
-    resize_fig!(p, (3.6,3.0))
+    plot!(
+        p,
+        legend = false,
+        xticks = [0, 1],
+        yticks = [0, 1],
+        xminorgrid = true,
+        yminorgrid = true,
+    )
+    resize_fig!(p, (3.6, 3.0))
     savefig(p, "images/intro_fig_jq.pdf")
     return p
 end
@@ -143,7 +150,7 @@ function intro_fig_mkid_gap_vs_j(p)
         s_theta = Usadel.slice_theta(pSolverReAx, pStackup)
         s_theta = s_theta[Usadel.slice_greens_func_energy(pSolverReAx, pStackup, 2)]
         s_theta = s_theta[Usadel.slice_greens_func_layer(pSolverReAx, pStackup.num_layer)]
-        for i=1:2
+        for i = 1:2
             uhat, qtilde, _, _, _, _ =
                 solve_usadel_matsubara(tlist, qlist, 10, pSolver, pStackup, false)
             current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)[:, 1]
@@ -216,9 +223,18 @@ function intro_fig()
     pStackups, _, palette = setup_intro_fig_mkid()
     pa = plot()
     intro_fig_mkid_gap(pa)
-    plot!(pa, legend=false)
-    plot!(pa, legend=false, xticks=[0,2,4,6], yticks=[0,1], yminorgrid = true, xminorgrid = true, xminorticks=2, yminorticks=5)
-    quiver!(pa, [2.8], [0.70], quiver=([-1.1],[0.0]), color=:black)
+    plot!(pa, legend = false)
+    plot!(
+        pa,
+        legend = false,
+        xticks = [0, 2, 4, 6],
+        yticks = [0, 1],
+        yminorgrid = true,
+        xminorgrid = true,
+        xminorticks = 2,
+        yminorticks = 5,
+    )
+    quiver!(pa, [2.8], [0.70], quiver = ([-1.1], [0.0]), color = :black)
     annotate!(
         pa,
         3.0,
@@ -233,7 +249,15 @@ function intro_fig()
         ),
     )
     for (istack, pStackup) in enumerate(pStackups)
-        plot!(pa, [4.5],[0.6-0.1*istack], palette=palette, color=istack, markershape=:circ, markersize=2)
+        plot!(
+            pa,
+            [4.0, 4.25, 4.5],
+            (0.6-0.1*istack)*ones(3),
+            palette = palette,
+            color = istack,
+            markershape = :circ,
+            markersize = 2,
+        )
         annotate!(
             pa,
             4.8,
@@ -250,7 +274,7 @@ function intro_fig()
     end
     annotate!(
         pa,
-        4.6,
+        4.4,
         0.64,
         text(
             L"d_{S^{\prime}}",
@@ -264,9 +288,16 @@ function intro_fig()
     println("plotting gap vs. current for different stackups")
     pb = plot()
     intro_fig_mkid_gap_vs_j(pb)
-    plot!(pb, legend=false, xticks=[0,1], yticks=[0,1], xminorgrid=true, yminorgrid=true)
+    plot!(
+        pb,
+        legend = false,
+        xticks = [0, 1],
+        yticks = [0, 1],
+        xminorgrid = true,
+        yminorgrid = true,
+    )
     p = plot(pa, pb)
-    resize_fig!(p, (7,4))
+    resize_fig!(p, (7, 4))
     savefig(p, "images/intro_fig.pdf")
     return p
 end
