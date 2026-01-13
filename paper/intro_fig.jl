@@ -220,7 +220,7 @@ end
 
 function intro_fig()
     println("plotting DOS for different stackups")
-    pStackups, _, palette = setup_intro_fig_mkid()
+    pStackups, _, colors = setup_intro_fig_mkid()
     pa = plot()
     intro_fig_mkid_gap(pa)
     plot!(pa, legend = false)
@@ -249,12 +249,14 @@ function intro_fig()
         ),
     )
     for (istack, pStackup) in enumerate(pStackups)
+        grad = cgrad([colors[istack], RGBA(0.5, 0.5, 0.5)], [0.1, 0.7, 0.9])
+        new_colors = palette(grad, 5 + 1, rev = true)[2:end]
         plot!(
             pa,
             [4.0, 4.25, 4.5],
             (0.6-0.1*istack)*ones(3),
-            palette = palette,
-            color = istack,
+            palette = new_colors,
+            color = [1, 3, 5],
             markershape = :circ,
             markersize = 2,
         )

@@ -83,7 +83,7 @@ function plot_chebyshev_magnitude_monolayer()
                 palette = colors,
                 yaxis = :log,
                 markershape = markershape,
-                markersize = 1,
+                markersize = 2,
                 label = L"\hat\Theta_k(\omega_n = %$(round(omega_n, sigdigits=2)))",
             )
         end
@@ -139,7 +139,7 @@ function plot_chebyshev_magnitude_bilayer()
                 palette = colors,
                 yaxis = :log,
                 markershape = markershape,
-                markersize = 1,
+                markersize = 2,
                 label = L"\hat\Theta_k(\omega_n = %$(round(omega_n, sigdigits=2)))",
             )
         end
@@ -193,7 +193,7 @@ function plot_chebyshev_magnitude_vortex()
                 palette = colors,
                 yaxis = :log,
                 markershape = markershape,
-                markersize = 1,
+                markersize = 2,
                 label = L"\hat\Theta_k(\omega_n = %$(round(omega_n, sigdigits=2)))",
             )
         end
@@ -279,6 +279,15 @@ function plot_chebyshev_magnitude()
     )
     pb = plot_chebyshev_magnitude_vortex()
     pc = plot_chebyshev_magnitude_monolayer()
+    for p in [pb, pc]
+        plot!(p, ylabel = "")
+        plot!(p, yticks = (10.0 .^ (-20:4:0), repeat([""], 6)))
+        plot!(p, left_margin = -5mm)
+    end
+    for p in [pa, pb, pc]
+        plot!(p, framestyle = :box)
+        plot!(p, xticks = [0, 16, 32, 64])
+    end
     p = plot(pa, pb, pc, layout = (1, 3))
     resize_fig!(p, (12, 5))
     savefig(p, "images/chebyshev_convergence.pdf")
