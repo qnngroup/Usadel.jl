@@ -872,7 +872,7 @@ end
         q::Float64,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
-    )::Vector{<:Number}
+    )::Vector{Float64}
 
 Applies Usadel differential equation, boundary conditions, and
 Matsubara gap self-consistency equation simultaneously.

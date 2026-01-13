@@ -24,7 +24,7 @@ function slice_theta_energy(pSolver::SolverParameters, ne::Int64)::UnitRange{Int
 end;
 
 function chebyshev_rational_nodes(N::Int64)::Vector{Float64}
-    x = chebyshev_nodes(pSolver.N_grid)
+    x = chebyshev_nodes(N)
     r = (1 .+ x) ./ (1 .- x)
     return r
 end;
