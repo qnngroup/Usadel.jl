@@ -8,7 +8,7 @@
 # [Stolyarov et. al. Nat Comm 2018](https://doi.org/10.1038/s41467-018-04582-1) and
 # [Golubov JLowTempPhys 1988](https://doi.org/10.1007/BF00683247)
 # ```math
-# \partial_r^2\Theta + \frac{1}{r}\partial_r\Theta - 2(\omega_n + Q^2(r)\cos\Theta)\sin\Theta + 2\Delta\cos\Theta = 0
+# \partial_r^2\Theta + \frac{1}{r}\partial_r\Theta - (\omega_n + Q^2(r)\cos\Theta)\sin\Theta + \Delta\cos\Theta = 0
 # ```
 # with
 # ```math
@@ -24,9 +24,6 @@
 # We can treat the variable-coefficient term ``Q(r)`` by going back and forth
 # between the Chebyshev coefficients and values and multiplying in the value
 # domain (instead of coefficient).
-# We could do the same for the nonlinear differential operator ``r^{-1}\partial_r``,
-# however in this case the nonlinear coefficient does not change between iterations,
-# so we can precompute a multiplication operator ``M_{\lambda}[r^{-1}]``.
 #
 # The boundary conditions are just
 # ```math
@@ -43,7 +40,7 @@
 # Our discretized equation is
 #
 # ```math
-# \mathfrak{D}_2\hat\Theta + \mathcal{S}_1\mathcal{M}_1[r^{-1}]\mathfrak{D}_1\hat\Theta + \mathcal{S}_1\mathcal{S}_0\mathcal{F}[2|\Delta|\cos\Theta - 2(\omega_n + Q^2(r)\cos\Theta)\sin\Theta)] = 0
+# \mathfrak{D}_2\hat\Theta + \mathcal{S}_1\mathcal{S}_0\mathcal{F}[r^{-1}\mathcal{F}^{-1}[\mathcal{S}_0^{-1}\mathfrak{D}_1\hat\Theta] + 2|\Delta|\cos\Theta - 2(\omega_n + Q^2(r)\cos\Theta)\sin\Theta)] = 0
 # ```
 # with coefficient(value) variables denoted by the presence(absence) of a hat.
 # The differentiation operators are
@@ -265,13 +262,13 @@ function solve_usadel_vortex(
         converged_list[ti] = converged
     end
     return u, reduce(&, converged_list), gcr_iter, newton_err
-end
+end;
 
 # Now let's solve for an infinitessimal field over a range of temperatures:
 
 tlist = [0.01, 0.1, 0.2, 0.5, 0.9]
 hlist = [0.0]
-u, converged, gcr_iter, newton_err = solve_usadel_vortex(tlist, hlist, pSolver)
+u, converged, gcr_iter, newton_err = solve_usadel_vortex(tlist, hlist, pSolver);
 
 # Plotting the order parameter normalized to its value at ``r \to \infty``
 
