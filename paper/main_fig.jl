@@ -246,21 +246,21 @@ end
 
 function plot_solver_benchmarks()
     pa = plot_iteration_comparison()
-    pb = plot_discretization_comparison()
-    quiver!(pb, [1e-8], [4], quiver = ([-9.99999e-9], [-3]), color = :black)
+    quiver!(pa, [1e-5], [2.7], quiver = ([0.01], [8]), color = :black)
     annotate!(
-        pb,
-        1e-8,
-        4,
+        pa,
+        1e-5,
+        2.7,
         text(
             L"T\uparrow",
             pointsize = 8,
-            halign = :left,
-            valign = :bottom,
+            halign = :right,
+            valign = :top,
             color = :black,
             family = "Computer Modern",
         ),
     )
+    pb = plot_discretization_comparison()
     plot!(pb, xlim = (1e-17, 1e0))
     pc = plot_quadrature_comparison()
     p = plot(pa, pb, pc, layout = (1, 3))
