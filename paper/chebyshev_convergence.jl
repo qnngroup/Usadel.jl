@@ -99,7 +99,7 @@ function plot_chebyshev_magnitude_bilayer()
     t = 0.1
     q = 0.0
     # stackup config
-    pStackup = make_stackups()[3]
+    pStackup = make_stackups()[2]
     # solver config
     N_grid = 100
     pJFNK = JFNKParameters(20, 50)
