@@ -793,98 +793,124 @@ function make_preconditioner(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Function
-    if pSolver.use_spectral
-        # efficiently apply DFT operators to handle hat{Theta}
-        # in self-consistency equation
-        #
-        # First, decompose Jf into two parts, the part that corresponds
-        # to diffusion/boundary conditions
-        N_order = size_order_param(pSolver, pStackup)
-        Jf_theta = sparse(1.0I, size(Jf))
-        Jf_theta[(N_order+1):end, (N_order+1):end] = Jf[(N_order+1):end, (N_order+1):end]
-        lu_Jf_theta = lu(Jf_theta)
-        Jf_delta_inv = sparse(1.0I, N_order, size(Jf, 2))
-        for i = 1:N_order
-            for j = (N_order+1):size_u(pSolver, pStackup)
-                Jf_delta_inv[i, j] = -Jf[i, j]/Jf[i, i]
-            end
-            Jf_delta_inv[i, i] = 1 / Jf[i, i]
-        end
-        s_delta = slice_delta(pSolver, pStackup)
-        s_theta = slice_theta(pSolver, pStackup)
+    # efficiently apply DFT operators to handle hat{Theta}
+    # in self-consistency equation
+    #
+    # First, decompose Jf into two parts, the part that corresponds
+    # to diffusion/boundary conditions
+    N_order = size_order_param(pSolver, pStackup)
+    Jf_theta = sparse(1.0I, size(Jf))
+    Jf_theta[(N_order+1):end, (N_order+1):end] = Jf[(N_order+1):end, (N_order+1):end]
+    lu_Jf_theta = lu(Jf_theta)
+    Jf_delta_inv = sparse(1.0I, N_order, size(Jf, 2))
+    s_delta = slice_delta(pSolver, pStackup)
+    s_theta = slice_theta(pSolver, pStackup)
+    if pStackup.jdir == :normal
+        s_phi = slice_phi(pSolver, pStackup)
+        s_chi = slice_chi(pSolver, pStackup)
+    end
+    for layer = 1:pStackup.num_layer
+        s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
         if pStackup.jdir == :normal
-            s_phi = slice_phi(pSolver, pStackup)
-            s_chi = slice_chi(pSolver, pStackup)
+            s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
         end
-        function apply(output, input)
-            output[:] = lu_Jf_theta \ input
-            local temp1
-            if pSolver.realaxis
-                temp1 = Vector{ComplexF64}(undef, pSolver.N_grid)
-            else
-                temp1 = Vector{Float64}(undef, pSolver.N_grid)
-            end
-            temp2 = similar(temp1)
+        for nx = 1:(pSolver.N_grid)
+            Jf_delta_inv[s_delta_layer[nx], s_delta_layer[nx]] =
+                1 / Jf[s_delta_layer[nx], s_delta_layer[nx]]
             if pStackup.jdir == :normal
-                temp3 = similar(temp1)
+                Jf_delta_inv[s_phi_layer[nx], s_phi_layer[nx]] =
+                    1 / Jf[s_phi_layer[nx], s_phi_layer[nx]]
             end
-            # now we transform input rows and multiply by Jf_delta_inv
-            for layer = 1:pStackup.num_layer
-                s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
+        end
+        for ne = 1:(pSolver.N_energy)
+            s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+            s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+            if pStackup.jdir == :normal
+                s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+                s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+            end
+            for nx = 1:(pSolver.N_grid)
+                Jf_delta_inv[s_delta_layer[nx], s_theta_layer[nx]] =
+                    -Jf[s_delta_layer[nx], s_theta_layer[nx]] /
+                    Jf[s_delta_layer[nx], s_delta_layer[nx]]
                 if pStackup.jdir == :normal
-                    s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+                    Jf_delta_inv[s_delta_layer[nx], s_chi_layer[nx]] =
+                        -Jf[s_delta_layer[nx], s_chi_layer[nx]] /
+                        Jf[s_delta_layer[nx], s_delta_layer[nx]]
+                    Jf_delta_inv[s_phi_layer[nx], s_theta_layer[nx]] =
+                        -Jf[s_phi_layer[nx], s_theta_layer[nx]] /
+                        Jf[s_delta_layer[nx], s_delta_layer[nx]]
+                    Jf_delta_inv[s_phi_layer[nx], s_chi_layer[nx]] =
+                        -Jf[s_phi_layer[nx], s_chi_layer[nx]] /
+                        Jf[s_delta_layer[nx], s_delta_layer[nx]]
                 end
+            end
+        end
+    end
+    function apply(output, input)
+        output[:] = lu_Jf_theta \ input
+        local temp1
+        if pSolver.realaxis
+            temp1 = Vector{ComplexF64}(undef, pSolver.N_grid)
+        else
+            temp1 = Vector{Float64}(undef, pSolver.N_grid)
+        end
+        temp2 = similar(temp1)
+        if pStackup.jdir == :normal
+            temp3 = similar(temp1)
+        end
+        # now we transform input rows and multiply by Jf_delta_inv
+        for layer = 1:pStackup.num_layer
+            s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
+            if pStackup.jdir == :normal
+                s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+            end
+            for nx = 1:(pSolver.N_grid)
+                temp2[nx] =
+                    Jf_delta_inv[s_delta_layer[nx], s_delta_layer[nx]] *
+                    output[s_delta_layer[nx]]
+            end
+            if pStackup.jdir == :normal
                 for nx = 1:(pSolver.N_grid)
-                    temp2[nx] =
-                        Jf_delta_inv[s_delta_layer[nx], s_delta_layer[nx]] *
+                    temp3[nx] =
+                        Jf_delta_inv[s_phi_layer[nx], s_delta_layer[nx]] *
                         output[s_delta_layer[nx]]
+                    temp3[nx] +=
+                        Jf_delta_inv[s_phi_layer[nx], s_phi_layer[nx]] *
+                        output[s_phi_layer[nx]]
+                end
+            end
+            for ne = 1:pSolver.N_energy
+                s_theta_energy = s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+                s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+                if pStackup.jdir == :normal
+                    s_chi_energy = s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+                    s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+                end
+                temp1 = output[s_theta_layer]
+                chebyshev_values!(temp1, pSolver.dct_c2g)
+                for nx = 1:(pSolver.N_grid)
+                    temp2[nx] +=
+                        Jf_delta_inv[s_delta_layer[nx], s_theta_layer[nx]] * temp1[nx]
                 end
                 if pStackup.jdir == :normal
                     for nx = 1:(pSolver.N_grid)
-                        temp3[nx] =
-                            Jf_delta_inv[s_phi_layer[nx], s_delta_layer[nx]] *
-                            output[s_delta_layer[nx]]
                         temp3[nx] +=
-                            Jf_delta_inv[s_phi_layer[nx], s_phi_layer[nx]] *
-                            output[s_phi_layer[nx]]
+                            Jf_delta_inv[s_phi_layer[nx], s_theta_layer[nx]] * temp1[nx]
                     end
-                end
-                for ne = 1:pSolver.N_energy
-                    s_theta_energy =
-                        s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
-                    s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
-                    if pStackup.jdir == :normal
-                        s_chi_energy =
-                            s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
-                        s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
-                    end
-                    temp1 = output[s_theta_layer]
+                    temp1 = output[s_chi_layer]
                     chebyshev_values!(temp1, pSolver.dct_c2g)
                     for nx = 1:(pSolver.N_grid)
-                        temp2[nx] +=
-                            Jf_delta_inv[s_delta_layer[nx], s_theta_layer[nx]] * temp1[nx]
+                        temp3[nx] +=
+                            Jf_delta_inv[s_phi_layer[nx], s_chi_layer[nx]] * temp1[nx]
                     end
-                    if pStackup.jdir == :normal
-                        for nx = 1:(pSolver.N_grid)
-                            temp3[nx] +=
-                                Jf_delta_inv[s_phi_layer[nx], s_theta_layer[nx]] * temp1[nx]
-                        end
-                        temp1 = output[s_chi_layer]
-                        chebyshev_values!(temp1, pSolver.dct_c2g)
-                        for nx = 1:(pSolver.N_grid)
-                            temp3[nx] +=
-                                Jf_delta_inv[s_phi_layer[nx], s_chi_layer[nx]] * temp1[nx]
-                        end
-                    end
-                end
-                output[s_delta_layer] = temp2
-                if pStackup.jdir == :normal
-                    output[s_phi_layer] = temp3
                 end
             end
+            output[s_delta_layer] = temp2
+            if pStackup.jdir == :normal
+                output[s_phi_layer] = temp3
+            end
         end
-        return apply
-    else
-        return (output, input) -> output[:] = Jf \ input
     end
+    return apply
 end
