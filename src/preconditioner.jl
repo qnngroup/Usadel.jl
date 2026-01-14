@@ -694,16 +694,6 @@ function jf_approx_self_consistency!(
         s_phi = slice_phi(pSolver, pStackup)
         s_chi = slice_chi(pSolver, pStackup)
     end
-    if pSolver.use_spectral
-        Jf_chebyshev_values =
-            cos.(
-                (pi / pSolver.N_grid) .* (0:(pSolver.N_grid-1)) *
-                ((0:(pSolver.N_grid-1)) .+ 0.5)',
-            )'
-        reverse!(Jf_chebyshev_values, dims = 1)
-    else
-        Jf_chebyshev_values = sparse(1.0I, pSolver.N_grid, pSolver.N_grid)
-    end
     if pSolver.sum_type == :sparseir
         # this will need to be redefined eventually, since it looks like after v1.1.4,
         # they've dropped the .matrix_svd field when migrating over to using C
@@ -755,16 +745,14 @@ function jf_approx_self_consistency!(
                     pi *
                     t *
                     weight *
-                    spdiagm(cos.(temp_chi .- uhat[s_phi_layer]) .* cos.(temp_theta)) *
-                    Jf_chebyshev_values
+                    spdiagm(cos.(temp_chi .- uhat[s_phi_layer]) .* cos.(temp_theta))
                 # nu_chi
                 Jf[s_delta_layer, s_chi_layer] +=
                     2 *
                     pi *
                     t *
                     weight *
-                    spdiagm(sin.(temp_chi .- uhat[s_phi_layer]) .* sin.(temp_theta)) *
-                    Jf_chebyshev_values
+                    spdiagm(sin.(temp_chi .- uhat[s_phi_layer]) .* sin.(temp_theta))
                 # nu_phi
                 Jf[s_phi_layer, s_phi_layer] +=
                     -weight *
@@ -772,18 +760,131 @@ function jf_approx_self_consistency!(
                 # nu_theta
                 Jf[s_phi_layer, s_theta_layer] +=
                     weight *
-                    spdiagm(sin.(temp_chi .- uhat[s_phi_layer]) .* cos.(temp_theta)) *
-                    Jf_chebyshev_values
+                    spdiagm(sin.(temp_chi .- uhat[s_phi_layer]) .* cos.(temp_theta))
                 # nu_chi
                 Jf[s_phi_layer, s_chi_layer] +=
                     weight *
-                    spdiagm(cos.(temp_chi .- uhat[s_phi_layer]) .* sin.(temp_theta)) *
-                    Jf_chebyshev_values
+                    spdiagm(cos.(temp_chi .- uhat[s_phi_layer]) .* sin.(temp_theta))
             else
                 Jf[s_delta_layer, s_theta_layer] -=
-                    2 * pi * t * weight * spdiagm(cos.(temp_theta)) * Jf_chebyshev_values
+                    2 * pi * t * weight * spdiagm(cos.(temp_theta))
             end
         end
     end
     return nothing
+end
+
+"""
+    function make_preconditioner(
+        Jf::SparseMatrixCSC{<:Number, Int},
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Function
+
+Creates a function which applies a preconditioner.
+
+Properties of returned function:
+
+Applies a preconditioner to `input` and writes to buffer `output`,
+based on supplied approximate Jacobian `Jf`.
+"""
+function make_preconditioner(
+    Jf::SparseMatrixCSC{<:Number,Int},
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Function
+    if pSolver.use_spectral
+        # efficiently apply DFT operators to handle hat{Theta}
+        # in self-consistency equation
+        #
+        # First, decompose Jf into two parts, the part that corresponds
+        # to diffusion/boundary conditions
+        N_order = size_order_param(pSolver, pStackup)
+        Jf_theta = sparse(1.0I, size(Jf))
+        Jf_theta[(N_order+1):end, (N_order+1):end] = Jf[(N_order+1):end, (N_order+1):end]
+        lu_Jf_theta = lu(Jf_theta)
+        Jf_delta_inv = sparse(1.0I, N_order, size(Jf, 2))
+        for i = 1:N_order
+            for j = (N_order+1):size_u(pSolver, pStackup)
+                Jf_delta_inv[i, j] = -Jf[i, j]/Jf[i, i]
+            end
+            Jf_delta_inv[i, i] = 1 / Jf[i, i]
+        end
+        s_delta = slice_delta(pSolver, pStackup)
+        s_theta = slice_theta(pSolver, pStackup)
+        if pStackup.jdir == :normal
+            s_phi = slice_phi(pSolver, pStackup)
+            s_chi = slice_chi(pSolver, pStackup)
+        end
+        function apply(output, input)
+            output[:] = lu_Jf_theta \ input
+            local temp1
+            if pSolver.realaxis
+                temp1 = Vector{ComplexF64}(undef, pSolver.N_grid)
+            else
+                temp1 = Vector{Float64}(undef, pSolver.N_grid)
+            end
+            temp2 = similar(temp1)
+            if pStackup.jdir == :normal
+                temp3 = similar(temp1)
+            end
+            # now we transform input rows and multiply by Jf_delta_inv
+            for layer = 1:pStackup.num_layer
+                s_delta_layer = s_delta[slice_order_param_layer(pSolver, pStackup, layer)]
+                if pStackup.jdir == :normal
+                    s_phi_layer = s_phi[slice_order_param_layer(pSolver, pStackup, layer)]
+                end
+                for nx = 1:(pSolver.N_grid)
+                    temp2[nx] =
+                        Jf_delta_inv[s_delta_layer[nx], s_delta_layer[nx]] *
+                        output[s_delta_layer[nx]]
+                end
+                if pStackup.jdir == :normal
+                    for nx = 1:(pSolver.N_grid)
+                        temp3[nx] =
+                            Jf_delta_inv[s_phi_layer[nx], s_delta_layer[nx]] *
+                            output[s_delta_layer[nx]]
+                        temp3[nx] +=
+                            Jf_delta_inv[s_phi_layer[nx], s_phi_layer[nx]] *
+                            output[s_phi_layer[nx]]
+                    end
+                end
+                for ne = 1:pSolver.N_energy
+                    s_theta_energy =
+                        s_theta[slice_greens_func_energy(pSolver, pStackup, ne)]
+                    s_theta_layer = s_theta_energy[slice_greens_func_layer(pSolver, layer)]
+                    if pStackup.jdir == :normal
+                        s_chi_energy =
+                            s_chi[slice_greens_func_energy(pSolver, pStackup, ne)]
+                        s_chi_layer = s_chi_energy[slice_greens_func_layer(pSolver, layer)]
+                    end
+                    temp1 = output[s_theta_layer]
+                    chebyshev_values!(temp1, pSolver.dct_c2g)
+                    for nx = 1:(pSolver.N_grid)
+                        temp2[nx] +=
+                            Jf_delta_inv[s_delta_layer[nx], s_theta_layer[nx]] * temp1[nx]
+                    end
+                    if pStackup.jdir == :normal
+                        for nx = 1:(pSolver.N_grid)
+                            temp3[nx] +=
+                                Jf_delta_inv[s_phi_layer[nx], s_theta_layer[nx]] * temp1[nx]
+                        end
+                        temp1 = output[s_chi_layer]
+                        chebyshev_values!(temp1, pSolver.dct_c2g)
+                        for nx = 1:(pSolver.N_grid)
+                            temp3[nx] +=
+                                Jf_delta_inv[s_phi_layer[nx], s_chi_layer[nx]] * temp1[nx]
+                        end
+                    end
+                end
+                output[s_delta_layer] = temp2
+                if pStackup.jdir == :normal
+                    output[s_phi_layer] = temp3
+                end
+            end
+        end
+        return apply
+    else
+        return (output, input) -> output[:] = Jf \ input
+    end
 end

@@ -286,6 +286,9 @@ function plot_benchmark(
                             size[key],
                             isgridsweep[key] ? pSolver.N_grid : pSolver.N_energy,
                         )
+                        println(key)
+                        println(size[key][end])
+                        display(performance[istack, isolve, ti])
                         push!(errors[key], error[istack, isolve, ti, qi])
                         if isnothing(performance[istack, isolve, ti])
                             push!(time[key], NaN)

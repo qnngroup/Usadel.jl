@@ -300,7 +300,7 @@ end
 """
     function mfgcr(
         feval::Function,
-        Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
+        preconditioner!::Function,
         u0::Vector{<:Number},
         p::Array{<:Number},
         Ap::Array{<:Number},
@@ -308,14 +308,14 @@ end
     )::Tuple{Vector{Float64},Vector{<:Number}}
 
 Use matrix-free generalized conjugate residuals method to solve the linearized
-equation `Jf\\dx = -f0`. Uses sparse LU factors `Tinv` that approximate the
+equation `Jf\\dx = -f0`. Uses function `preconditioner!` that approximates the
 inverse of `Jf` to improve condition number of problem.
 
 The Jacobian `Jf` is not actually computed, instead the Jacobian-vector product
 is estimated with a first-order finite difference along each search direction in
 the Krylov subspace. This is computed with `feval`, the system function.
 The point to linearize/solve at is specified by `u0`, and the linear solve is
-left-preconditioned with `Tinv`.
+left-preconditioned with `preconditioner`.
 
 `pGCR` configures the maximum number of iterations and convergence tolerance of
 the solver.
@@ -324,14 +324,15 @@ Returns the relative error in x-space `rnorms` and the solution `dx`.
 """
 function mfgcr(
     feval::Function,
-    Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
+    preconditioner!::Function,
     u0::Vector{<:Number},
     p::Array{<:Number},
     Ap::Array{<:Number},
     pGCR::IterativeParameters,
 )::Tuple{Vector{Float64},Vector{<:Number}}
     r0 = -feval(u0)
-    r = Tinv \ r0[:]
+    r = similar(r0)
+    preconditioner!(r, r0)
     rnorms = Array{Float64}(undef, pGCR.max_iter)
     rnorms[1] = norm(r0, 2)
     du = zeros(eltype(u0), length(u0)) # does actually need to be initialized to zero
@@ -350,8 +351,9 @@ function mfgcr(
         temp2 = u0 + temp1
         temp1 = feval(temp2)
         temp2 = temp1 + r0
-        temp1 = Tinv \ temp2
-        Ap[:, j] = temp1 #(Tinv \ (feval(u0 + (eps .* r)) + r0))
+        #temp1 <- (Tinv \ (feval(u0 + (eps .* r)) + r0))
+        preconditioner!(temp1, temp2)
+        Ap[:, j] = temp1
         @views Ap[:, j] .*= (1.0 / eps)
         if (j > 1)
             for i = 1:(j-1)
@@ -383,14 +385,14 @@ end
 """
     function newton(
         feval::Function,
-        Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
+        preconditioner!::Function,
         uprev::Vector{<:Number},
         pSolver::JFNKParameters,
     )::Tuple{Bool,Vector{Int},Vector{Float64},Vector{<:Number}}
 
 Uses Newton method to solve the nonlinear equation ``f(x) = 0`` for ``x``. The
 system function ``f`` is specified by `feval`. If `pSolver.matrix_free`, then
-uses sparse LU factors `Tinv` that approximate the inverse of `Jf` to improve
+uses a function `preconditioner!` that approximate the inverse of `Jf` to improve
 condition number of problem.
 
 If `psolver.matrix_free` is `false`, then approximates Jacobian with a
@@ -407,7 +409,7 @@ and the solution ``x``.
 """
 function newton(
     feval::Function,
-    Tinv::SparseArrays.UMFPACK.UmfpackLU{<:Number,Int64},
+    preconditioner!::Function,
     uprev::Vector{<:Number},
     pSolver::JFNKParameters,
 )::Tuple{Bool,Vector{Int},Vector{Float64},Vector{<:Number}}
@@ -430,7 +432,7 @@ function newton(
             return true, gcr_iter[1:(k-1)], newton_err[1:k], unext
         end
         if (pSolver.matrix_free)
-            rGCR, dk = mfgcr(feval, Tinv, unext, p, Ap, pSolver.pGCR)
+            rGCR, dk = mfgcr(feval, preconditioner!, unext, p, Ap, pSolver.pGCR)
             gcr_iter[k] = length(rGCR)
         else
             Jf = Jacobian_FD(feval, unext, pSolver.pNewton.err_rel * 1e3)

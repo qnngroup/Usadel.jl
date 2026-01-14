@@ -93,18 +93,10 @@ function solve_usadel_matsubara(
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             qtilde_init = get_qtilde(uinit, qlist[1], pSolver, pStackup)
-            Jf_usadel = jf_approx(
-                uinit,
-                qtilde_init,
-                t,
-                qlist[1],
-                pSolver.N_grid,
-                pSolver,
-                pStackup,
-            )
-            Tinv_usadel = lu(Jf_usadel)
+            Jf_usadel = jf_approx(uinit, qtilde_init, t, qlist[1], 2, pSolver, pStackup)
+            preconditioner_usadel = make_preconditioner(Jf_usadel, pSolver, pStackup)
         else
-            Tinv_usadel = lu(sparse(1.0I, 2, 2))
+            preconditioner_usadel = (output, input) -> output = input
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
@@ -129,7 +121,7 @@ function solve_usadel_matsubara(
             while (q_steps[ti, qi] < max_q_steps)
                 converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
                     (uh_t) -> f_usadel(uh_t, t, q_solve, pSolver, pStackup),
-                    Tinv_usadel,
+                    preconditioner_usadel,
                     uguess,
                     pSolver.pJFNK,
                 )
@@ -159,7 +151,7 @@ function solve_usadel_matsubara(
                         # try solving for q == 0
                         _, _, _, uguess = newton(
                             (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
-                            Tinv_usadel,
+                            preconditioner_usadel,
                             uinit,
                             pSolver.pJFNK,
                         )
@@ -172,11 +164,12 @@ function solve_usadel_matsubara(
                                 qtilde_guess,
                                 t,
                                 q_solve,
-                                pSolver.N_grid,
+                                2,
                                 pSolver,
                                 pStackup,
                             )
-                            Tinv_usadel = lu(Jf_usadel)
+                            preconditioner_usadel =
+                                make_preconditioner(Jf_usadel, pSolver, pStackup)
                         end
                         prev_converged = 0
                         dq /= 2
@@ -336,13 +329,14 @@ function solve_usadel_realaxis(
                             qtilde[:, ti, qi],
                             t,
                             q,
-                            pSolver.N_grid,
+                            2,
                             pSolver_ne,
                             pStackup,
                         )
-                        Tinv = lu(Jf_re)
+                        preconditioner_usadel =
+                            make_preconditioner(Jf_re, pSolver, pStackup)
                     else
-                        Tinv = lu(sparse(1.0I, 2, 2))
+                        preconditioner_usadel = (output, input) -> output = input
                     end
                     converged,
                     gcr_iter[ti, qi, ne],
@@ -357,7 +351,7 @@ function solve_usadel_realaxis(
                             pSolver_ne,
                             pStackup,
                         ),
-                        Tinv,
+                        preconditioner_usadel,
                         uguess_ne,
                         pSolver.pJFNK,
                     )
@@ -384,11 +378,12 @@ function solve_usadel_realaxis(
                                 qtilde[:, ti, qi],
                                 t,
                                 q,
-                                pSolver.N_grid,
+                                2,
                                 pSolver_ne,
                                 pStackup,
                             )
-                            Tinv = lu(Jf_re)
+                            preconditioner_usadel =
+                                make_preconditioner(Jf_re, pSolver, pStackup)
                         end
                         prev_converged = 0
                         if ne == 1
@@ -498,15 +493,7 @@ function solve_usadel_matsubara_fixed_point(
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             qtilde_init = get_qtilde(uinit, qlist[1], pSolver, pStackup)
-            Jf_usadel = jf_approx(
-                uinit,
-                qtilde_init,
-                t,
-                qlist[1],
-                pSolver.N_grid,
-                pSolver,
-                pStackup,
-            )
+            Jf_usadel = jf_approx(uinit, qtilde_init, t, qlist[1], 2, pSolver, pStackup)
             Tinv_usadel = lu(Jf_usadel)
             Tinv_greens_func = lu(Jf_usadel[(N_order_param+1):end, (N_order_param+1):end])
             Tinv_order_param = lu(Jf_usadel[1:N_order_param, 1:N_order_param])

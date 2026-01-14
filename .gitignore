@@ -11,3 +11,4 @@ docs/src/generated/
 docs/Manifest.toml
 Manifest.toml
 *.cov
+*.pb.gz
