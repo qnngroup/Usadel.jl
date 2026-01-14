@@ -79,14 +79,12 @@ pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac
 # our unknown variable,
 # as well as a function that returns a grid of sampling points for ``r``:
 
-#src this file lives in ../paper/vortex/
-include("util.jl")
+include(joinpath(@__DIR__, "..", "paper", "vortex", "util.jl"))
 
 # Now we can define the function that solves the Usadel equation in cylindrical coordinates
 # when its output is zero
 
-#src this file lives in ../paper/vortex/
-include("equation.jl")
+include(joinpath(@__DIR__, "..", "paper", "vortex", "equation.jl"))
 
 # In addition, we can generate an initial guess for a vortex solution.
 # Here, we take the BCS relationship:
@@ -99,8 +97,7 @@ include("equation.jl")
 # We fit both ``\Theta`` and ``\Delta`` to a ``\tanh``
 # with characteristic radius of ``1.6\xi_c``.
 
-#src this file lives in ../paper/vortex/
-include("init.jl")
+include(joinpath(@__DIR__, "..", "paper", "vortex", "init.jl"))
 
 # Now, we can define our solver, which will take in a list of temperatures `tlist`
 # and fields `hlist` to solve over.
@@ -111,8 +108,7 @@ include("init.jl")
 # as long as we keep ``N_{\rm grid}`` and ``N_{\rm energy}`` relatively small,
 # we should be okay.
 
-#src this file lives in ../paper/vortex/
-include("solver.jl")
+include(joinpath(@__DIR__, "..", "paper", "vortex", "solver.jl"))
 
 # Now let's solve for an infinitessimal field over a range of temperatures:
 
