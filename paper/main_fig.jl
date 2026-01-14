@@ -1,15 +1,37 @@
 ####################
 # Setup
 ####################
+
+function main_fig_iteration_gendata(benchmark = true)
+    quadrature = :monienfrac
+    discretization = :ultraspherical
+    stackups = make_stackups()
+    qlist = [0.2]
+    tlist = [0.01, 0.1, 0.5]
+    N_grid = 512
+    N_energy = 30
+    return benchmark_fixed_point_vs_simultaneous(
+        [stackups[2]],
+        tlist,
+        qlist,
+        N_grid,
+        N_energy,
+        quadrature,
+        discretization,
+        benchmark,
+    )
+end
+
 function main_fig_discretization_gendata(benchmark = true)
     quadrature = :monienfrac
+    stackups = make_stackups()
     tlist = [0.01, 0.1, 0.5]
     qlist = [0.0]
     lgN_max_US = 9
     lgN_max_FD = 11
     return [
         compare_discretization(
-            [make_stackups()[2]],
+            [stackups[2]],
             tlist,
             qlist,
             N_energy,
@@ -30,7 +52,7 @@ function main_fig_quadrature_gendata(benchmark = true)
     N_max = 30
     N_ref = 32
     proximitized = compare_quadrature(
-        stackups[2],
+        [stackups[2]],
         tlist,
         qlist,
         N_grid,

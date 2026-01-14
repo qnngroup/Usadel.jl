@@ -497,10 +497,13 @@ function solve_usadel_matsubara_fixed_point(
             Tinv_usadel = lu(Jf_usadel)
             Tinv_greens_func = lu(Jf_usadel[(N_order_param+1):end, (N_order_param+1):end])
             Tinv_order_param = lu(Jf_usadel[1:N_order_param, 1:N_order_param])
+            preconditioner_greens_func =
+                (output, input) -> output[:] = Tinv_greens_func \ input
+            preconditioner_order_param =
+                (output, input) -> output[:] = Tinv_order_param \ input
         else
-            Tinv_usadel = lu(sparse(1.0I, 2, 2))
-            Tinv_greens_func = lu(sparse(1.0I, 2, 2))
-            Tinv_order_param = lu(sparse(1.0I, 2, 2))
+            preconditioner_greens_func = (output, input) -> output[:] = input
+            preconditioner_order_param = (output, input) -> output[:] = input
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
@@ -534,7 +537,7 @@ function solve_usadel_matsubara_fixed_point(
                             pSolver,
                             pStackup,
                         ),
-                        Tinv_greens_func,
+                        preconditioner_greens_func,
                         unext[(N_order_param+1):end],
                         pSolver.pJFNK,
                     )
@@ -552,7 +555,7 @@ function solve_usadel_matsubara_fixed_point(
                             pSolver,
                             pStackup,
                         ),
-                        Tinv_order_param,
+                        preconditioner_order_param,
                         unext[1:N_order_param],
                         pSolver.pJFNK,
                     )

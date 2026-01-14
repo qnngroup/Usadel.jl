@@ -462,7 +462,7 @@ struct SolverParameters
         if (discretization == :ultraspherical) | (discretization == :finitedifference)
             use_spectral = discretization == :ultraspherical ? true : false
         else
-            throw(ArgumentError("invalid quadrature: $quadrature"))
+            throw(ArgumentError("invalid discretization: $discretization"))
         end
         # define operators for ultraspherical spectral method
         if use_spectral
