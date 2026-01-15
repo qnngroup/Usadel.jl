@@ -164,7 +164,8 @@ function plot_quadrature_comparison()
 end
 
 function plot_discretization_comparison()
-    fname = "data/error_discretization_2025-12-14T09:02:53.460.jld2"
+    #fname = "data/error_discretization_2025-12-14T09:02:53.460.jld2"
+    fname = "data/error_discretization_2026-01-14T15:45:46.805.jld2"
     # compare ultraspherical and finite difference
     # only SS' bilayer (stackup index 1)
     p = plot()
@@ -242,15 +243,16 @@ function plot_iteration_comparison()
     #fname = "data/fixed_point_vs_simultaneous_2026-01-06T18:35:10.285.jld2"
     #fname = "data/fixed_point_vs_simultaneous_2026-01-07T23:29:43.284.jld2"
     #fname = "data/fixed_point_vs_simultaneous_2026-01-08T06:39:23.980.jld2"
-    fname = "data/fixed_point_vs_simultaneous_2026-01-08T06:55:58.266.jld2"
+    #fname = "data/fixed_point_vs_simultaneous_2026-01-08T06:55:58.266.jld2"
+    fname = "data/fixed_point_vs_simultaneous_2026-01-14T19:20:23.377.jld2"
     p, colors = plot_fixed_point_vs_simultaneous(
         fname;
         markercycle = (:circ, :utriangle),
         colorpalettes = (:Blues, :Oranges),
         allowed_temps = (0.01, 0.1, 0.5),
     )
-    plot!(p, yticks = [1, 10])
-    plot!(p, ylims = (7e-1, 2e1))
+    plot!(p, yticks = [1, 10, 100])
+    plot!(p, ylims = (5e-1, 1e2))
     plot!(p, xlims = (1e-16, 1e1))
     plot!(p, legend = false)
     annotate!(
