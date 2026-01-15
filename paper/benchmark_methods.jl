@@ -142,7 +142,7 @@ function compare_discretization(
 )
     # grid discretization sweep
     N_grid_US = 2 .^ (2:1:lgN_max_US)
-    N_grid_FD = 2 .^ (3:1:lgN_max_FD)
+    N_grid_FD = 2 .^ (2:1:lgN_max_FD)
     # solver options
     # solver options (20 Newton iterations, 50 Krylov iterations)
     pJFNK = JFNKParameters(20, 50)
@@ -298,12 +298,12 @@ function plot_benchmark(
                         push!(
                             time[key],
                             median(performance[istack, isolve, ti]).time / 1e9 /
-                            length(tlist) / length(qlist),
+                            length(qlist),
                         )
                         push!(
                             memory[key],
                             performance[istack, isolve, ti].memory / (1024)^2 /
-                            length(tlist) / length(qlist),
+                            length(qlist),
                         )
                     end
                     for i = 1:length(sweeps)

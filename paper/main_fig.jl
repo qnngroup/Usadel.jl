@@ -27,7 +27,7 @@ function main_fig_discretization_gendata(benchmark = true)
     stackups = make_stackups()
     tlist = [0.01, 0.1, 0.5]
     qlist = [0.0]
-    lgN_max_US = 9
+    lgN_max_US = 10
     lgN_max_FD = 11
     return [
         compare_discretization(
@@ -39,7 +39,7 @@ function main_fig_discretization_gendata(benchmark = true)
             lgN_max_FD,
             quadrature,
             benchmark,
-        ) for N_energy in [30]
+        ) for N_energy in [32]
     ]
 end
 
@@ -48,9 +48,9 @@ function main_fig_quadrature_gendata(benchmark = true)
     stackups = make_stackups()
     tlist = [0.01, 0.1, 0.5]
     qlist = [0.0]
-    N_grid = 512
-    N_max = 30
-    N_ref = 32
+    N_grid = 1024
+    N_max = 32
+    N_ref = 35
     proximitized = compare_quadrature(
         [stackups[2]],
         tlist,
