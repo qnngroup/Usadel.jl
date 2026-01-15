@@ -803,12 +803,14 @@ function make_preconditioner(
     Jf_theta = sparse(unit*I, size(Jf))
     Jf_theta[(N_order+1):end, (N_order+1):end] = Jf[(N_order+1):end, (N_order+1):end]
     # when N_grid >> N_energy, the boundary conditions can make UMFPACK think
-    # there is a dense row. This causes the LU factors to be computed with a much
-    # more dense U factor (e.g. 10x as many non-zero entries)
-    # If we override the criteria for "dense" rows, then this problem goes away
-    umfpack_control = SparseArrays.UMFPACK.get_umfpack_control(Float64, Int64)
-    umfpack_control[SparseArrays.UMFPACK.JL_UMFPACK_DENSE_ROW] = 2.0
-    lu_Jf_theta = lu(Jf_theta, control = umfpack_control)
+    # there is a dense row and adjust the row reordering scheme.
+    # This causes the LU factors to be computed with a much more dense U
+    # factor (e.g. 10x as many non-zero entries).
+    #
+    # If we override the ordering of the matrix, then this won't happen.
+    # The optimal ordering keeps the upper block identity matrix the same,
+    # and then reverses the order of the remaining rows.
+    lu_Jf_theta = lu(Jf_theta, q = [1:N_order; size(Jf, 2):-1:(N_order+1)])
     Jf_delta_inv = sparse(unit*I, N_order, size(Jf, 2))
     s_delta = slice_delta(pSolver, pStackup)
     s_theta = slice_theta(pSolver, pStackup)
