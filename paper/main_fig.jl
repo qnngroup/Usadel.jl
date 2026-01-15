@@ -50,7 +50,7 @@ function main_fig_quadrature_gendata(benchmark = true)
     qlist = [0.0]
     N_grid = 512
     N_max = 30
-    N_ref = 32
+    N_ref = 35
     proximitized = compare_quadrature(
         [stackups[2]],
         tlist,
@@ -70,7 +70,8 @@ end
 
 function plot_quadrature_comparison()
     #fname = "data/error_quadrature_2025-12-13T11:01:53.450.jld2"
-    fname = "data/error_quadrature_2026-01-15T09:45:19.964.jld2"
+    #fname = "data/error_quadrature_2026-01-15T09:45:19.964.jld2"
+    fname = "data/error_quadrature_2026-01-15T11:51:53.729.jld2"
     # compare monienfrac, monien, sparseir, unitspace, expprune
     # only SS' bilayer (stackup index 1)
     p = plot()
