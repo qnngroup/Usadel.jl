@@ -29,7 +29,7 @@ Once built, you can open the documentation located at `/path/to/repo/Usadel.jl/d
 
 ## Scratchwork examples
 
-Beyond the examples provided in [examples/](examples/), check out [solver_test.ipynb](scratchwork/solver_test.ipynb) for how to use the solver.
+Beyond the examples provided in [examples/](examples/), check out [scratchwork.ipynb](scratchwork/scratchwork.ipynb) for how to use the solver.
 
 In order to run a notebook, you will need a project with the `IJulia` package installed.
 the [scratchwork/](scratchwork/) project directory already has this configured, so you can do the following in a julia REPL (press `]` and `backspace` to go between the `Pkg` REPL and julia REPL):
