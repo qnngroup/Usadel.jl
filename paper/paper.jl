@@ -1,4 +1,3 @@
-using Revise
 using Usadel
 using Plots
 gr()
