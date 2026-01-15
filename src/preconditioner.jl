@@ -802,7 +802,13 @@ function make_preconditioner(
     unit = (pSolver.realaxis ? 1.0 + 0im : 1.0)
     Jf_theta = sparse(unit*I, size(Jf))
     Jf_theta[(N_order+1):end, (N_order+1):end] = Jf[(N_order+1):end, (N_order+1):end]
-    lu_Jf_theta = lu(Jf_theta)
+    # when N_grid >> N_energy, the boundary conditions can make UMFPACK think
+    # there is a dense row. This causes the LU factors to be computed with a much
+    # more dense U factor (e.g. 10x as many non-zero entries)
+    # If we override the criteria for "dense" rows, then this problem goes away
+    umfpack_control = SparseArrays.UMFPACK.get_umfpack_control(Float64, Int64)
+    umfpack_control[SparseArrays.UMFPACK.JL_UMFPACK_DENSE_ROW] = 2.0
+    lu_Jf_theta = lu(Jf_theta, control = umfpack_control)
     Jf_delta_inv = sparse(unit*I, N_order, size(Jf, 2))
     s_delta = slice_delta(pSolver, pStackup)
     s_theta = slice_theta(pSolver, pStackup)
