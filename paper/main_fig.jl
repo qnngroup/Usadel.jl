@@ -71,7 +71,7 @@ end
 function plot_quadrature_comparison()
     #fname = "data/error_quadrature_2025-12-13T11:01:53.450.jld2"
     #fname = "data/error_quadrature_2026-01-15T09:45:19.964.jld2"
-    fname = "data/error_quadrature_2026-01-15T11:51:53.729.jld2"
+    fname = "data/error_quadrature_2026-01-15T15:35:50.074.jld2"
     # compare monienfrac, monien, sparseir, unitspace, expprune
     # only SS' bilayer (stackup index 1)
     p = plot()
@@ -168,7 +168,8 @@ end
 function plot_discretization_comparison()
     #fname = "data/error_discretization_2025-12-14T09:02:53.460.jld2"
     #fname = "data/error_discretization_2026-01-14T15:45:46.805.jld2"
-    fname = "data/error_discretization_2026-01-15T08:46:16.245.jld2"
+    #fname = "data/error_discretization_2026-01-15T08:46:16.245.jld2"
+    fname = "data/error_discretization_2026-01-15T14:49:09.427.jld2"
     # compare ultraspherical and finite difference
     # only SS' bilayer (stackup index 1)
     p = plot()
@@ -242,13 +243,13 @@ function plot_discretization_comparison()
 end
 
 function plot_iteration_comparison()
-    # good ones
     #fname = "data/fixed_point_vs_simultaneous_2026-01-06T18:35:10.285.jld2"
     #fname = "data/fixed_point_vs_simultaneous_2026-01-07T23:29:43.284.jld2"
     #fname = "data/fixed_point_vs_simultaneous_2026-01-08T06:39:23.980.jld2"
     #fname = "data/fixed_point_vs_simultaneous_2026-01-08T06:55:58.266.jld2"
     #fname = "data/fixed_point_vs_simultaneous_2026-01-14T19:20:23.377.jld2"
-    fname = "data/fixed_point_vs_simultaneous_2026-01-15T10:14:39.394.jld2"
+    #fname = "data/fixed_point_vs_simultaneous_2026-01-15T10:14:39.394.jld2"
+    fname = "data/fixed_point_vs_simultaneous_2026-01-15T16:04:01.919.jld2"
     p, colors = plot_fixed_point_vs_simultaneous(
         fname;
         markercycle = (:circ, :utriangle),
