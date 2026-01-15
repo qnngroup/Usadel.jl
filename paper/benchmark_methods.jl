@@ -92,7 +92,8 @@ function run_benchmark(
                         end
                     end
                     all_gcr_iter[istack, isolve, ti] = sum(sum.(gcr_iter))
-                    all_newton_iter[istack, isolve, ti] = length(gcr_iter)
+                    all_newton_iter[istack, isolve, ti] =
+                        sum(length.(newton_err[1, :]) .- 1)
                 catch TaskFailedException
                     println("      FAILED TO CONVERGE for t=$t")
                     err[istack, isolve, ti, :] .= NaN
@@ -108,8 +109,10 @@ function run_benchmark(
                     println("      err (t=$t) $(err[istack, isolve, ti, 1])")
                 end
                 if !isnothing(gcr_iter)
-                    println("      gcr iter    (t=$t) $(sum(sum.(gcr_iter)))")
-                    println("      newton iter (t=$t) $(length(gcr_iter))")
+                    println("      gcr iter    (t=$t) $(all_gcr_iter[istack, isolve, ti])")
+                    println(
+                        "      newton iter (t=$t) $(all_newton_iter[istack, isolve, ti])",
+                    )
                 end
             end
             # benchmark
