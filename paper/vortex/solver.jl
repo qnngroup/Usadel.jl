@@ -30,8 +30,9 @@ function solve_usadel_vortex(
             droptol!(Jf_fd_upper, 0)
             Jf_fd_upper = sparse(Jf_fd_upper)
             Tinv_usadel = lu(Jf_fd_upper)
+            preconditioner = (output, input) -> output[:] = Tinv_usadel \ input
         else
-            Tinv_usadel = lu(sparse(1.0I, 2, 2))
+            preconditioner = (output, input) -> output[:] = input
         end
         for (hi, h) in enumerate(hlist)
             if (hi == 1)
@@ -41,7 +42,7 @@ function solve_usadel_vortex(
             end
             converged, gcr_iter[ti, hi], newton_err[ti, hi], u[:, ti, hi] = Usadel.newton(
                 (uh_t) -> f_usadel_vortex(uh_t, t, h, pSolver),
-                Tinv_usadel,
+                preconditioner,
                 uguess,
                 pSolver.pJFNK,
             )

@@ -799,10 +799,11 @@ function make_preconditioner(
     # First, decompose Jf into two parts, the part that corresponds
     # to diffusion/boundary conditions
     N_order = size_order_param(pSolver, pStackup) * pStackup.num_S
-    Jf_theta = sparse(1.0I, size(Jf))
+    unit = (pSolver.realaxis ? 1.0 + 0im : 1.0)
+    Jf_theta = sparse(unit*I, size(Jf))
     Jf_theta[(N_order+1):end, (N_order+1):end] = Jf[(N_order+1):end, (N_order+1):end]
     lu_Jf_theta = lu(Jf_theta)
-    Jf_delta_inv = sparse(1.0I, N_order, size(Jf, 2))
+    Jf_delta_inv = sparse(unit*I, N_order, size(Jf, 2))
     s_delta = slice_delta(pSolver, pStackup)
     s_theta = slice_theta(pSolver, pStackup)
     if pStackup.jdir == :normal

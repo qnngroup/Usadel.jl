@@ -333,8 +333,9 @@ function solve_usadel_realaxis(
                             pSolver_ne,
                             pStackup,
                         )
+                        lu_Jf_re = lu(Jf_re)
                         preconditioner_usadel =
-                            make_preconditioner(Jf_re, pSolver, pStackup)
+                            (output, input) -> output[:] = lu_Jf_re \ input
                     else
                         preconditioner_usadel = (output, input) -> output = input
                     end
@@ -382,8 +383,9 @@ function solve_usadel_realaxis(
                                 pSolver_ne,
                                 pStackup,
                             )
+                            lu_Jf_re = lu(Jf_re)
                             preconditioner_usadel =
-                                make_preconditioner(Jf_re, pSolver, pStackup)
+                                (output, input) -> output[:] = lu_Jf_re \ input
                         end
                         prev_converged = 0
                         if ne == 1
