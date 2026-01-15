@@ -45,8 +45,9 @@ function run_benchmark(
             for (ti, t) in enumerate(tlist)
                 tlist_short = [t]
                 gcr_iter = nothing
+                newton_err = nothing
                 try
-                    u, _, converged, _, gcr_iter, _ = solve_usadel_matsubara(
+                    u, _, converged, _, gcr_iter, newton_err = solve_usadel_matsubara(
                         tlist_short,
                         qlist,
                         20,
@@ -94,12 +95,23 @@ function run_benchmark(
                     all_gcr_iter[istack, isolve, ti] = sum(sum.(gcr_iter))
                     all_newton_iter[istack, isolve, ti] =
                         sum(length.(newton_err[1, :]) .- 1)
-                catch TaskFailedException
-                    println("      FAILED TO CONVERGE for t=$t")
-                    err[istack, isolve, ti, :] .= NaN
-                    performance[istack, isolve, :] .= nothing
-                    all_gcr_iter[istack, isolve, ti] = NaN
-                    all_newton_iter[istack, isolve, ti] = NaN
+                catch e
+                    if (e isa CompositeException) | (e isa TaskFailedException)
+                        if (e isa CompositeException)
+                            if !any(ei isa TaskFailedException for ei in e.exceptions)
+                                println("unknown exception, rethrowing")
+                                rethrow(e)
+                            end
+                        end
+                        println("      FAILED TO CONVERGE for t=$t")
+                        err[istack, isolve, ti, :] .= NaN
+                        performance[istack, isolve, :] .= nothing
+                        all_gcr_iter[istack, isolve, ti] = NaN
+                        all_newton_iter[istack, isolve, ti] = NaN
+                    else
+                        println("unknown exception, rethrowing")
+                        rethrow(e)
+                    end
                 end
                 if length(qlist) > 1
                     err_q = err[istack, isolve, ti, :]
@@ -317,9 +329,6 @@ function plot_benchmark(
                             size[key],
                             isgridsweep[key] ? pSolver.N_grid : pSolver.N_energy,
                         )
-                        println(key)
-                        println(size[key][end])
-                        display(performance[istack, isolve, ti])
                         push!(errors[key], error[istack, isolve, ti, qi])
                         if isnothing(performance[istack, isolve, ti])
                             push!(time[key], NaN)
