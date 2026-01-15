@@ -19,6 +19,8 @@ function run_benchmark(
     benchmark::Bool,
 )::Tuple{Array{Float64},Array{Any}}
     err = zeros(length(pStackups), length(pSolverTrials), length(tlist), length(qlist))
+    all_gcr_iter = zeros(length(pStackups), length(pSolverTrials), length(tlist))
+    all_newton_iter = zeros(length(pStackups), length(pSolverTrials), length(tlist))
     performance =
         Array{Any}(nothing, length(pStackups), length(pSolverTrials), length(tlist))
     if !pSolverRef.use_spectral
@@ -93,6 +95,8 @@ function run_benchmark(
                     println("      FAILED TO CONVERGE for t=$t")
                     err[istack, isolve, ti, :] .= NaN
                     performance[istack, isolve, :] .= nothing
+                    all_gcr_iter[istack, isolve, ti] = sum(sum.(gcr_iter))
+                    all_newton_iter[istack, isolve, ti] = length(gcr_iter)
                 end
                 if length(qlist) > 1
                     err_q = err[istack, isolve, ti, :]
@@ -127,7 +131,7 @@ function run_benchmark(
             end
         end
     end
-    return err, performance
+    return err, performance, all_gcr_iter, all_newton_iter
 end
 
 function compare_discretization(
@@ -161,10 +165,21 @@ function compare_discretization(
             SolverParameters(N, N_energy, pJFNK, :finitedifference, quadrature)
         n += 1
     end
-    error, performance =
+    error, performance, gcr_iter, newton_iter =
         run_benchmark(pSolverRef, pSolverTrials, pStackups, tlist, qlist, benchmark)
     fname = "data/error_discretization_$(Dates.now()).jld2"
-    jldsave(fname; pSolverRef, pSolverTrials, pStackups, tlist, qlist, error, performance)
+    jldsave(
+        fname;
+        pSolverRef,
+        pSolverTrials,
+        pStackups,
+        tlist,
+        qlist,
+        error,
+        performance,
+        gcr_iter,
+        newton_iter,
+    )
     return fname, error, performance
 end
 
@@ -202,10 +217,21 @@ function compare_quadrature(
             n += 1
         end
     end
-    error, performance =
+    error, performance, gcr_iter, newton_iter =
         run_benchmark(pSolverRef, pSolverTrials, pStackups, tlist, qlist, benchmark)
     fname = "data/error_quadrature_$(Dates.now()).jld2"
-    jldsave(fname; pSolverRef, pSolverTrials, pStackups, tlist, qlist, error, performance)
+    jldsave(
+        fname;
+        pSolverRef,
+        pSolverTrials,
+        pStackups,
+        tlist,
+        qlist,
+        error,
+        performance,
+        gcr_iter,
+        newton_iter,
+    )
     return fname, error, performance
 end
 
