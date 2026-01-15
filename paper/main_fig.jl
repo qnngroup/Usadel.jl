@@ -8,8 +8,8 @@ function main_fig_iteration_gendata(benchmark = true)
     stackups = make_stackups()
     qlist = [0.2]
     tlist = [0.01, 0.1, 0.5]
-    N_grid = 512
-    N_energy = 30
+    N_grid = 1024
+    N_energy = 32
     return benchmark_fixed_point_vs_simultaneous(
         [stackups[2]],
         tlist,
