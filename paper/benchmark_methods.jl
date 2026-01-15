@@ -17,7 +17,7 @@ function run_benchmark(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     benchmark::Bool,
-)::Tuple{Array{Float64},Array{Any}}
+)::Tuple{Array{Float64},Array{Any},Array{Float64},Array{Float64}}
     err = zeros(length(pStackups), length(pSolverTrials), length(tlist), length(qlist))
     all_gcr_iter = zeros(length(pStackups), length(pSolverTrials), length(tlist))
     all_newton_iter = zeros(length(pStackups), length(pSolverTrials), length(tlist))
@@ -91,12 +91,14 @@ function run_benchmark(
                             err[istack, isolve, ti, qi] /= norm_ref
                         end
                     end
+                    all_gcr_iter[istack, isolve, ti] = sum(sum.(gcr_iter))
+                    all_newton_iter[istack, isolve, ti] = length(gcr_iter)
                 catch TaskFailedException
                     println("      FAILED TO CONVERGE for t=$t")
                     err[istack, isolve, ti, :] .= NaN
                     performance[istack, isolve, :] .= nothing
-                    all_gcr_iter[istack, isolve, ti] = sum(sum.(gcr_iter))
-                    all_newton_iter[istack, isolve, ti] = length(gcr_iter)
+                    all_gcr_iter[istack, isolve, ti] = NaN
+                    all_newton_iter[istack, isolve, ti] = NaN
                 end
                 if length(qlist) > 1
                     err_q = err[istack, isolve, ti, :]

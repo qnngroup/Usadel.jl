@@ -143,18 +143,19 @@ function solve_usadel_matsubara(
                     if skip_qstepping
                         break
                     end
-                    if (qi == 1) & (q_steps[ti, qi] > 1)
-                        # can't resolve by q-stepping
-                        break
-                    end
-                    if (qi == 1) & (q_solve != 0)
-                        # try solving for q == 0
-                        _, _, _, uguess = newton(
-                            (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
-                            preconditioner_usadel,
-                            uinit,
-                            pSolver.pJFNK,
-                        )
+                    if (qi == 1)
+                        if (q_solve != 0) & (q_steps[ti, qi] < 2)
+                            # try solving for q == 0
+                            _, _, _, uguess = newton(
+                                (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
+                                preconditioner_usadel,
+                                uinit,
+                                pSolver.pJFNK,
+                            )
+                        else
+                            # can't resolve by q-stepping
+                            break
+                        end
                     else
                         # update preconditioner
                         if pSolver.pJFNK.matrix_free
