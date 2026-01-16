@@ -17,8 +17,10 @@ function run_benchmark(
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     benchmark::Bool,
-)::Tuple{Array{Float64},Array{Any}}
+)::Tuple{Array{Float64},Array{Any},Array{Float64},Array{Float64}}
     err = zeros(length(pStackups), length(pSolverTrials), length(tlist), length(qlist))
+    all_gcr_iter = zeros(length(pStackups), length(pSolverTrials), length(tlist))
+    all_newton_iter = zeros(length(pStackups), length(pSolverTrials), length(tlist))
     performance =
         Array{Any}(nothing, length(pStackups), length(pSolverTrials), length(tlist))
     if !pSolverRef.use_spectral
@@ -43,8 +45,9 @@ function run_benchmark(
             for (ti, t) in enumerate(tlist)
                 tlist_short = [t]
                 gcr_iter = nothing
+                newton_err = nothing
                 try
-                    u, _, converged, _, gcr_iter, _ = solve_usadel_matsubara(
+                    u, _, converged, _, gcr_iter, newton_err = solve_usadel_matsubara(
                         tlist_short,
                         qlist,
                         20,
@@ -89,10 +92,26 @@ function run_benchmark(
                             err[istack, isolve, ti, qi] /= norm_ref
                         end
                     end
-                catch TaskFailedException
-                    println("      FAILED TO CONVERGE for t=$t")
-                    err[istack, isolve, ti, :] .= NaN
-                    performance[istack, isolve, :] .= nothing
+                    all_gcr_iter[istack, isolve, ti] = sum(sum.(gcr_iter))
+                    all_newton_iter[istack, isolve, ti] =
+                        sum(length.(newton_err[1, :]) .- 1)
+                catch e
+                    if (e isa CompositeException) | (e isa TaskFailedException)
+                        if (e isa CompositeException)
+                            if !any(ei isa TaskFailedException for ei in e.exceptions)
+                                println("unknown exception, rethrowing")
+                                rethrow(e)
+                            end
+                        end
+                        println("      FAILED TO CONVERGE for t=$t")
+                        err[istack, isolve, ti, :] .= NaN
+                        performance[istack, isolve, :] .= nothing
+                        all_gcr_iter[istack, isolve, ti] = NaN
+                        all_newton_iter[istack, isolve, ti] = NaN
+                    else
+                        println("unknown exception, rethrowing")
+                        rethrow(e)
+                    end
                 end
                 if length(qlist) > 1
                     err_q = err[istack, isolve, ti, :]
@@ -102,8 +121,10 @@ function run_benchmark(
                     println("      err (t=$t) $(err[istack, isolve, ti, 1])")
                 end
                 if !isnothing(gcr_iter)
-                    println("      gcr iter    (t=$t) $(sum(sum.(gcr_iter)))")
-                    println("      newton iter (t=$t) $(length(gcr_iter))")
+                    println("      gcr iter    (t=$t) $(all_gcr_iter[istack, isolve, ti])")
+                    println(
+                        "      newton iter (t=$t) $(all_newton_iter[istack, isolve, ti])",
+                    )
                 end
             end
             # benchmark
@@ -127,7 +148,7 @@ function run_benchmark(
             end
         end
     end
-    return err, performance
+    return err, performance, all_gcr_iter, all_newton_iter
 end
 
 function compare_discretization(
@@ -142,7 +163,7 @@ function compare_discretization(
 )
     # grid discretization sweep
     N_grid_US = 2 .^ (2:1:lgN_max_US)
-    N_grid_FD = 2 .^ (3:1:lgN_max_FD)
+    N_grid_FD = 2 .^ (2:1:lgN_max_FD)
     # solver options
     # solver options (20 Newton iterations, 50 Krylov iterations)
     pJFNK = JFNKParameters(20, 50)
@@ -161,10 +182,21 @@ function compare_discretization(
             SolverParameters(N, N_energy, pJFNK, :finitedifference, quadrature)
         n += 1
     end
-    error, performance =
+    error, performance, gcr_iter, newton_iter =
         run_benchmark(pSolverRef, pSolverTrials, pStackups, tlist, qlist, benchmark)
     fname = "data/error_discretization_$(Dates.now()).jld2"
-    jldsave(fname; pSolverRef, pSolverTrials, pStackups, tlist, qlist, error, performance)
+    jldsave(
+        fname;
+        pSolverRef,
+        pSolverTrials,
+        pStackups,
+        tlist,
+        qlist,
+        error,
+        performance,
+        gcr_iter,
+        newton_iter,
+    )
     return fname, error, performance
 end
 
@@ -202,10 +234,21 @@ function compare_quadrature(
             n += 1
         end
     end
-    error, performance =
+    error, performance, gcr_iter, newton_iter =
         run_benchmark(pSolverRef, pSolverTrials, pStackups, tlist, qlist, benchmark)
     fname = "data/error_quadrature_$(Dates.now()).jld2"
-    jldsave(fname; pSolverRef, pSolverTrials, pStackups, tlist, qlist, error, performance)
+    jldsave(
+        fname;
+        pSolverRef,
+        pSolverTrials,
+        pStackups,
+        tlist,
+        qlist,
+        error,
+        performance,
+        gcr_iter,
+        newton_iter,
+    )
     return fname, error, performance
 end
 
@@ -295,12 +338,12 @@ function plot_benchmark(
                         push!(
                             time[key],
                             median(performance[istack, isolve, ti]).time / 1e9 /
-                            length(tlist) / length(qlist),
+                            length(qlist),
                         )
                         push!(
                             memory[key],
                             performance[istack, isolve, ti].memory / (1024)^2 /
-                            length(tlist) / length(qlist),
+                            length(qlist),
                         )
                     end
                     for i = 1:length(sweeps)
@@ -387,154 +430,169 @@ function plot_benchmark(
     return p3, colors
 end
 
-function benchmark_fixed_point_vs_simultaneous(; benchmark = true)
-    N_grid = 128
-    N_energy = 16
+function benchmark_fixed_point_vs_simultaneous(
+    pStackups,
+    tlist,
+    qlist,
+    N_grid,
+    N_energy,
+    quadrature,
+    discretization,
+    benchmark,
+)
     # solver options (20 Newton iterations, 50 Krylov iterations)
     pJFNK = JFNKParameters(20, 50)
     # configurations for reference solutions
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
-    pStackup = make_stackups()[2]
+    pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
 
-    qlist = [0.2]
-    tlist = [0.001, 0.01, 0.1, 0.5]
+    fnames = []
+    for pStackup in pStackups
+        # compute reference uhat, allowing solver to converge
+        println("solving reference simultaneously")
+        uhat_ref, _, converged, _, _, newton_err = solve_usadel_matsubara(
+            tlist,
+            qlist,
+            1,
+            pSolver,
+            pStackup,
+            false;
+            allow_unconverged = false,
+        )
 
-    # compute reference uhat, allowing solver to converge
-    println("solving reference simultaneously")
-    uhat_ref, _, converged, _, _, newton_err = solve_usadel_matsubara(
-        tlist,
-        qlist,
-        1,
-        pSolver,
-        pStackup,
-        false;
-        allow_unconverged = false,
-    )
+        error_simultaneous = zeros(maximum(length.(newton_err) .- 1), length(tlist))
+        time_simultaneous = zeros(size(error_simultaneous))
 
-    error_simultaneous = zeros(maximum(length.(newton_err) .- 1), length(tlist))
-    time_simultaneous = zeros(size(error_simultaneous))
-
-    # use newton/simultaneous method, but don't require solver to converge, and limit
-    # number of allowed newton iterations.
-    for (ti, t) in enumerate(tlist)
-        N_newton_list = 1:(length(newton_err[ti, 1])-1)
-        for (n, N_newton) in enumerate(N_newton_list)
-            pNewton_cutoff =
-                IterativeParameters(pJFNK.pNewton.err_rel, pJFNK.pNewton.err_abs, N_newton)
-            pJFNK_cutoff = JFNKParameters(pNewton_cutoff, pJFNK.pGCR, true)
-            pSolver_cutoff = SolverParameters(
-                N_grid,
-                N_energy,
-                pJFNK_cutoff,
-                :ultraspherical,
-                :monienfrac,
-            )
-            uhat_cutoff, _, _, _, _, _ = solve_usadel_matsubara(
-                [t],
-                qlist,
-                1,
-                pSolver_cutoff,
-                pStackup,
-                false;
-                allow_unconverged = true,
-                suppress_warning = true,
-            )
-            error_simultaneous[n, ti] = norm(uhat_cutoff[:, 1, :] - uhat_ref[:, ti, :], 2)
-            println("    err (N=$N_newton, t=$t)\t\t$(error_simultaneous[n, ti])")
-            if benchmark
-                tlist_short = [t]
-                b = @benchmarkable solve_usadel_matsubara(
-                    $tlist_short,
-                    $qlist,
+        # use newton/simultaneous method, but don't require solver to converge, and limit
+        # number of allowed newton iterations.
+        for (ti, t) in enumerate(tlist)
+            N_newton_list = 1:(length(newton_err[ti, 1])-1)
+            for (n, N_newton) in enumerate(N_newton_list)
+                pNewton_cutoff = IterativeParameters(
+                    pJFNK.pNewton.err_rel,
+                    pJFNK.pNewton.err_abs,
+                    N_newton,
+                )
+                pJFNK_cutoff = JFNKParameters(pNewton_cutoff, pJFNK.pGCR, true)
+                pSolver_cutoff = SolverParameters(
+                    N_grid,
+                    N_energy,
+                    pJFNK_cutoff,
+                    discretization,
+                    quadrature,
+                )
+                uhat_cutoff, _, _, _, _, _ = solve_usadel_matsubara(
+                    [t],
+                    qlist,
                     1,
-                    $pSolver_cutoff,
-                    $pStackup,
-                    false;
-                    allow_unconverged = true,
-                    suppress_warning = true,
-                    skip_qstepping = true,
-                )
-                run(b, seconds = 1, samples = 1000)
-                result = run(b, seconds = 2, samples = 1000)
-                time_simultaneous[n, ti] = minimum(result).time / 1e9
-                println("    time (N=$N_newton, t=$t)\t\t$(time_simultaneous[n, ti])")
-            end
-        end
-    end
-
-    println(
-        "solving reference with fixed point method to determine iterations required for convergence",
-    )
-    # solve once with fixed point
-    _, _, _, newton_err = Usadel.solve_usadel_matsubara_fixed_point(
-        tlist,
-        qlist,
-        10000,
-        pSolver,
-        pStackup,
-        false,
-    )
-
-    N_fp_samples = 10
-    error_fixed_point = zeros(N_fp_samples, length(tlist))
-    time_fixed_point = similar(error_fixed_point)
-
-    # use fixed point solver, limit the number of iterations
-    for (ti, t) in enumerate(tlist)
-        max_fixed_point = length(newton_err[ti, 1])-1
-        N_fixed_point_list =
-            unique(Int.(round.(10.0 .^ range(0, log10(max_fixed_point), 10))))
-        for (n, N_fixed_point) in enumerate(N_fixed_point_list)
-            uhat_cutoff, _, _, _ = Usadel.solve_usadel_matsubara_fixed_point(
-                [t],
-                qlist,
-                N_fixed_point,
-                pSolver,
-                pStackup,
-                false;
-                allow_unconverged = true,
-                suppress_warning = true,
-            )
-            error_fixed_point[n, ti] = norm(uhat_cutoff[:, 1, :] - uhat_ref[:, ti, :], 2)
-            println("    err (N=$N_fixed_point, t=$t)\t\t$(error_fixed_point[n, ti])")
-            if benchmark
-                tlist_short = [t]
-                b = @benchmarkable Usadel.solve_usadel_matsubara_fixed_point(
-                    $tlist_short,
-                    $qlist,
-                    $N_fixed_point,
-                    $pSolver,
-                    $pStackup,
+                    pSolver_cutoff,
+                    pStackup,
                     false;
                     allow_unconverged = true,
                     suppress_warning = true,
                 )
-                run(b, seconds = 1, samples = 1000)
-                result = run(b, seconds = 2, samples = 1000)
-                time_fixed_point[n, ti] = minimum(result).time / 1e9
-                println("    time (N=$N_fixed_point, t=$t)\t\t$(time_fixed_point[n, ti])")
+                error_simultaneous[n, ti] =
+                    norm(uhat_cutoff[:, 1, :] - uhat_ref[:, ti, :], 2)
+                println("    err (N=$N_newton, t=$t)\t\t$(error_simultaneous[n, ti])")
+                if benchmark
+                    tlist_short = [t]
+                    b = @benchmarkable solve_usadel_matsubara(
+                        $tlist_short,
+                        $qlist,
+                        1,
+                        $pSolver_cutoff,
+                        $pStackup,
+                        false;
+                        allow_unconverged = true,
+                        suppress_warning = true,
+                        skip_qstepping = true,
+                    )
+                    run(b, seconds = 1, samples = 1000)
+                    result = run(b, seconds = 2, samples = 1000)
+                    time_simultaneous[n, ti] = minimum(result).time / 1e9
+                    println("    time (N=$N_newton, t=$t)\t\t$(time_simultaneous[n, ti])")
+                end
             end
         end
+
+        println(
+            "solving reference with fixed point method to determine iterations required for convergence",
+        )
+        # solve once with fixed point
+        _, _, _, newton_err = Usadel.solve_usadel_matsubara_fixed_point(
+            tlist,
+            qlist,
+            10000,
+            pSolver,
+            pStackup,
+            false,
+        )
+
+        N_fp_samples = 10
+        error_fixed_point = zeros(N_fp_samples, length(tlist))
+        time_fixed_point = similar(error_fixed_point)
+
+        # use fixed point solver, limit the number of iterations
+        for (ti, t) in enumerate(tlist)
+            max_fixed_point = length(newton_err[ti, 1])-1
+            N_fixed_point_list =
+                unique(Int.(round.(10.0 .^ range(0, log10(max_fixed_point), 10))))
+            for (n, N_fixed_point) in enumerate(N_fixed_point_list)
+                uhat_cutoff, _, _, _ = Usadel.solve_usadel_matsubara_fixed_point(
+                    [t],
+                    qlist,
+                    N_fixed_point,
+                    pSolver,
+                    pStackup,
+                    false;
+                    allow_unconverged = true,
+                    suppress_warning = true,
+                )
+                error_fixed_point[n, ti] =
+                    norm(uhat_cutoff[:, 1, :] - uhat_ref[:, ti, :], 2)
+                println("    err (N=$N_fixed_point, t=$t)\t\t$(error_fixed_point[n, ti])")
+                if benchmark
+                    tlist_short = [t]
+                    b = @benchmarkable Usadel.solve_usadel_matsubara_fixed_point(
+                        $tlist_short,
+                        $qlist,
+                        $N_fixed_point,
+                        $pSolver,
+                        $pStackup,
+                        false;
+                        allow_unconverged = true,
+                        suppress_warning = true,
+                    )
+                    run(b, seconds = 1, samples = 1000)
+                    result = run(b, seconds = 2, samples = 1000)
+                    time_fixed_point[n, ti] = minimum(result).time / 1e9
+                    println(
+                        "    time (N=$N_fixed_point, t=$t)\t\t$(time_fixed_point[n, ti])",
+                    )
+                end
+            end
+        end
+        fname = "data/fixed_point_vs_simultaneous_$(Dates.now()).jld2"
+        jldsave(
+            fname;
+            pSolver,
+            pStackup,
+            tlist,
+            qlist,
+            error_simultaneous,
+            error_fixed_point,
+            time_simultaneous,
+            time_fixed_point,
+        )
+        push!(fnames, fname)
     end
-    fname = "data/fixed_point_vs_simultaneous_$(Dates.now()).jld2"
-    jldsave(
-        fname;
-        pSolver,
-        pStackup,
-        tlist,
-        qlist,
-        error_simultaneous,
-        error_fixed_point,
-        time_simultaneous,
-        time_fixed_point,
-    )
-    return fname
+    return fnames
 end
 
 function plot_fixed_point_vs_simultaneous(
     fname;
     markercycle = (:circ, :utriangle),
     colorpalettes = (:Blues, :Oranges),
+    allowed_temps = (0.01, 0.1, 0.5),
 )
     p = plot()
     local colors
@@ -547,6 +605,9 @@ function plot_fixed_point_vs_simultaneous(
         N = max(Int(ceil(length(tlist) * 1.7)), 3)
         colors = [palette(cgrad(p), N)[(end-length(tlist)):end] for p in colorpalettes]
         for (ti, t) in enumerate(tlist)
+            if !(t in allowed_temps)
+                continue
+            end
             plot!(
                 p,
                 error_simultaneous[:, ti],

@@ -1,10 +1,17 @@
 using Test
 
+docs = ["quickstart.jl", "vortex.jl"]
+
 @testset verbose = true "Usadel" begin
     include("numerics.jl")
     include("usadelequations.jl")
     include("solver.jl")
-    include(joinpath(@__DIR__, "..", "examples", "quickstart.jl"))
-    include(joinpath(@__DIR__, "..", "examples", "vortex.jl"))
+    @testset verbose = true "docs" begin
+        for doc in docs
+            @testset verbose = true "$doc" begin
+                include(joinpath(@__DIR__, "..", "examples", doc))
+            end
+        end
+    end
     #include("plot.jl")
 end

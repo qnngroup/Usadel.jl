@@ -103,8 +103,9 @@ using Test
             Q, R = qr(randn(N, N))
             A = Q*Diagonal(sign.(diag(R)))
             f(x) = A*x
+            preconditioner = (output, input) -> output[:] = input
             converged, gcr_iter, newton_iter, x0 =
-                Usadel.newton(f, lu(sparse(1.0I, N, N)), zeros(N), pJFNK)
+                Usadel.newton(f, preconditioner, zeros(N), pJFNK)
             # check converged
             @test converged
             # check x0 is a root
@@ -113,12 +114,14 @@ using Test
             pGCR = IterativeParameters(1e-9, 1e-9, N)
             p = Array{Float64}(undef, N, pGCR.max_iter)
             Ap = similar(p)
-            rnorms, u = Usadel.mfgcr(f, lu(sparse(1.0I, N, N)), zeros(N), p, Ap, pGCR)
+            rnorms, u = Usadel.mfgcr(f, preconditioner, zeros(N), p, Ap, pGCR)
             @test rnorms[end] < 1e-9
             @test norm(f(u)) < 1e-9
             # it should converge in 1 iteration with exact preconditioner
+            lu_A = lu(sparse(A))
+            preconditioner = (output, input) -> output[:] = lu_A \ input
             pGCR = IterativeParameters(1e-9, 1e-9, 1)
-            rnorms, u = Usadel.mfgcr(f, lu(sparse(A)), zeros(N), p, Ap, pGCR)
+            rnorms, u = Usadel.mfgcr(f, preconditioner, zeros(N), p, Ap, pGCR)
             @test rnorms[end] < 1e-9
             @test norm(f(u)) < 1e-9
         end

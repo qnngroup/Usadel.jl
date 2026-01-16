@@ -76,98 +76,15 @@ pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac
 # external magnetic field ``h`` and temperature ``t``.
 #
 # For simplicity, we'll redefine new slicing functions to access ``\Theta`` and ``\Delta`` within
-# our unknown variable:
+# our unknown variable,
+# as well as a function that returns a grid of sampling points for ``r``:
 
-function size_delta(pSolver::SolverParameters)::Int
-    return pSolver.N_grid
-end
-
-function size_theta(pSolver::SolverParameters)::Int
-    return pSolver.N_energy * pSolver.N_grid
-end
-
-function size_u(pSolver::SolverParameters)::Int
-    return size_delta(pSolver) + size_theta(pSolver)
-end
-
-function slice_delta(pSolver::SolverParameters)::UnitRange{Int64}
-    return 1:size_delta(pSolver)
-end
-
-function slice_theta(pSolver::SolverParameters)::UnitRange{Int64}
-    return (size_delta(pSolver)+1):size_u(pSolver)
-end
-
-function slice_theta_energy(pSolver::SolverParameters, ne::Int64)::UnitRange{Int64}
-    offset = (ne - 1) * pSolver.N_grid + 1
-    return offset:(offset-1+pSolver.N_grid)
-end;
-
-# We'll also define a function which returns the values of r that are a
-# remapping of the roots grid for the Chebyshev polynomial (i.e. roots of the Tn).
-
-function chebyshev_rational_nodes(N::Int64)::Vector{Float64}
-    x = chebyshev_nodes(pSolver.N_grid)
-    r = (1 .+ x) ./ (1 .- x)
-    return r
-end;
+include(joinpath(@__DIR__, "..", "paper", "vortex", "util.jl"))
 
 # Now we can define the function that solves the Usadel equation in cylindrical coordinates
 # when its output is zero
 
-function f_usadel_vortex(
-    uhat::Vector{Float64},
-    t::Float64,
-    h::Float64,
-    pSolver::SolverParameters,
-)::Vector{Float64}
-    f = zeros(size(uhat))
-    s_delta = slice_delta(pSolver)
-    s_theta = slice_theta(pSolver)
-    temp_theta = Vector{Float64}(undef, pSolver.N_grid)
-    temp = Vector{Float64}(undef, pSolver.N_grid)
-    r = chebyshev_rational_nodes(pSolver.N_grid)
-    for ne = 1:(pSolver.N_energy)
-        omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-        s_theta_energy = s_theta[slice_theta_energy(pSolver, ne)]
-        temp_theta = uhat[s_theta_energy]
-        chebyshev_values!(temp_theta, pSolver.dct_c2g)
-        for nx = 1:(pSolver.N_grid)
-            qr = 1/r[nx] - r[nx] * h
-            temp[nx] = uhat[s_delta[nx]] * cos(temp_theta[nx])
-            temp[nx] -= (omega_n + qr^2 * cos(temp_theta[nx])) * sin(temp_theta[nx])
-        end
-        chebyshev_coeffs!(temp, pSolver.dct_g2c)
-        f[s_theta_energy] = pSolver.S1S0 * temp
-        temp = (pSolver.D1rc) * uhat[s_theta_energy]
-        temp = pSolver.luS0 \ temp
-        Usadel.chebyshev_values!(temp, pSolver.dct_c2g)
-        for nx = 1:(pSolver.N_grid)
-            temp[nx] = temp[nx]/r[nx]
-        end
-        chebyshev_coeffs!(temp, pSolver.dct_g2c)
-        f[s_theta_energy] += pSolver.S1S0 * temp
-        f[s_theta_energy] += (pSolver.D2rc) * uhat[s_theta_energy]
-        f[s_theta_energy[end]] = pSolver.dirichlet[1]' * uhat[s_theta_energy]
-        f[s_theta_energy] .*= omega_n
-    end
-    for ne = 1:(pSolver.N_energy)
-        omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-        s_theta_energy = s_theta[slice_theta_energy(pSolver, ne)]
-        temp_theta = uhat[s_theta_energy]
-        chebyshev_values!(temp_theta, pSolver.dct_c2g)
-        for nx = 1:(pSolver.N_grid)
-            f[s_delta[nx]] +=
-                pSolver.matsubara_weights[ne] *
-                (uhat[s_delta[nx]] / omega_n - sin(temp_theta[nx]))
-        end
-    end
-    for nx = 1:(pSolver.N_grid)
-        f[s_delta[nx]] *= 2 * pi * t
-        f[s_delta[nx]] += uhat[s_delta[nx]] * log(t)
-    end
-    return f
-end;
+include(joinpath(@__DIR__, "..", "paper", "vortex", "equation.jl"))
 
 # In addition, we can generate an initial guess for a vortex solution.
 # Here, we take the BCS relationship:
@@ -180,25 +97,7 @@ end;
 # We fit both ``\Theta`` and ``\Delta`` to a ``\tanh``
 # with characteristic radius of ``1.6\xi_c``.
 
-function generate_uinit_vortex(t::Float64, pSolver::SolverParameters)::Vector{Float64}
-    uinit = zeros(size_u(pSolver))
-    s_delta = slice_delta(pSolver)
-    s_theta = slice_theta(pSolver)
-    theta_temp = zeros(pSolver.N_grid)
-    theta_approx(delta, omega) = asin(delta / sqrt(delta^2 + omega^2))
-    r = chebyshev_rational_nodes(pSolver.N_grid)
-    uinit[s_delta] = 1.764 * tanh(1.74 * sqrt(1/t - 1)) * tanh.(r ./ 1.6)
-    for ne = 1:(pSolver.N_energy)
-        omega_n = pi * t * (2 * pSolver.energies[ne] - 1)
-        s_theta_energy = s_theta[slice_theta_energy(pSolver, ne)]
-        for nx = 1:(pSolver.N_grid)
-            theta_temp[nx] = theta_approx(uinit[s_delta[end]], omega_n) * tanh(r[nx]/1.6)
-        end
-        chebyshev_coeffs!(theta_temp, pSolver.dct_g2c)
-        uinit[s_theta_energy] = theta_temp
-    end
-    return uinit
-end;
+include(joinpath(@__DIR__, "..", "paper", "vortex", "init.jl"))
 
 # Now, we can define our solver, which will take in a list of temperatures `tlist`
 # and fields `hlist` to solve over.
@@ -209,60 +108,7 @@ end;
 # as long as we keep ``N_{\rm grid}`` and ``N_{\rm energy}`` relatively small,
 # we should be okay.
 
-function solve_usadel_vortex(
-    tlist::AbstractArray{Float64},
-    hlist::AbstractArray{Float64},
-    pSolver::SolverParameters,
-)::Tuple{Array{Float64},Bool,Array{Array{Int}},Array{Array{Float64}}}
-    u = zeros(Float64, size_u(pSolver), length(tlist), length(hlist))
-    gcr_iter = Array{Array{Int}}(undef, length(tlist), length(hlist))
-    newton_err = Array{Array{Float64}}(undef, length(tlist), length(hlist))
-    converged_list = Array{Bool}(undef, length(tlist))
-    Threads.@threads for ti = 1:length(tlist)
-        t = tlist[ti]
-        local converged
-        uinit = generate_uinit_vortex(t, pSolver)
-        if pSolver.pJFNK.matrix_free
-            Jf_fd = sparse(
-                Usadel.Jacobian_FD(
-                    (uh_t) -> f_usadel_vortex(uh_t, t, hlist[1], pSolver),
-                    uinit,
-                    1e-6,
-                ),
-            )
-            N_order_param = size_delta(pSolver)
-            Jf_fd_upper = Jf_fd[:, :]
-            Jf_fd_upper[(N_order_param+1):end, 1:N_order_param] .= 0
-            droptol!(Jf_fd_upper, 0)
-            Jf_fd_upper = sparse(Jf_fd_upper)
-            Tinv_usadel = lu(Jf_fd_upper)
-        else
-            Tinv_usadel = lu(sparse(1.0I, 2, 2))
-        end
-        for (hi, h) in enumerate(hlist)
-            if (hi == 1)
-                uguess = uinit
-            else
-                uguess = u[:, ti, hi-1]
-            end
-            converged, gcr_iter[ti, hi], newton_err[ti, hi], u[:, ti, hi] = Usadel.newton(
-                (uh_t) -> f_usadel_vortex(uh_t, t, h, pSolver),
-                Tinv_usadel,
-                uguess,
-                pSolver.pJFNK,
-            )
-            if (!converged)
-                error_msg = "did not converge for t = $(t), h = $(h), "
-                error_msg *= "gcr iter = $(gcr_iter[ti, hi]), "
-                error_msg *= "newton err = $(newton_err[ti, hi])"
-                println(error_msg)
-                return u, false, gcr_iter, newton_err
-            end
-        end
-        converged_list[ti] = converged
-    end
-    return u, reduce(&, converged_list), gcr_iter, newton_err
-end;
+include(joinpath(@__DIR__, "..", "paper", "vortex", "solver.jl"))
 
 # Now let's solve for an infinitessimal field over a range of temperatures:
 

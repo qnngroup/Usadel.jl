@@ -29,3 +29,100 @@ function resize_fig!(p, size)
     plot!(p, size = (size[1] * cm_to_px, size[2] * cm_to_px))
     return plot!(p, margin = 0mm)
 end
+
+function plot_arrow_loglog!(
+    p,
+    start_point,
+    end_point;
+    dydx = 1,
+    angle = pi/6,
+    arrowsize = 0.07,
+    linewidth = 1,
+    color = :black,
+)
+    # quiver doesn't work properly on loglog plot
+    # do math on logscale
+    xi = start_point[1]
+    yi = start_point[2]
+    xf = end_point[1]
+    yf = end_point[2]
+    plot!(p, [xi, xf], [yi, yf], linewidth = linewidth, color = color, label = "")
+    logxi = log10(xi)
+    logyi = log10(yi)
+    logxf = log10(xf)
+    logyf = log10(yf)
+    x = logxi
+    y = logyi
+    u = logxf - logxi
+    v = logyf - logyi
+    v4, v5 = make_arrow(x, y, u, v, angle, arrowsize, dydx)
+    plot!(
+        p,
+        [xf, 10.0^(x+u-v5[1])],
+        [yf, 10.0^(y+v-v5[2])],
+        linewidth = linewidth,
+        color = color,
+        label = "",
+    )
+    return plot!(
+        p,
+        [xf, 10.0^(x+u-v4[1])],
+        [yf, 10.0^(y+v-v4[2])],
+        linewidth = linewidth,
+        color = color,
+        label = "",
+    )
+end
+
+function plot_arrow_lin!(
+    p,
+    start_point,
+    end_point;
+    dydx = 1,
+    angle = pi/6,
+    arrowsize = 0.07,
+    linewidth = 1,
+    color = :black,
+)
+    xi = start_point[1]
+    yi = start_point[2]
+    xf = end_point[1]
+    yf = end_point[2]
+    plot!(p, [xi, xf], [yi, yf], linewidth = linewidth, color = color, label = "")
+    x = xi
+    y = yi
+    u = xf - xi
+    v = yf - yi
+    v4, v5 = make_arrow(x, y, u, v, angle, arrowsize, dydx)
+    plot!(
+        p,
+        [xf, x+u-v5[1]],
+        [yf, y+v-v5[2]],
+        linewidth = linewidth,
+        color = color,
+        label = "",
+    )
+    return plot!(
+        p,
+        [xf, x+u-v4[1]],
+        [yf, y+v-v4[2]],
+        linewidth = linewidth,
+        color = color,
+        label = "",
+    )
+end
+
+function make_arrow(x, y, u, v, angle, arrowsize, dydx)
+    # taken from https://discourse.julialang.org/t/how-to-draw-a-line-with-an-arrow-in-plot-jl/55974/9
+    v *= dydx
+    nuv = sqrt(u^2 + v^2)
+    v1, v2 = [u; v] / nuv, [-v; u] / nuv
+    v4 = cos(angle)*v1 + sin(angle)*v2
+    v4 /= sqrt(v4[1]^2 + v4[2]^2)
+    v5 = v4 - 2*(v4'*v2)*v2
+    v4, v5 = arrowsize*nuv*v4, arrowsize*nuv*v5
+    v4[2] /= dydx
+    v5[2] /= dydx
+    # aspect ratio matters...
+    return v4, v5
+end

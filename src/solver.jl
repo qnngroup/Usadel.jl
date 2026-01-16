@@ -93,18 +93,10 @@ function solve_usadel_matsubara(
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             qtilde_init = get_qtilde(uinit, qlist[1], pSolver, pStackup)
-            Jf_usadel = jf_approx(
-                uinit,
-                qtilde_init,
-                t,
-                qlist[1],
-                pSolver.N_grid,
-                pSolver,
-                pStackup,
-            )
-            Tinv_usadel = lu(Jf_usadel)
+            Jf_usadel = jf_approx(uinit, qtilde_init, t, qlist[1], 2, pSolver, pStackup)
+            preconditioner_usadel = make_preconditioner(Jf_usadel, pSolver, pStackup)
         else
-            Tinv_usadel = lu(sparse(1.0I, 2, 2))
+            preconditioner_usadel = (output, input) -> output = input
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
@@ -129,7 +121,7 @@ function solve_usadel_matsubara(
             while (q_steps[ti, qi] < max_q_steps)
                 converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
                     (uh_t) -> f_usadel(uh_t, t, q_solve, pSolver, pStackup),
-                    Tinv_usadel,
+                    preconditioner_usadel,
                     uguess,
                     pSolver.pJFNK,
                 )
@@ -151,18 +143,19 @@ function solve_usadel_matsubara(
                     if skip_qstepping
                         break
                     end
-                    if (qi == 1) & (q_steps[ti, qi] > 1)
-                        # can't resolve by q-stepping
-                        break
-                    end
-                    if (qi == 1) & (q_solve != 0)
-                        # try solving for q == 0
-                        _, _, _, uguess = newton(
-                            (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
-                            Tinv_usadel,
-                            uinit,
-                            pSolver.pJFNK,
-                        )
+                    if (qi == 1)
+                        if (q_solve != 0) & (q_steps[ti, qi] < 2)
+                            # try solving for q == 0
+                            _, _, _, uguess = newton(
+                                (uh_t) -> f_usadel(uh_t, t, 0.0, pSolver, pStackup),
+                                preconditioner_usadel,
+                                uinit,
+                                pSolver.pJFNK,
+                            )
+                        else
+                            # can't resolve by q-stepping
+                            break
+                        end
                     else
                         # update preconditioner
                         if pSolver.pJFNK.matrix_free
@@ -172,11 +165,12 @@ function solve_usadel_matsubara(
                                 qtilde_guess,
                                 t,
                                 q_solve,
-                                pSolver.N_grid,
+                                2,
                                 pSolver,
                                 pStackup,
                             )
-                            Tinv_usadel = lu(Jf_usadel)
+                            preconditioner_usadel =
+                                make_preconditioner(Jf_usadel, pSolver, pStackup)
                         end
                         prev_converged = 0
                         dq /= 2
@@ -336,13 +330,15 @@ function solve_usadel_realaxis(
                             qtilde[:, ti, qi],
                             t,
                             q,
-                            pSolver.N_grid,
+                            2,
                             pSolver_ne,
                             pStackup,
                         )
-                        Tinv = lu(Jf_re)
+                        lu_Jf_re = lu(Jf_re)
+                        preconditioner_usadel =
+                            (output, input) -> output[:] = lu_Jf_re \ input
                     else
-                        Tinv = lu(sparse(1.0I, 2, 2))
+                        preconditioner_usadel = (output, input) -> output = input
                     end
                     converged,
                     gcr_iter[ti, qi, ne],
@@ -357,7 +353,7 @@ function solve_usadel_realaxis(
                             pSolver_ne,
                             pStackup,
                         ),
-                        Tinv,
+                        preconditioner_usadel,
                         uguess_ne,
                         pSolver.pJFNK,
                     )
@@ -384,11 +380,13 @@ function solve_usadel_realaxis(
                                 qtilde[:, ti, qi],
                                 t,
                                 q,
-                                pSolver.N_grid,
+                                2,
                                 pSolver_ne,
                                 pStackup,
                             )
-                            Tinv = lu(Jf_re)
+                            lu_Jf_re = lu(Jf_re)
+                            preconditioner_usadel =
+                                (output, input) -> output[:] = lu_Jf_re \ input
                         end
                         prev_converged = 0
                         if ne == 1
@@ -498,22 +496,17 @@ function solve_usadel_matsubara_fixed_point(
         # create preconditioner
         if pSolver.pJFNK.matrix_free
             qtilde_init = get_qtilde(uinit, qlist[1], pSolver, pStackup)
-            Jf_usadel = jf_approx(
-                uinit,
-                qtilde_init,
-                t,
-                qlist[1],
-                pSolver.N_grid,
-                pSolver,
-                pStackup,
-            )
+            Jf_usadel = jf_approx(uinit, qtilde_init, t, qlist[1], 2, pSolver, pStackup)
             Tinv_usadel = lu(Jf_usadel)
             Tinv_greens_func = lu(Jf_usadel[(N_order_param+1):end, (N_order_param+1):end])
             Tinv_order_param = lu(Jf_usadel[1:N_order_param, 1:N_order_param])
+            preconditioner_greens_func =
+                (output, input) -> output[:] = Tinv_greens_func \ input
+            preconditioner_order_param =
+                (output, input) -> output[:] = Tinv_order_param \ input
         else
-            Tinv_usadel = lu(sparse(1.0I, 2, 2))
-            Tinv_greens_func = lu(sparse(1.0I, 2, 2))
-            Tinv_order_param = lu(sparse(1.0I, 2, 2))
+            preconditioner_greens_func = (output, input) -> output[:] = input
+            preconditioner_order_param = (output, input) -> output[:] = input
         end
         for (qi, q) in enumerate(qlist)
             if (qi == 1)
@@ -547,7 +540,7 @@ function solve_usadel_matsubara_fixed_point(
                             pSolver,
                             pStackup,
                         ),
-                        Tinv_greens_func,
+                        preconditioner_greens_func,
                         unext[(N_order_param+1):end],
                         pSolver.pJFNK,
                     )
@@ -565,7 +558,7 @@ function solve_usadel_matsubara_fixed_point(
                             pSolver,
                             pStackup,
                         ),
-                        Tinv_order_param,
+                        preconditioner_order_param,
                         unext[1:N_order_param],
                         pSolver.pJFNK,
                     )

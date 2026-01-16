@@ -14,12 +14,12 @@
           targetPkgs =
             pkgs: (
               with pkgs; [
-                julia
+                julia-bin
                 pre-commit
                 # from here: https://discourse.julialang.org/t/nixos-julia/128896
-                # gcc13
-                # libffi
-                # zlib
+                gcc13
+                libffi
+                zlib
               ]
             );
           profile = ''

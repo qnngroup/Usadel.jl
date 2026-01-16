@@ -1,4 +1,5 @@
 name: Documentation
+enable-email-notifications: true
 on: push
 jobs:
   build:
