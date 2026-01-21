@@ -104,7 +104,7 @@ function plot_quadrature_comparison()
         1.2e-1*ones(3),
         markershape = :circ,
         markersize = 3,
-        color = colors[1][[2, 3, 4]],
+        color = colors[1][[1, 2, 3]],
     )
     annotate!(
         p,
@@ -125,7 +125,7 @@ function plot_quadrature_comparison()
         7e0*ones(3),
         markershape = :diamond,
         markersize = 3,
-        color = colors[6][[2, 3, 4]],
+        color = colors[6][[1, 2, 3]],
     )
     annotate!(
         p,
@@ -146,7 +146,7 @@ function plot_quadrature_comparison()
         2.0e1*ones(3),
         markershape = :utriangle,
         markersize = 3,
-        color = colors[4][[2, 3, 4]],
+        color = colors[4][[1, 2, 3]],
     )
     plot!(p, title = "")
     plot!(p, xlabel = "relative error")
@@ -198,7 +198,7 @@ function plot_discretization_comparison()
         2e1*ones(3),
         markershape = :utriangle,
         markersize = 3,
-        color = colors[2][[2, 3, 4]],
+        color = colors[2][[1, 2, 3]],
     )
     annotate!(
         p,
@@ -219,7 +219,7 @@ function plot_discretization_comparison()
         2.5e-2*ones(3),
         markershape = :circ,
         markersize = 3,
-        color = colors[1][[2, 3, 4]],
+        color = colors[1][[1, 2, 3]],
     )
     plot!(p, title = "")
     plot!(p, xlabel = "relative error")
@@ -263,7 +263,7 @@ function plot_iteration_comparison()
         6e-1*ones(3),
         markershape = :circ,
         markersize = 3,
-        color = colors[1][[2, 3, 4]],
+        color = colors[1][[1, 2, 3]],
     )
     annotate!(
         p,
@@ -284,19 +284,10 @@ function plot_iteration_comparison()
         8e0*ones(3),
         markershape = :utriangle,
         markersize = 3,
-        color = colors[2][[2, 3, 4]],
+        color = colors[2][[1, 2, 3]],
     )
-    plot!(p, xticks = 10.0 .^ (-16:8:0), xminorgrid = true, xminorticks = 1)
-    plot!(p, title = "")
-    resize_fig!(p, (7, 9))
-    return p
-end
-
-function plot_solver_benchmarks()
-    pa = plot_iteration_comparison()
-    plot_arrow_loglog!(pa, [3e-4, 5.5e0], [1e-1, 5e1]; dydx = 4.8)
     annotate!(
-        pa,
+        p,
         1e-3,
         5,
         text(
@@ -309,8 +300,8 @@ function plot_solver_benchmarks()
         ),
     )
     annotate!(
-        pa,
-        1e-14,
+        p,
+        1e-15,
         1.5e-1,
         text(
             L"N_{\textrm{grid}} = 512",
@@ -322,8 +313,8 @@ function plot_solver_benchmarks()
         ),
     )
     annotate!(
-        pa,
-        1e-14,
+        p,
+        1e-15,
         5e-2,
         text(
             L"N_{\textrm{energy}} = 30",
@@ -334,6 +325,52 @@ function plot_solver_benchmarks()
             family = "Computer Modern",
         ),
     )
+    annotate!(
+        p,
+        1e-5,
+        4e-1,
+        text(
+            L"T/T_{c0}",
+            pointsize = 8,
+            halign = :left,
+            valign = :top,
+            color = :black,
+            family = "Computer Modern",
+        ),
+    )
+    for (color, y, t) in zip((1, 2, 3), (1e-1, 5.5e-2, 3e-2), (0.01, 0.1, 0.5))
+        plot!(p, [1e-5], [y], markershape = :circ, markersize = 3, color = colors[1][color])
+        plot!(
+            p,
+            [1e-4],
+            [y],
+            markershape = :utriangle,
+            markersize = 3,
+            color = colors[2][color],
+        )
+        annotate!(
+            p,
+            1e-3,
+            y,
+            text(
+                L"%$(t)",
+                pointsize = 7,
+                halign = :left,
+                valign = :vcenter,
+                color = :black,
+                family = "Computer Modern",
+            ),
+        )
+    end
+    plot!(p, xticks = 10.0 .^ (-16:8:0), xminorgrid = true, xminorticks = 1)
+    plot!(p, title = "")
+    resize_fig!(p, (7, 9))
+    return p
+end
+
+function plot_solver_benchmarks()
+    pa = plot_iteration_comparison()
+    plot_arrow_loglog!(pa, [3e-4, 5.5e0], [1e-1, 5e1]; dydx = 4.8)
     pb = plot_discretization_comparison()
     pc = plot_quadrature_comparison()
     for (label, p) in zip(("a", "b", "c"), (pa, pb, pc))
