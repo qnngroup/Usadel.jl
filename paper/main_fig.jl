@@ -98,6 +98,19 @@ function plot_quadrature_comparison()
             family = "Computer Modern",
         ),
     )
+    annotate!(
+        p,
+        8e-15,
+        5e-2,
+        text(
+            L"a=\frac{3}{2},b=\frac{1}{2}",
+            pointsize = 6,
+            halign = :left,
+            valign = :vcenter,
+            color = colors[1][end],
+            family = "Computer Modern",
+        ),
+    )
     plot!(
         p,
         [1e-15, 3.3e-15, 1e-14],

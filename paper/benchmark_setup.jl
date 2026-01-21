@@ -153,8 +153,8 @@ function plot_matsubara_method_comparison(
             )
         end
     end
-    plot!(p_setup, ylabel = "setup time [s]", xlabel = L"N_{\rm energy}")
-    plot!(p_apply, ylabel = "application time [s]", xlabel = L"N_{\rm energy}")
+    plot!(p_setup, ylabel = "setup time [s]", xlabel = L"N_{\textrm{energy}}")
+    plot!(p_apply, ylabel = "application time [s]", xlabel = L"N_{\textrm{energy}}")
     plot!(p_setup, framestyle = :box)
     plot!(p_apply, framestyle = :box)
     p = plot(p_setup, p_apply, layout = layout)
