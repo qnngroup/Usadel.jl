@@ -294,7 +294,7 @@ end
 
 function plot_solver_benchmarks()
     pa = plot_iteration_comparison()
-    plot_arrow_loglog!(pa, [3e-4, 5.5e0], [1e-1, 5e1]; dydx = 4.2)
+    plot_arrow_loglog!(pa, [3e-4, 5.5e0], [1e-1, 5e1]; dydx = 4.8)
     annotate!(
         pa,
         1e-3,
@@ -303,6 +303,32 @@ function plot_solver_benchmarks()
             L"T\uparrow",
             pointsize = 8,
             halign = :right,
+            valign = :top,
+            color = :black,
+            family = "Computer Modern",
+        ),
+    )
+    annotate!(
+        pa,
+        1e-14,
+        1.5e-1,
+        text(
+            L"N_{\textrm{grid}} = 512",
+            pointsize = 8,
+            halign = :left,
+            valign = :top,
+            color = :black,
+            family = "Computer Modern",
+        ),
+    )
+    annotate!(
+        pa,
+        1e-14,
+        5e-2,
+        text(
+            L"N_{\textrm{energy}} = 30",
+            pointsize = 8,
+            halign = :left,
             valign = :top,
             color = :black,
             family = "Computer Modern",

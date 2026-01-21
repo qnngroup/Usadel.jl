@@ -48,10 +48,11 @@ function plot_chebyshev_magnitude_monolayer()
         qtilde_init = Usadel.get_qtilde(uinit, q, pSolver, pStackup)
         Jf_usadel =
             Usadel.jf_approx(uinit, qtilde_init, t, q, pSolver.N_grid, pSolver, pStackup)
-        Tinv_usadel = lu(Jf_usadel)
+        lu_Jf = lu(Jf_usadel)
+        preconditioner = (output, input) -> output[:] = lu_Jf \ input
         converged, gcr_iter, newton_err, u = Usadel.newton(
             (uh_t) -> f_usadel_monolayer(uh_t, t, q, pSolver, pStackup),
-            Tinv_usadel,
+            preconditioner,
             uinit,
             pSolver.pJFNK,
         )
@@ -205,7 +206,7 @@ end
 
 function plot_chebyshev_magnitude()
     pa = plot_chebyshev_magnitude_bilayer()
-    quiver!(pa, [40], [1e-13], quiver = ([22], [2e-11]), color = :black)
+    plot_arrow_semilogy!(pa, [40, 1e-13], [62, 2e-11]; dydx = 5.8)
     annotate!(
         pa,
         67,
@@ -224,7 +225,7 @@ function plot_chebyshev_magnitude()
         68,
         1e-3,
         text(
-            L"N_{\rm energy}",
+            L"N_{\textrm{energy}}",
             pointsize = 8,
             halign = :hcenter,
             valign = :vcenter,
@@ -287,6 +288,21 @@ function plot_chebyshev_magnitude()
     for p in [pa, pb, pc]
         plot!(p, framestyle = :box)
         plot!(p, xticks = [0, 16, 32, 64])
+    end
+    for (label, p) in zip(("a", "b", "c"), (pa, pb, pc))
+        annotate!(
+            p,
+            80,
+            2e0,
+            text(
+                L"\textbf{(%$(label))}",
+                pointsize = 10,
+                halign = :left,
+                valign = :top,
+                color = :black,
+                family = "Computer Modern",
+            ),
+        )
     end
     p = plot(pa, pb, pc, layout = (1, 3))
     resize_fig!(p, (12, 5))

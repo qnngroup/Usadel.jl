@@ -64,7 +64,7 @@ function plot_arrow_loglog!(
         color = color,
         label = "",
     )
-    return plot!(
+    plot!(
         p,
         [xf, 10.0^(x+u-v4[1])],
         [yf, 10.0^(y+v-v4[2])],
@@ -72,6 +72,50 @@ function plot_arrow_loglog!(
         color = color,
         label = "",
     )
+    return p
+end
+
+function plot_arrow_semilogy!(
+    p,
+    start_point,
+    end_point;
+    dydx = 1,
+    angle = pi/6,
+    arrowsize = 0.07,
+    linewidth = 1,
+    color = :black,
+)
+    # quiver doesn't work properly on loglog plot
+    # do math on logscale
+    xi = start_point[1]
+    yi = start_point[2]
+    xf = end_point[1]
+    yf = end_point[2]
+    plot!(p, [xi, xf], [yi, yf], linewidth = linewidth, color = color, label = "")
+    logyi = log10(yi)
+    logyf = log10(yf)
+    x = xi
+    y = logyi
+    u = xf - xi
+    v = logyf - logyi
+    v4, v5 = make_arrow(x, y, u, v, angle, arrowsize, dydx)
+    plot!(
+        p,
+        [xf, x+u-v5[1]],
+        [yf, 10.0^(y+v-v5[2])],
+        linewidth = linewidth,
+        color = color,
+        label = "",
+    )
+    plot!(
+        p,
+        [xf, x+u-v4[1]],
+        [yf, 10.0^(y+v-v4[2])],
+        linewidth = linewidth,
+        color = color,
+        label = "",
+    )
+    return p
 end
 
 function plot_arrow_lin!(
@@ -102,7 +146,7 @@ function plot_arrow_lin!(
         color = color,
         label = "",
     )
-    return plot!(
+    plot!(
         p,
         [xf, x+u-v4[1]],
         [yf, y+v-v4[2]],
@@ -110,6 +154,7 @@ function plot_arrow_lin!(
         color = color,
         label = "",
     )
+    return p
 end
 
 function make_arrow(x, y, u, v, angle, arrowsize, dydx)
