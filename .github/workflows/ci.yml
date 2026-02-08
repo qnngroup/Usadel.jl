@@ -1,5 +1,4 @@
 name: CI
-enable-email-notifications: true
 on: push
 jobs:
   test:
