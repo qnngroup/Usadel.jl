@@ -627,8 +627,7 @@ See also [`bc_current_conservation`](@ref) and [`bc_transparency`](@ref)
                         (2 / pStackup.l[layer]) * pSolver.neumann[1]' * temp_theta
                     if pStackup.jdir == :normal
                         f[s_chi_layer[pSolver.bc_idx[1]]] =
-                            (2 / pStackup.l[layer]) * pSolver.neumann[1]' * temp_chi# -
-                        #qtilde[layer]
+                            (2 / pStackup.l[layer]) * pSolver.neumann[1]' * temp_chi
                     end
                 end
                 # if layer is infinite-thickness, no vacuum boundary condition

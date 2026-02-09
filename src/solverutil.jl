@@ -575,14 +575,14 @@ function calculate_current(
     pSolver::SolverParameters,
     pStackup::StackupParameters,
 )::Array{Float64}
-    current = zeros(length(qlist), length(tlist))
+    current = zeros(length(tlist), length(qlist))
     for (ti, t) in enumerate(tlist)
         for (qi, q) in enumerate(qlist)
             if pStackup.jdir == :normal
-                current[qi, ti] =
+                current[ti, qi] =
                     calculate_current_normal(uhat[:, ti, qi], t, q, pSolver, pStackup)
             else
-                current[qi, ti] =
+                current[ti, qi] =
                     calculate_current_inplane(uhat[:, ti, qi], t, q, pSolver, pStackup)
             end
         end

@@ -15,6 +15,7 @@ Depth = 2
 ## Plotting functions
 ```@docs
 plot_jq!
+plot_jdphi!
 plot_f_uhat!
 plot_theta_reax
 ```

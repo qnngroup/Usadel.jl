@@ -54,6 +54,7 @@ function plot_def_f_matsubara_summand() end
 function plot_def_f_j_energy() end
 function plot_def_f_j_total() end
 function plot_jq!() end
+function plot_jdphi!() end
 function color_energies() end
 function color_coordinates() end
 function plot_theta_reax() end
@@ -69,6 +70,7 @@ export plot_def_f_matsubara_summand
 export plot_def_f_j_energy
 export plot_def_f_j_total
 export plot_jq!
+export plot_jdphi!
 export color_energies
 export color_coordinates
 export plot_theta_reax

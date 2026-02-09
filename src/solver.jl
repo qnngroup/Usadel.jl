@@ -9,6 +9,7 @@
         allow_unconverged::Bool = false,
         suppress_warning::Bool = false,
         skip_qstepping::Bool = false,
+        skip_preconditioner_update::Bool = false,
     )::Tuple{Array{Float64},Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently, given a list
@@ -27,6 +28,8 @@ It is strongly recommended to never set `allow_unconverged` to `true` unless
 you are benchmarking different solver methods.
 `skip_qstepping` will skip the q-stepping algorithm that attempts to solve by
 taking smaller incremental steps in q; it should be left to `false` unless benchmarking.
+`skip_preconditioner_update` will skip the preconditioner update step in the q-stepping
+algorithm.
 
 Uses a Newton-Krylov method configured with `pSolver.pJFNK`.
 If `pSolver.use_spectral` is `true`, then ``\\hat{u}`` and ``u`` are related
@@ -53,6 +56,7 @@ function solve_usadel_matsubara(
     allow_unconverged::Bool = false,
     suppress_warning::Bool = false,
     skip_qstepping::Bool = false,
+    skip_preconditioner_update::Bool = false,
 )::Tuple{
     Array{Float64},
     Array{Float64},
@@ -158,7 +162,7 @@ function solve_usadel_matsubara(
                         end
                     else
                         # update preconditioner
-                        if pSolver.pJFNK.matrix_free
+                        if (pSolver.pJFNK.matrix_free && (!skip_preconditioner_update))
                             qtilde_guess = get_qtilde(uguess, q_solve, pSolver, pStackup)
                             Jf_usadel = jf_approx(
                                 uguess,
@@ -193,6 +197,8 @@ function solve_usadel_matsubara(
             )
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
+                    u[:, ti, qi] = zeros(size_u(pSolver, pStackup))
+                    qtilde[:, ti, qi] = get_qtilde(u[:, ti, qi], q, pSolver, pStackup)
                     error_msg = "did not converge for t = $(t), q = $(q), "
                     error_msg *= "q_steps = $(q_steps[ti, qi]) (at q = $(round(q_solve, sigdigits=3))), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi]), "
@@ -410,6 +416,7 @@ function solve_usadel_realaxis(
                     ],
                 )
                 if (!converged)
+                    u[:, ti, qi] = zeros(ComplexF64, size_u(pSolver, pStackup))
                     error_msg = "did not converge for E = $(round(pSolver.energies[ne], sigdigits=3)), q = $(q), t = $(t), "
                     error_msg *= "E_steps = $(E_steps[ti, qi, ne]) (at E = $(round(E_solve, sigdigits=3))), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne]), "
@@ -596,6 +603,7 @@ function solve_usadel_matsubara_fixed_point(
                 ],
             )
             if (!converged)
+                u[:, ti, qi] = zeros(size_u(pSolver, pStackup))
                 error_msg = "did not converge for t = $(t), q = $(q)\n"
                 error_msg *= "gcr iter = $(gcr_iter[ti, qi])\n"
                 error_msg *= "newton err = $(newton_err[ti, qi])\n"
