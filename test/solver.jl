@@ -386,12 +386,8 @@ end
                                 pStackup,
                             )
                             # check that depairing current fits theory
-                            idep = maximum(current, dims = 1)
-                            @test isapprox(
-                                idep',
-                                (1 .- tlist_idep .^ 2) .^ 1.5,
-                                rtol = 5e-2,
-                            )
+                            idep = maximum(current, dims = 2)
+                            @test isapprox(idep, (1 .- tlist_idep .^ 2) .^ 1.5, rtol = 5e-2)
                         end
                     end
                 end

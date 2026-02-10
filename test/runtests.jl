@@ -1,6 +1,6 @@
 using Test
 
-docs = ["quickstart.jl", "vortex.jl"]
+docs = ["quickstart.jl", "vortex.jl", "jj.jl"]
 
 @testset verbose = true "Usadel" begin
     include("numerics.jl")
