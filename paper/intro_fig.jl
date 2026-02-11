@@ -22,7 +22,7 @@ function intro_fig_mkid_jq(p)
     for (istack, pStackup) in enumerate(pStackups)
         uhat, _, _, _, _, _ =
             solve_usadel_matsubara(tlist, qlist, 10, pSolver, pStackup, false)
-        current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)[:, 1]
+        current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)[1, :]
         plot!(
             p,
             qlist,
@@ -138,7 +138,7 @@ function intro_fig_mkid_gap_vs_j(p)
         qlist = collect(range(0, 1.1 * qdep, N_q))
         uhat, _, _, _, _, _ =
             solve_usadel_matsubara(tlist, qlist, 10, pSolver, pStackup, false)
-        current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)[:, 1]
+        current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)[1, :]
         depairing_index = argmax(current)
         idep = current[depairing_index]
         # update depairing momentum
@@ -153,7 +153,7 @@ function intro_fig_mkid_gap_vs_j(p)
         for i = 1:2
             uhat, qtilde, _, _, _, _ =
                 solve_usadel_matsubara(tlist, qlist, 10, pSolver, pStackup, false)
-            current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)[:, 1]
+            current = calculate_current(uhat, tlist, qlist, pSolver, pStackup)[1, :]
             dos = zeros(length(qlist), pSolverReAx.N_energy)
             gap = -1 * ones(length(qlist))
             num_q_done = 0
@@ -234,14 +234,14 @@ function intro_fig()
         xminorticks = 2,
         yminorticks = 5,
     )
-    quiver!(pa, [2.8], [0.70], quiver = ([-1.1], [0.0]), color = :black)
+    quiver!(pa, [4.5], [0.90], quiver = ([-1.6], [0.0]), color = :black)
     annotate!(
         pa,
-        3.0,
-        0.62,
+        4.7,
+        0.82,
         text(
             L"j\uparrow",
-            pointsize = 8,
+            pointsize = 7,
             halign = :left,
             valign = :bottom,
             color = :black,
@@ -266,7 +266,7 @@ function intro_fig()
             0.6-0.1*istack,
             text(
                 L"%$(round(pStackup.num_layer == 1 ? 0 : pStackup.l[end], sigdigits=2))",
-                pointsize = 7,
+                pointsize = 6,
                 halign = :left,
                 valign = :vcenter,
                 color = :black,
@@ -276,12 +276,12 @@ function intro_fig()
     end
     annotate!(
         pa,
-        4.4,
+        4.7,
         0.64,
         text(
-            L"d_{S^{\prime}}",
-            pointsize = 8,
-            halign = :left,
+            L"d_{S^{\prime}}/\xi_{c0}",
+            pointsize = 7,
+            halign = :hcenter,
             valign = :vcenter,
             color = :black,
             family = "Computer Modern",
