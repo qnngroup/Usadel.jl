@@ -121,8 +121,8 @@ function plot_jdep_vs_temp_clem()
         jd_vs_t,
         tlist,
         jc_jj,
-        ylims = [0, 1.1],
-        xlims = [0, 1.1],
+        ylims = [0, 1.0],
+        xlims = [0, 1.0],
         label = "Usadel - SIS",
         color = colors[2][end-2],
     )
