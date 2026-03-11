@@ -4,7 +4,7 @@ function plot_matsubara_method_comparison()
     colors = [palette(cgrad(p), 7)[end-2] for p in (:Oranges, :PuRd, :Blues, :Purples)]
     p = plot_matsubara_method_comparison(
         fname;
-        markercycle = (:circ, :rect, :diamond, :dtriangle, :star, :diamond),
+        markercycle = (:utriangle, :rect, :diamond, :dtriangle, :star, :circ),
         colorcycle = (colors[1], :black, colors[2], colors[4], :black, colors[3]),
         allowed_methods = (:monienfrac, :monieneven, :sparseir, :unitspace),
         layout = @layout[a{0.45w} b{0.55w}],
