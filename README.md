@@ -9,13 +9,20 @@ The laplace operator is discretized with an ultraspherical spectral method [[1](
 This project requires julia to run.
 Follow the recommended instructions on the [julialang.org](https://julialang.org/) website to install.
 
-After installation of julia, it is recommended to generate the documentation
+After installation of julia, it is recommended to generate the documentation.
 
 ## Generating documentation
 
+Clone the repository and enter the directory
+
+```
+git clone git@github.com:qnngroup/Usadel.jl.git
+cd Usadel.jl
+```
+
 Set up the docgen project (required only once for initial setup, or whenever requirements/dependencies of `Usadel.jl` change)
 ```
-julia --project=docs/ -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
+julia --project=docs/ -e "using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()"
 ```
 
 Generate the docs with the following command (must be rerun every time the source code is changed)
@@ -32,7 +39,7 @@ Once built, you can open the documentation located at `/path/to/repo/Usadel.jl/d
 Beyond the examples provided in [examples/](examples/), check out [scratchwork.ipynb](scratchwork/scratchwork.ipynb) for how to use the solver.
 
 In order to run a notebook, you will need a project with the `IJulia` package installed.
-the [scratchwork/](scratchwork/) project directory already has this configured, so you can do the following in a julia REPL (press `]` and `backspace` to go between the `Pkg` REPL and julia REPL):
+The [scratchwork/](scratchwork/) project directory already has this configured, so you can do the following in a julia REPL (press `]` and `backspace` to go between the `Pkg` REPL and julia REPL):
 
 ```
 ] activate scratchwork/
