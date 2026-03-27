@@ -1,3 +1,23 @@
+# Usadel.jl
+# Copyright (C) 2025  Reed Foster
+#
+# The following is a derivative work of the code PARI/GP from the PARI Group
+# (https://pari.math.u-bordeaux.fr), which is licensed GPLv2. This code is
+# licensed under the GNU Public License v3.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
 # monien quadrature methods
 
 """
@@ -65,7 +85,7 @@ function pade(moments::Vector{BigFloat})::Tuple{Polynomial{BigFloat},Polynomial{
         # q^j_1 <- c_(j+1)/c_j
         q[j] = moments[j+1] / moments[j]
     end
-    for i = 1:Int(floor(n / 2))
+    for i = 1:Int(floor(n/2))
         # save diagonal of q-d array into continued fraction c
         # this is just the top element of each column for the
         # current loop iteration with vectors q^j_i and e^j_(i-1)
