@@ -153,8 +153,6 @@ function monien_general(
     setprecision(prec)
     # need 3 extra moments to generate continued fraction expansion with
     # 2N terms, which can be used to generate [N - 1/N] Pade approximant
-    # this is by far the slowest part, a faster implementation of zeta
-    # would be nice
     N_moments = 3 + 2 * N
     moments = zeta_fast(a, b, N_moments, prec)
     P, Q = pade(moments)
@@ -162,7 +160,7 @@ function monien_general(
     Qp0 = Qp
     # use Newton method to get roots
     x_k = zeros(BigFloat, size(Q.coeffs, 1) - 1)
-    # newton gets ~2 digits / 6 bits per iteration. bits / 6
+    # newton gets ~2 digits / 6 bits per iteration. 20 + bits / 6
     # should give more than enough iterations to converge
     max_iter = 20 + Int(round(prec / 6))
     for j = 1:size(x_k, 1)
