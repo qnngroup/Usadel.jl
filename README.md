@@ -58,5 +58,12 @@ The [scratchwork/](scratchwork/) project directory already has this configured, 
 [3] Monien, "Gaussian summation", Explicit Methods in Number Theory, Oberwolfach Rep. vol. 12 (3), 2016, p 1809-1866, [10.14760/OWR-2015-32](https://doi.org/10.14760/OWR-2015-32)
 
 # Licensing
-Usadel.jl is licensed under GPLv3, and the implementation of the Monien quadrature method is a derivative work of [Pari/GP](https://pari.math.u-bordeaux.fr), licensed under GPLv2.
+Usadel.jl is licensed under GPLv3, and uses the following libraries:
+- Monien quadrature implementation is a derivative work of [Pari/GP](https://pari.math.u-bordeaux.fr), which is licensed under GPLv2.
+- [FFTW.jl](https://juliamath.github.io/FFTW.jl/stable/), julia bindings licensed under MIT, [FFTW](https://www.fftw.org/) library licensed under GPLv2
+- [Polynomials.jl](https://juliamath.github.io/Polynomials.jl/stable/), licensed under MIT
+- [ProgressMeter.jl](https://github.com/timholy/ProgressMeter.jl), licensed under MIT
+- [SparseIR.jl](https://spm-lab.github.io/SparseIR.jl/stable/), licensed under MIT
+- [Trapz.jl](https://github.com/francescoalemanno/Trapz.jl), licensed under MIT
+
 Review the file "LICENSE" for the text of the GPLv3 license.
