@@ -79,16 +79,16 @@ function plot_quadrature_comparison()
         true,
         false;
         allowed_stackups = (1,),
-        allowed_quadratures = (:monienfrac, :sparseir, :unitspace),
+        allowed_quadratures = (:monienfrac, :monieneven, :sparseir, :unitspace),
         allowed_temps = (0.01, 0.1, 0.5),
-        solver_markercycle = (:circ, :rect, :star, :utriangle, :dtriangle, :diamond),
+        solver_markercycle = (:circ, :rect, :dtriangle, :utriangle, :star, :diamond),
         solver_colorpalettes = (:Blues, :Greens, :Purples, :Oranges, :Reds, :PuRd),
         stackup_linecycle = (:solid,),
     )
     annotate!(
         p,
-        5e-14,
-        1.3e-1,
+        3e-16,
+        2e-1,
         text(
             "monienfrac",
             pointsize = 6,
@@ -100,8 +100,8 @@ function plot_quadrature_comparison()
     )
     annotate!(
         p,
-        8e-15,
-        5e-2,
+        1e-16,
+        9e-2,
         text(
             L"a=\frac{3}{2},b=\frac{1}{2}",
             pointsize = 6,
@@ -113,8 +113,8 @@ function plot_quadrature_comparison()
     )
     plot!(
         p,
-        [1e-15, 3.3e-15, 1e-14],
-        1.2e-1*ones(3),
+        [3e-14, 9.9e-14, 3e-13],
+        3.2e-1*ones(3),
         markershape = :circ,
         markersize = 3,
         color = colors[1][[1, 2, 3]],
@@ -134,15 +134,49 @@ function plot_quadrature_comparison()
     )
     plot!(
         p,
-        [1e-12, 3.3e-12, 1e-11],
-        7e0*ones(3),
+        [1e-9, 3.3e-9, 1e-8],
+        1.2e1*ones(3),
         markershape = :diamond,
         markersize = 3,
         color = colors[6][[1, 2, 3]],
     )
     annotate!(
         p,
-        5e-6,
+        5e-10,
+        3e-2,
+        text(
+            "monieneven",
+            pointsize = 6,
+            halign = :left,
+            valign = :vcenter,
+            color = colors[3][end],
+            family = "Computer Modern",
+        ),
+    )
+    annotate!(
+        p,
+        5e-10,
+        1.5e-2,
+        text(
+            L"a=2,b=2",
+            pointsize = 6,
+            halign = :left,
+            valign = :vcenter,
+            color = colors[3][end],
+            family = "Computer Modern",
+        ),
+    )
+    plot!(
+        p,
+        [1e-7, 3.3e-7, 1e-6],
+        5e-2*ones(3),
+        markershape = :dtriangle,
+        markersize = 3,
+        color = colors[3][[1, 2, 3]],
+    )
+    annotate!(
+        p,
+        1e-6,
         2.1e1,
         text(
             "unitspace",
@@ -155,8 +189,8 @@ function plot_quadrature_comparison()
     )
     plot!(
         p,
-        [1e-7, 3.3e-7, 1e-6],
-        2.0e1*ones(3),
+        [1e-4, 3.3e-4, 1e-3],
+        3.5e1*ones(3),
         markershape = :utriangle,
         markersize = 3,
         color = colors[4][[1, 2, 3]],

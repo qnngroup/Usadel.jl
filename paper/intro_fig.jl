@@ -113,7 +113,7 @@ function intro_fig_mkid_gap(p)
         end
         next!(progress)
     end
-    plot!(p, xlabel = L"N_{qp}(\omega)/N_{qp,0}")
+    plot!(p, xlabel = L"N_{qp}(\omega,z=d_{S^{\prime}})/N_{qp,0}")
     plot!(p, ylabel = L"\hbar\omega/\Delta_0")
     plot!(p, xlim = (-0.05, 6.05))
     plot!(p, ylim = (-0.01, 1.1))
@@ -133,7 +133,7 @@ function intro_fig_mkid_gap_vs_j(p)
     progress = Progress(length(pStackups); dt = 0.1, showspeed = true)
     for (istack, pStackup) in enumerate(pStackups)
         pSolverReAx =
-            SolverParameters(pSolver, collect(range(0.001 * last_gap, last_gap, 20)))
+            SolverParameters(pSolver, collect(range(0.001 * last_gap, last_gap, 50)))
         # first solve over qlist so we can get the depairing current
         qlist = collect(range(0, 1.1 * qdep, N_q))
         uhat, _, _, _, _, _ =
@@ -194,7 +194,12 @@ function intro_fig_mkid_gap_vs_j(p)
                     q_gapless = qlist[qi]
                 end
             end
-            qlist = collect(range(0, q_gapless + 2 * (qlist[2] - qlist[1]), N_q))
+            q0 = min(q_gapless, qdep)
+            if q0 < qdep
+                qlist = [collect(range(0, q0, N_q)); collect(range(q0, qdep, div(N_q, 2)))]
+            else
+                qlist = collect(range(0, qdep, N_q))
+            end
             pSolverReAx =
                 SolverParameters(pSolver, collect(range(0.001 * last_gap, last_gap, 80)))
         end
@@ -211,7 +216,7 @@ function intro_fig_mkid_gap_vs_j(p)
         next!(progress)
     end
     plot!(p, xlabel = L"j/j_{d,0}")
-    plot!(p, ylabel = L"\hbar\omega_g/\Delta_0")
+    plot!(p, ylabel = L"\hbar\omega_g(z=d_{S^{\prime}})/\Delta_0")
     plot!(p, xlim = (-0.01, 1.01))
     plot!(p, ylim = (-0.01, 1.1))
     plot!(p, framestyle = :box)
