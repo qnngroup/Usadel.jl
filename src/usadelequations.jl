@@ -1068,7 +1068,7 @@ and order parameter information).
 function _f_usadel_delta_nested!(
     uhat_greens_func::Vector{Float64},
     uhat_order_param::Vector{Float64},
-    preconditioner!::Function,
+    preconditioner::Function,
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,
@@ -1076,13 +1076,13 @@ function _f_usadel_delta_nested!(
 )::Vector{Float64}
     # update theta, chi guess based on delta, phi
     _, _, _, uhat_greens_func[:] = newton(
-        (uh_t) -> _f_usadel_theta(uhat_order_param, uh_t, t, q, pSolver, pStackup),
+        (uh_t) -> _f_usadel_theta(uh_t, uhat_order_param, t, q, pSolver, pStackup),
         preconditioner,
         uhat_greens_func,
         pSolver.pJFNK,
     )
     # apply self-consistency equation
-    uhat = [uhat_order_param; theta]
+    uhat = [uhat_order_param; uhat_greens_func]
     f = zeros(Float64, size(uhat))
     temp_f = Vector{Float64}(undef, pSolver.N_grid)
     temp_1 = similar(temp_f)

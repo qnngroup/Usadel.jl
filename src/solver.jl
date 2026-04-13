@@ -673,7 +673,6 @@ See also [`_f_usadel_theta`](@ref) and [`_f_usadel_delta`](@ref).
 function solve_usadel_matsubara_nested_newton(
     tlist::AbstractArray{Float64},
     qlist::AbstractArray{Float64},
-    max_fixed_point_iter::Int,
     pSolver::SolverParameters,
     pStackup::StackupParameters,
     progress_bar::Bool;
@@ -742,7 +741,7 @@ function solve_usadel_matsubara_nested_newton(
                     pStackup,
                 ),
                 preconditioner_order_param,
-                uguess,
+                uguess[1:N_order_param],
                 pSolver.pJFNK,
             )
             u[:, ti, qi] = [uhat_order_param; uhat_greens_func]
@@ -753,7 +752,6 @@ function solve_usadel_matsubara_nested_newton(
                 showvalues = [
                     (:t, round(t, sigdigits = 3)),
                     (:q, round(q, sigdigits = 3)),
-                    (:q_steps, q_steps[ti, qi]),
                     (:gcr_iter, gcr_iter[ti, qi]),
                     (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
                 ],
@@ -761,16 +759,14 @@ function solve_usadel_matsubara_nested_newton(
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
                     u[:, ti, qi] = zeros(size_u(pSolver, pStackup))
-                    qtilde[:, ti, qi] = get_qtilde(u[:, ti, qi], q, pSolver, pStackup)
                     error_msg = "did not converge for t = $(t), q = $(q), "
-                    error_msg *= "q_steps = $(q_steps[ti, qi]) (at q = $(round(q_solve, sigdigits=3))), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi]), "
                     error_msg *= "newton err = $(newton_err[ti, qi])"
                     if allow_unconverged
                         if !suppress_warning
                             println(error_msg)
                         end
-                        return u, qtilde, false, q_steps, gcr_iter, newton_err
+                        return u, false, gcr_iter, newton_err
                     else
                         error(error_msg)
                     end
@@ -784,9 +780,8 @@ function solve_usadel_matsubara_nested_newton(
             if current > current_peak
                 current_peak = current
             end
-            qtilde[:, ti, qi] = get_qtilde(u[:, ti, qi], q, pSolver, pStackup)
         end
         converged_list[ti] = converged
     end
-    return u, qtilde, reduce(&, converged_list), q_steps, gcr_iter, newton_err
+    return u, reduce(&, converged_list), gcr_iter, newton_err
 end
