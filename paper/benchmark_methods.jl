@@ -571,6 +571,64 @@ function benchmark_fixed_point_vs_simultaneous(
                 end
             end
         end
+        # nested newton method
+        _, _, _, _, _, newton_err = Usadel.solve_usadel_matsubara_nested_newton(
+            tlist,
+            qlist,
+            pSolver,
+            pStackup,
+            false;
+            allow_unconverged = false,
+        )
+
+        error_nested = zeros(maximum(length.(newton_err) .- 1), length(tlist))
+        time_nested = zeros(size(error_nested))
+        for (ti, t) in enumerate(tlist)
+            N_newton_list = 1:(length(newton_err[ti, 1])-1)
+            for (n, N_newton) in enumerate(N_newton_list)
+                pNewton_cutoff = IterativeParameters(
+                    pJFNK.pNewton.err_rel,
+                    pJFNK.pNewton.err_abs,
+                    N_newton,
+                )
+                pJFNK_cutoff = JFNKParameters(pNewton_cutoff, pJFNK.pGCR, true)
+                pSolver_cutoff = SolverParameters(
+                    N_grid,
+                    N_energy,
+                    pJFNK_cutoff,
+                    discretization,
+                    quadrature,
+                )
+                uhat_cutoff, _, _, _, _, _ = Usadel.solve_usadel_matsubara_nested_newton(
+                    [t],
+                    qlist,
+                    pSolver_cutoff,
+                    pStackup,
+                    false;
+                    allow_unconverged = true,
+                    suppress_warning = true,
+                )
+                error_nested[n, ti] = norm(uhat_cutoff[:, 1, :] - uhat_ref[:, ti, :], 2)
+                println("    err (N=$N_newton, t=$t)\t\t$(error_nested[n, ti])")
+                if benchmark
+                    tlist_short = [t]
+                    b = @benchmarkable solve_usadel_matsubara_nested_newton(
+                        $tlist_short,
+                        $qlist,
+                        $pSolver_cutoff,
+                        $pStackup,
+                        false;
+                        allow_unconverged = true,
+                        suppress_warning = true,
+                    )
+                    run(b, seconds = 1, samples = 1000)
+                    result = run(b, seconds = 2, samples = 1000)
+                    time_nested[n, ti] = minimum(result).time / 1e9
+                    println("    time (N=$N_newton, t=$t)\t\t$(time_nested[n, ti])")
+                end
+            end
+        end
+
         fname = "data/fixed_point_vs_simultaneous_$(Dates.now()).jld2"
         jldsave(
             fname;
@@ -580,8 +638,10 @@ function benchmark_fixed_point_vs_simultaneous(
             qlist,
             error_simultaneous,
             error_fixed_point,
+            error_nested,
             time_simultaneous,
             time_fixed_point,
+            time_nested,
         )
         push!(fnames, fname)
     end
