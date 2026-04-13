@@ -213,8 +213,6 @@ function solve_usadel_matsubara(
             )
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
-                    u[:, ti, qi] = zeros(size_u(pSolver, pStackup))
-                    qtilde[:, ti, qi] = get_qtilde(u[:, ti, qi], q, pSolver, pStackup)
                     error_msg = "did not converge for t = $(t), q = $(q), "
                     error_msg *= "q_steps = $(q_steps[ti, qi]) (at q = $(round(q_solve, sigdigits=3))), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi]), "
@@ -432,7 +430,6 @@ function solve_usadel_realaxis(
                     ],
                 )
                 if (!converged)
-                    u[:, ti, qi] = zeros(ComplexF64, size_u(pSolver, pStackup))
                     error_msg = "did not converge for E = $(round(pSolver.energies[ne], sigdigits=3)), q = $(q), t = $(t), "
                     error_msg *= "E_steps = $(E_steps[ti, qi, ne]) (at E = $(round(E_solve, sigdigits=3))), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi, ne]), "
@@ -619,7 +616,6 @@ function solve_usadel_matsubara_fixed_point(
                 ],
             )
             if (!converged)
-                u[:, ti, qi] = zeros(size_u(pSolver, pStackup))
                 error_msg = "did not converge for t = $(t), q = $(q)\n"
                 error_msg *= "gcr iter = $(gcr_iter[ti, qi])\n"
                 error_msg *= "newton err = $(newton_err[ti, qi])\n"
@@ -758,7 +754,6 @@ function solve_usadel_matsubara_nested_newton(
             )
             if (!converged) || (current < current_peak / 1e3)
                 if (!converged)
-                    u[:, ti, qi] = zeros(size_u(pSolver, pStackup))
                     error_msg = "did not converge for t = $(t), q = $(q), "
                     error_msg *= "gcr iter = $(gcr_iter[ti, qi]), "
                     error_msg *= "newton err = $(newton_err[ti, qi])"
