@@ -639,3 +639,48 @@ function solve_usadel_matsubara_fixed_point(
     end
     return u, reduce(&, converged_list), gcr_iter, newton_err
 end
+
+"""
+    function solve_usadel_matsubara_nested_newton(
+        tlist::AbstractArray{Float64},
+        qlist::AbstractArray{Float64},
+        max_fixed_point_iter::Int,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+        progress_bar::Bool;
+        allow_unconverged::Bool = false,
+        suppress_warning::Bool = false,
+    )::Tuple{Array{Float64},Bool,Array{Array{Array{Int}}},Array{Array{Array{Float64}}}}
+
+Solve Matsubara formulation of Usadel equations self-consistently with a nested
+Newton iteration scheme based on [Virtanen 2025](https://doi.org/10.1103/PhysRevB.111.024510).
+Used for comparing efficacy of nested Newton iteration to the simultaneous Newton
+solve implemented by [`solve_usadel_matsubara`](@ref).
+
+This method should not be used unless you are benchmarking different solver
+methods.
+
+If `allow_unconverged` is `true`, then doesn't error when the iterative
+method fails to converge and instead returns the result, printing a warning
+that the result is unconverged.
+If `suppress_warning` is also `true` in addition to `allow_unconverged`, then
+the warning will be suppressed.
+It is strongly recommended to never set `allow_unconverged` to `true` unless
+you are benchmarking different solver methods.
+
+See also [`_f_usadel_theta`](@ref) and [`_f_usadel_delta`](@ref).
+"""
+function solve_usadel_matsubara_nested_newton(
+    tlist::AbstractArray{Float64},
+    qlist::AbstractArray{Float64},
+    max_fixed_point_iter::Int,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+    progress_bar::Bool;
+    allow_unconverged::Bool = false,
+    suppress_warning::Bool = false,
+)::Tuple{Array{Float64},Bool,Array{Array{Array{Int}}},Array{Array{Array{Float64}}}}
+    # use custom newton method to split output of _f_usadel_delta_nested
+    # and only treat order parameter part for convergence, while feeding back greens function
+    # part as initial guess for the next iteration
+end

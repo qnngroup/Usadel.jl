@@ -943,7 +943,7 @@ function f_usadel_realaxis(
     temp_1 = similar(temp_f)
     temp_2 = similar(temp_f)
     temp_3 = similar(temp_f)
-    # apply diffusion, boundary conditions, and self-consistency equation to f
+    # apply diffusion equation and boundary conditions to f
     f_diffusion!(f, uhat, qtilde, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     f_boundary_conditions!(
         f,
@@ -993,7 +993,7 @@ function _f_usadel_theta(
     temp_3 = similar(temp_f)
     # determine bulk phase evolution rate (qtilde) to conserve current
     qtilde = get_qtilde(uhat, q, pSolver, pStackup)
-    # apply diffusion, boundary conditions, and self-consistency equation to f
+    # apply diffusion equation and boundary conditions to f
     f_diffusion!(f, uhat, qtilde, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     f_boundary_conditions!(
         f,
@@ -1041,6 +1041,51 @@ function _f_usadel_delta(
     temp_2 = similar(temp_f)
     temp_3 = similar(temp_f)
     # apply diffusion, boundary conditions, and self-consistency equation to f
+    f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
+    f_order_param = f[1:(size_order_param(pSolver, pStackup)*pStackup.num_S)]
+    return f_order_param
+end
+
+"""
+    function _f_usadel_delta_nested(
+        uhat_order_param::Vector{Float64},
+        uhat_greens_func::Vector{Float64},
+        t::Float64,
+        q::Float64,
+        pSolver::SolverParameters,
+        pStackup::StackupParameters,
+    )::Vector{Float64}
+
+Used only for [`solve_usadel_matsubara_nested_newton`](@ref).
+Can be used to solve self-consistency equation for ``\\Delta``
+and ``\\varphi``. Solves for ``\\Theta`` and ``\\chi`` based
+on initial guess.
+
+Returns full-sized ``f`` (i.e. including both greens function
+and order parameter information).
+"""
+function _f_usadel_delta_nested!(
+    uhat_greens_func::Vector{Float64},
+    uhat_order_param::Vector{Float64},
+    t::Float64,
+    q::Float64,
+    pSolver::SolverParameters,
+    pStackup::StackupParameters,
+)::Vector{Float64}
+    # update theta, chi guess based on delta, phi
+    _, _, _, uhat_greens_func[:] = newton(
+        (uh_t) -> _f_usadel_theta(uhat_order_param, uh_t, t, q, pSolver, pStackup),
+        preconditioner,
+        uhat_greens_func,
+        pSolver.pJFNK,
+    )
+    # apply self-consistency equation
+    uhat = [uhat_order_param; theta]
+    f = zeros(Float64, size(uhat))
+    temp_f = Vector{Float64}(undef, pSolver.N_grid)
+    temp_1 = similar(temp_f)
+    temp_2 = similar(temp_f)
+    temp_3 = similar(temp_f)
     f_self_consistency!(f, uhat, t, q, pSolver, pStackup, temp_f, temp_1, temp_2, temp_3)
     f_order_param = f[1:(size_order_param(pSolver, pStackup)*pStackup.num_S)]
     return f_order_param
