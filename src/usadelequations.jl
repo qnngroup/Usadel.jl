@@ -1047,9 +1047,10 @@ function _f_usadel_delta(
 end
 
 """
-    function _f_usadel_delta_nested(
-        uhat_order_param::Vector{Float64},
+    function _f_usadel_delta_nested!(
         uhat_greens_func::Vector{Float64},
+        uhat_order_param::Vector{Float64},
+        preconditioner!::Function,
         t::Float64,
         q::Float64,
         pSolver::SolverParameters,
@@ -1067,6 +1068,7 @@ and order parameter information).
 function _f_usadel_delta_nested!(
     uhat_greens_func::Vector{Float64},
     uhat_order_param::Vector{Float64},
+    preconditioner!::Function,
     t::Float64,
     q::Float64,
     pSolver::SolverParameters,

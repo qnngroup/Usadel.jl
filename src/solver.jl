@@ -679,8 +679,114 @@ function solve_usadel_matsubara_nested_newton(
     progress_bar::Bool;
     allow_unconverged::Bool = false,
     suppress_warning::Bool = false,
-)::Tuple{Array{Float64},Bool,Array{Array{Array{Int}}},Array{Array{Array{Float64}}}}
-    # use custom newton method to split output of _f_usadel_delta_nested
-    # and only treat order parameter part for convergence, while feeding back greens function
-    # part as initial guess for the next iteration
+)::Tuple{Array{Float64},Bool,Array{Array{Int}},Array{Array{Float64}}}
+    # allocate solution
+    u = zeros(Float64, size_u(pSolver, pStackup), length(tlist), length(qlist))
+    N_order_param = Usadel.size_order_param(pSolver, pStackup) * pStackup.num_S
+    # progress bar
+    progress = Progress(
+        length(qlist) * length(tlist);
+        dt = 0.1,
+        showspeed = true,
+        enabled = progress_bar,
+    )
+    ProgressMeter.ijulia_behavior(:clear)
+    # solver stats
+    gcr_iter = Array{Array{Int}}(undef, length(tlist), length(qlist))
+    newton_err = Array{Array{Float64}}(undef, length(tlist), length(qlist))
+    converged_list = Array{Bool}(undef, length(tlist))
+    pStackupKL = StackupParameters(
+        pStackup.layers,
+        pStackup.gamma,
+        1e9 * ones(size(pStackup.gamma)),
+        pStackup.jdir,
+    )
+    Threads.@threads for ti = 1:length(tlist)
+        t = tlist[ti]
+        local converged
+        current_peak = 0
+        # generate initial guess
+        uinit = generate_uinit(t, qlist[1], pSolver, pStackup)
+        # create preconditioners
+        if pSolver.pJFNK.matrix_free
+            qtilde_init = get_qtilde(uinit, qlist[1], pSolver, pStackup)
+            Jf_usadel = jf_approx(uinit, qtilde_init, t, qlist[1], 2, pSolver, pStackup)
+            Tinv_usadel = lu(Jf_usadel)
+            Tinv_greens_func = lu(Jf_usadel[(N_order_param+1):end, (N_order_param+1):end])
+            Tinv_order_param = lu(Jf_usadel[1:N_order_param, 1:N_order_param])
+            preconditioner_greens_func =
+                (output, input) -> output[:] = Tinv_greens_func \ input
+            preconditioner_order_param =
+                (output, input) -> output[:] = Tinv_order_param \ input
+        else
+            preconditioner_greens_func = (output, input) -> output[:] = input
+            preconditioner_order_param = (output, input) -> output[:] = input
+        end
+        for (qi, q) in enumerate(qlist)
+            if (qi == 1)
+                uguess = uinit
+            else
+                uguess = u[:, ti, qi-1]
+            end
+            uhat_greens_func = uguess[(N_order_param+1):end]
+            # solve
+            # uhat_greens_func gets modified by _f_usadel_delta_nested
+            converged, gcr_iter[ti, qi], newton_err[ti, qi], uhat_order_param = newton(
+                (uh_t) -> _f_usadel_delta_nested!(
+                    uhat_greens_func,
+                    uh_t,
+                    preconditioner_greens_func,
+                    t,
+                    q,
+                    pSolver,
+                    pStackup,
+                ),
+                preconditioner_order_param,
+                uguess,
+                pSolver.pJFNK,
+            )
+            u[:, ti, qi] = [uhat_order_param; uhat_greens_func]
+            # get current
+            current = abs(calculate_current_inplane(u[:, ti, qi], t, q, pSolver, pStackup))
+            next!(
+                progress;
+                showvalues = [
+                    (:t, round(t, sigdigits = 3)),
+                    (:q, round(q, sigdigits = 3)),
+                    (:q_steps, q_steps[ti, qi]),
+                    (:gcr_iter, gcr_iter[ti, qi]),
+                    (:newton_err, round.(newton_err[ti, qi], sigdigits = 3)),
+                ],
+            )
+            if (!converged) || (current < current_peak / 1e3)
+                if (!converged)
+                    u[:, ti, qi] = zeros(size_u(pSolver, pStackup))
+                    qtilde[:, ti, qi] = get_qtilde(u[:, ti, qi], q, pSolver, pStackup)
+                    error_msg = "did not converge for t = $(t), q = $(q), "
+                    error_msg *= "q_steps = $(q_steps[ti, qi]) (at q = $(round(q_solve, sigdigits=3))), "
+                    error_msg *= "gcr iter = $(gcr_iter[ti, qi]), "
+                    error_msg *= "newton err = $(newton_err[ti, qi])"
+                    if allow_unconverged
+                        if !suppress_warning
+                            println(error_msg)
+                        end
+                        return u, qtilde, false, q_steps, gcr_iter, newton_err
+                    else
+                        error(error_msg)
+                    end
+                end
+                # finish progress bar so it finishes at 100%
+                for i = (qi+1):length(qlist)
+                    next!(progress)
+                end
+                break
+            end
+            if current > current_peak
+                current_peak = current
+            end
+            qtilde[:, ti, qi] = get_qtilde(u[:, ti, qi], q, pSolver, pStackup)
+        end
+        converged_list[ti] = converged
+    end
+    return u, qtilde, reduce(&, converged_list), q_steps, gcr_iter, newton_err
 end
