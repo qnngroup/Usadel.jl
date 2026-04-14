@@ -283,11 +283,11 @@ function plot_discretization_comparison()
 end
 
 function plot_iteration_comparison()
-    fname = "data/fixed_point_vs_simultaneous_2026-01-15T16:04:01.919.jld2"
+    fname = "data/fixed_point_vs_simultaneous_2026-04-13T22:28:14.157.jld2"
     p, colors = plot_fixed_point_vs_simultaneous(
         fname;
-        markercycle = (:circ, :utriangle),
-        colorpalettes = (:Blues, :Oranges),
+        markercycle = (:circ, :utriangle, :diamond),
+        colorpalettes = (:Blues, :Oranges, :PuRd),
         allowed_temps = (0.01, 0.1, 0.5),
     )
     plot!(p, legend = false)

@@ -646,7 +646,7 @@ end
         progress_bar::Bool;
         allow_unconverged::Bool = false,
         suppress_warning::Bool = false,
-    )::Tuple{Array{Float64},Bool,Array{Array{Array{Int}}},Array{Array{Array{Float64}}}}
+    )::Tuple{Array{Float64},Bool,Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently with a nested
 Newton iteration scheme based on [Virtanen 2025](https://doi.org/10.1103/PhysRevB.111.024510).

@@ -572,7 +572,7 @@ function benchmark_fixed_point_vs_simultaneous(
             end
         end
         # nested newton method
-        _, _, _, _, _, newton_err = Usadel.solve_usadel_matsubara_nested_newton(
+        _, _, _, newton_err = Usadel.solve_usadel_matsubara_nested_newton(
             tlist,
             qlist,
             pSolver,
@@ -599,7 +599,7 @@ function benchmark_fixed_point_vs_simultaneous(
                     discretization,
                     quadrature,
                 )
-                uhat_cutoff, _, _, _, _, _ = Usadel.solve_usadel_matsubara_nested_newton(
+                uhat_cutoff, _, _, _ = Usadel.solve_usadel_matsubara_nested_newton(
                     [t],
                     qlist,
                     pSolver_cutoff,
@@ -612,7 +612,7 @@ function benchmark_fixed_point_vs_simultaneous(
                 println("    err (N=$N_newton, t=$t)\t\t$(error_nested[n, ti])")
                 if benchmark
                     tlist_short = [t]
-                    b = @benchmarkable solve_usadel_matsubara_nested_newton(
+                    b = @benchmarkable Usadel.solve_usadel_matsubara_nested_newton(
                         $tlist_short,
                         $qlist,
                         $pSolver_cutoff,
@@ -650,8 +650,8 @@ end
 
 function plot_fixed_point_vs_simultaneous(
     fname;
-    markercycle = (:circ, :utriangle),
-    colorpalettes = (:Blues, :Oranges),
+    markercycle = (:circ, :utriangle, :diamond),
+    colorpalettes = (:Blues, :Oranges, :PuRd),
     allowed_temps = (0.01, 0.1, 0.5),
 )
     p = plot()
@@ -661,6 +661,8 @@ function plot_fixed_point_vs_simultaneous(
         error_simultaneous = file["error_simultaneous"]
         time_fixed_point = file["time_fixed_point"]
         error_fixed_point = file["error_fixed_point"]
+        time_nested = file["time_nested"]
+        error_nested = file["error_nested"]
         tlist = file["tlist"]
         N = max(Int(ceil(length(tlist) * 1.7)), 3)
         colors = [palette(cgrad(p), N)[(end-length(tlist)):end] for p in colorpalettes]
@@ -685,6 +687,15 @@ function plot_fixed_point_vs_simultaneous(
                 markershape = markercycle[1+(1%length(markercycle))],
                 color = ti,
                 palette = colors[1+(1%length(colors))],
+            )
+            plot!(
+                p,
+                error_nested[:, ti],
+                time_nested[:, ti],
+                label = "nested",
+                markershape = markercycle[1+(2%length(markercycle))],
+                color = ti,
+                palette = colors[1+(2%length(colors))],
             )
         end
         xmin = max(minimum(error_simultaneous), 1e-16)
