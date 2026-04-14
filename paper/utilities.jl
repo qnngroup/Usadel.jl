@@ -37,7 +37,7 @@ function plot_arrow_loglog!(
     dydx = 1,
     angle = pi/6,
     arrowsize = 0.07,
-    linewidth = 1,
+    linewidth = 0.5,
     color = :black,
 )
     # quiver doesn't work properly on loglog plot
