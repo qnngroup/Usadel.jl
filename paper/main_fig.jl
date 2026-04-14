@@ -293,8 +293,8 @@ function plot_iteration_comparison()
     plot!(p, legend = false)
     annotate!(
         p,
-        5e-14,
-        6.1e-1,
+        3e-15,
+        4e-1,
         text(
             "simultaneous",
             pointsize = 6,
@@ -306,16 +306,16 @@ function plot_iteration_comparison()
     )
     plot!(
         p,
-        [1e-15, 3.3e-15, 1e-14],
-        6e-1*ones(3),
+        [1e-12, 3.3e-12, 1e-11],
+        7e-1*ones(3),
         markershape = :circ,
         markersize = 3,
         color = colors[1][[1, 2, 3]],
     )
     annotate!(
         p,
-        5e-11,
-        8.0e0,
+        5e-13,
+        3.0e1,
         text(
             "fixed-point",
             pointsize = 6,
@@ -327,16 +327,37 @@ function plot_iteration_comparison()
     )
     plot!(
         p,
-        [1e-12, 3.3e-12, 1e-11],
-        8e0*ones(3),
+        [1e-10, 3.3e-10, 1e-9],
+        5e1*ones(3),
         markershape = :utriangle,
         markersize = 3,
         color = colors[2][[1, 2, 3]],
     )
     annotate!(
         p,
-        1e-3,
-        5,
+        1e-13,
+        4.0e0,
+        text(
+            "nested",
+            pointsize = 6,
+            halign = :left,
+            valign = :vcenter,
+            color = colors[3][end],
+            family = "Computer Modern",
+        ),
+    )
+    plot!(
+        p,
+        [1e-12, 3.3e-12, 1e-11],
+        7e0*ones(3),
+        markershape = :diamond,
+        markersize = 3,
+        color = colors[3][[1, 2, 3]],
+    )
+    annotate!(
+        p,
+        6e-3,
+        4e1,
         text(
             L"T\uparrow",
             pointsize = 8,
@@ -389,6 +410,14 @@ function plot_iteration_comparison()
         plot!(p, [1e-5], [y], markershape = :circ, markersize = 3, color = colors[1][color])
         plot!(
             p,
+            [3.3e-5],
+            [y],
+            markershape = :diamond,
+            markersize = 3,
+            color = colors[3][color],
+        )
+        plot!(
+            p,
             [1e-4],
             [y],
             markershape = :utriangle,
@@ -412,12 +441,12 @@ function plot_iteration_comparison()
     plot!(p, xticks = 10.0 .^ (-16:8:0), xminorgrid = true, xminorticks = 1)
     plot!(p, title = "")
     resize_fig!(p, (7, 9))
+    plot_arrow_loglog!(p, [1e-3, 8e0], [1e-1, 5e1]; dydx = 4.8)
     return p
 end
 
 function plot_solver_benchmarks()
     pa = plot_iteration_comparison()
-    plot_arrow_loglog!(pa, [3e-4, 5.5e0], [1e-1, 5e1]; dydx = 4.8)
     pb = plot_discretization_comparison()
     pc = plot_quadrature_comparison()
     for (label, p) in zip(("a", "b", "c"), (pa, pb, pc))
