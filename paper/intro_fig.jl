@@ -253,6 +253,12 @@ function intro_fig()
             family = "Computer Modern",
         ),
     )
+    plot!(
+        pa,
+        Shape([(3.5, 0.03), (5.8, 0.03), (5.8, 0.73), (3.5, 0.73)]),
+        fillcolor = :white,
+        linewidth = 0.5,
+    )
     for (istack, pStackup) in enumerate(pStackups)
         grad = cgrad([colors[istack], RGBA(0.5, 0.5, 0.5)], [0.1, 0.7, 0.9])
         new_colors = palette(grad, 5 + 1, rev = true)[2:end]

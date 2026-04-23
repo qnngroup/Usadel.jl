@@ -171,3 +171,45 @@ function make_arrow(x, y, u, v, angle, arrowsize, dydx)
     # aspect ratio matters...
     return v4, v5
 end
+
+function custom_legend!(
+    p;
+    xmarker,
+    xlabel,
+    box_xmin,
+    box_xmax,
+    labels,
+    shapes,
+    ys,
+    textcolors,
+    markercolors,
+)
+    plot!(
+        p,
+        Shape([
+            (box_xmin, ys[end]*0.7),
+            (box_xmax, ys[end]*0.7),
+            (box_xmax, ys[1]/0.7),
+            (box_xmin, ys[1]/0.7),
+        ]),
+        fillcolor = :white,
+        linewidth = 0.5,
+    )
+    for (label, shape, y, textcolor, markercolor) in
+        zip(labels, shapes, ys, textcolors, markercolors)
+        annotate!(
+            p,
+            2.5e-15,
+            y,
+            text(
+                label,
+                pointsize = 5,
+                halign = :left,
+                valign = :vcenter,
+                color = textcolor,
+                family = "Computer Modern",
+            ),
+        )
+        plot!(p, [xmarker], [y], markershape = shape, markersize = 3, color = markercolor)
+    end
+end
