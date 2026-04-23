@@ -195,11 +195,12 @@ function custom_legend!(
         fillcolor = :white,
         linewidth = 0.5,
     )
+    xmarkers = (xmarker isa Number) ? [xmarker] : xmarker
     for (label, shape, y, textcolor, markercolor) in
         zip(labels, shapes, ys, textcolors, markercolors)
         annotate!(
             p,
-            2.5e-15,
+            xlabel,
             y,
             text(
                 label,
@@ -210,6 +211,13 @@ function custom_legend!(
                 family = "Computer Modern",
             ),
         )
-        plot!(p, [xmarker], [y], markershape = shape, markersize = 3, color = markercolor)
+        plot!(
+            p,
+            xmarkers,
+            y*ones(length(xmarkers)),
+            markershape = shape,
+            markersize = 3,
+            color = markercolor,
+        )
     end
 end

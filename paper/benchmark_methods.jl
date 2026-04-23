@@ -285,8 +285,9 @@ function plot_benchmark(
         error = file["error"]
         performance = file["performance"]
         N = max(Int(ceil(length(tlist) * 1.7)), 3)
-        colors =
-            [palette(cgrad(p), N)[(end-length(tlist)):end] for p in solver_colorpalettes]
+        colors = [
+            palette(cgrad(p), N)[((end-length(tlist))+1):end] for p in solver_colorpalettes
+        ]
         # first get the various different configurations we want to group together
         # based on use_spectral and quadrature rule type
         sweeps = Dict()
