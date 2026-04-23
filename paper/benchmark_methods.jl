@@ -67,7 +67,6 @@ function run_benchmark(
                         if pSolver.use_spectral
                             # compare coefficients
                             theta_to_coeffs!(theta, pSolver, pStackup)
-                            N = pSolver.N_grid
                             for layer = 1:pStackup.num_layer
                                 err[istack, isolve, ti, qi] += norm(
                                     theta_ref[1:pSolver.N_grid, layer] - theta[:, layer],
