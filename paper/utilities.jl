@@ -184,18 +184,21 @@ function custom_legend!(
     textcolors,
     markercolors,
     box_excess = 0.7,
+    skip_box = false,
 )
-    plot!(
-        p,
-        Shape([
-            (box_xmin, ys[end]*box_excess),
-            (box_xmax, ys[end]*box_excess),
-            (box_xmax, ys[1]/box_excess),
-            (box_xmin, ys[1]/box_excess),
-        ]),
-        fillcolor = :white,
-        linewidth = 0.5,
-    )
+    if !skip_box
+        plot!(
+            p,
+            Shape([
+                (box_xmin, ys[end]*box_excess),
+                (box_xmax, ys[end]*box_excess),
+                (box_xmax, ys[1]/box_excess),
+                (box_xmin, ys[1]/box_excess),
+            ]),
+            fillcolor = :white,
+            linewidth = 0.5,
+        )
+    end
     xmarkers = (xmarker isa Number) ? [xmarker] : xmarker
     for (label, shape, y, textcolor, markercolor) in
         zip(labels, shapes, ys, textcolors, markercolors)

@@ -224,7 +224,7 @@ function plot_quadrature_temperature_dependence()
             colorindex = 2,
         )
         plot!(p, legend = false)
-        plot!(p, ylim = (2e-3, 2e2))
+        plot!(p, ylim = (5e-2, 2e2))
         plot!(p, xlim = (7e-4, 1.5e0))
         plot!(p, yticks = 10.0 .^ (-4:2))
         plot!(p, xticks = ([1e-3, 1e-2, 1e-1, 1e0], ["", L"10^{-2}", "", L"10^0"]))
@@ -250,9 +250,20 @@ function plot_quadrature_temperature_dependence()
         push!(colors, c)
     end
     for i = 2:length(plots)
-        plot!(plots[i], ylabel = "", yticks = (10.0 .^ (-2:2), repeat([""], 5)))
+        plot!(plots[i], ylabel = "", yticks = (10.0 .^ (-1:2), repeat([""], 4)))
         plot!(plots[i], left_margin = -4mm)
     end
+    plegend = plot(
+        legend = false,
+        ylabel = "",
+        xlabel = "",
+        yticks = [],
+        xticks = [],
+        framestyle = :none,
+        top_margin = -4mm,
+        xlim = (-0.01, 1.01),
+        yaxis = :log,
+    )
     labels = [
         L"\textrm{monienfrac}~b=\frac{1}{2}",
         L"\textrm{monien}~b=1",
@@ -263,29 +274,46 @@ function plot_quadrature_temperature_dependence()
     shapes = [:circ, :rect, :dtriangle, :diamond, :utriangle]
     ys = [3e-2]
     for i = 1:(length(shapes)-1)
-        push!(ys, ys[end] * 0.65)
+        push!(ys, ys[end] * 0.6)
     end
-    xs = [1.5e-3]
     textcolors = []
     markercolors = []
     for color_i in (2, 3, 4, 5, 1)
         push!(textcolors, colors[1][color_i][end])
         push!(markercolors, colors[1][color_i])
     end
+    reverse!(labels)
+    reverse!(shapes)
+    reverse!(textcolors)
+    reverse!(markercolors)
     custom_legend!(
-        plots[1],
-        xmarker = xs,
-        xlabel = 3e-3,
-        box_xmin = 1e-3,
-        box_xmax = 6e-1,
-        labels = labels,
-        shapes = shapes,
-        ys = ys,
-        textcolors = textcolors,
-        markercolors = markercolors,
+        plegend,
+        xmarker = [0.05],
+        xlabel = 0.1,
+        box_xmin = 0,
+        box_xmax = 1,
+        labels = labels[1:3],
+        shapes = shapes[1:3],
+        ys = ys[1:3],
+        textcolors = textcolors[1:3],
+        markercolors = markercolors[1:3],
         box_excess = 0.6,
+        skip_box = false,
     )
-    p = plot(plots..., layout = (1, length(plots)))
+    custom_legend!(
+        plegend,
+        xmarker = [0.55],
+        xlabel = 0.6,
+        box_xmin = 0,
+        box_xmax = 1,
+        labels = labels[4:5],
+        shapes = shapes[4:5],
+        ys = ys[1:2] * sqrt(0.7),
+        textcolors = textcolors[4:5],
+        markercolors = markercolors[4:5],
+        skip_box = true,
+    )
+    p = plot(plots..., plegend, layout = @layout [grid(1, length(plots)); _{0.15h}])
     resize_fig!(p, (6, 6.5))
     savefig(p, "images/temperature_imax.pdf")
     return p
