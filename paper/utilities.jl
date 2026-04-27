@@ -183,14 +183,15 @@ function custom_legend!(
     ys,
     textcolors,
     markercolors,
+    box_excess = 0.7,
 )
     plot!(
         p,
         Shape([
-            (box_xmin, ys[end]*0.7),
-            (box_xmax, ys[end]*0.7),
-            (box_xmax, ys[1]/0.7),
-            (box_xmin, ys[1]/0.7),
+            (box_xmin, ys[end]*box_excess),
+            (box_xmax, ys[end]*box_excess),
+            (box_xmax, ys[1]/box_excess),
+            (box_xmin, ys[1]/box_excess),
         ]),
         fillcolor = :white,
         linewidth = 0.5,

@@ -1,10 +1,10 @@
 function benchmark_temperature_matsubara_methods(benchmark = true)
     # sweep temperature and get runtime to reach a minimum error of 1e-4 (and 1e-8 for advanced methods)
     tlist = 10.0 .^ range(-3, log10(0.9), 21)
-    methods = [:monienfrac, :monien, :monieneven, :unitspace, :expprune, :sparseir]
+    methods = [:unitspace, :monienfrac, :monien, :monieneven, :sparseir]
     # target precision of 1e-12
     # get reference solution with monienfrac + ultraspherical
-    pJFNK = JFNKParameters(20, 50)
+    pJFNK = JFNKParameters(20, 100)
     N_grid = 512
     N_energy_ref = 35
     pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, :ultraspherical, :monienfrac)
@@ -19,22 +19,45 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
     err_thresholds = [1e-2, 1e-4, 1e-6, 1e-8, 1e-10]
     N_energy_required = zeros(length(err_thresholds), length(tlist), length(methods))
     time_required = zeros(length(err_thresholds), length(tlist), length(methods))
+    performance =
+        Array{Any}(nothing, length(err_thresholds), length(tlist), length(methods))
     for (mi, method) in enumerate(methods)
         println("  testing method $method")
         for (ti, t) in enumerate(tlist)
             println("    t = $t")
             N_energy = 2
-            while N_energy < (((method == :unitspace) | (method == :expprune)) ? 400 : 50)
+            N_max = 50
+            if (method == :unitspace)
+                N_max = 1000
+            elseif (method == :expprune)
+                N_max = 200
+            elseif (method == :monieneven)
+                N_max = 200
+            end
+            while N_energy < N_max
                 pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, method)
+                tlist_short = [t]
+                qlist_short = [0.0]
                 u, _, converged, _, _, _ = solve_usadel_matsubara(
-                    [t],
-                    [0.0],
+                    tlist_short,
+                    qlist_short,
                     1,
                     pSolver,
                     pStackup,
                     false;
                     allow_unconverged = true,
+                    skip_qstepping = true,
                 )
+                b = @benchmarkable solve_usadel_matsubara(
+                    $tlist_short,
+                    $qlist_short,
+                    1,
+                    $pSolver,
+                    $pStackup,
+                    false;
+                )
+                println(converged)
+                println(N_energy)
                 if converged
                     _, _, theta_ref, _ = split_uhat(u_ref[:, ti, 1], pSolverRef, pStackup)
                     _, _, theta, _ = split_uhat(u[:, 1, 1], pSolver, pStackup)
@@ -58,24 +81,16 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
                     println(
                         "      method = $method, N_energy = $N_energy, t = $t, err = $err",
                     )
-                    tlist_short = [t]
-                    qlist_short = [0.0]
-                    b = @benchmarkable solve_usadel_matsubara(
-                        $tlist_short,
-                        $qlist_short,
-                        1,
-                        $pSolver,
-                        $pStackup,
-                        false;
-                    )
                     for (ei, err_threshold) in enumerate(err_thresholds)
                         if err < err_threshold
                             if N_energy_required[ei, ti, mi] == 0
                                 N_energy_required[ei, ti, mi] = N_energy
                                 if benchmark
+                                    display(b)
                                     run(b, seconds = 0.5, samples = 100)
                                     result = run(b, seconds = 2, samples = 1000)
                                     time_required[ei, ti, mi] = minimum(result).time / 1e9
+                                    performance[ei, ti, mi] = result
                                     display(result)
                                 else
                                     time_required[ei, ti, mi] = NaN
@@ -96,22 +111,40 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
         fname;
         N_energy_required,
         time_required,
+        performance,
         err_thresholds,
         tlist,
         methods,
         pSolverRef,
         pStackup,
     )
-    return fname, N_energy_required, time_required, err_thresholds, tlist, methods
+    return fname,
+    N_energy_required,
+    time_required,
+    performance,
+    err_thresholds,
+    tlist,
+    methods
 end
 
-function plot_quadrature_temperature_dependence()
-    allowed_err_thresholds = (1e-4,)
-    solver_markercycle = (:rect,)
-    solver_colorpalettes = (:Blues, :Greens, :Oranges, :Purples, :Reds, :PuRd)
-    fname = "data/imaginary_axis_temp_dependence_2026-04-23T13:52:46.303.jld2"
-    benchmarked = false
-    p = plot()
+function benchmark_temperature_matsubara_methods(
+    p,
+    fname,
+    benchmarked;
+    allowed_err_thresholds = (1e-8,),
+    allowed_quadratures = (
+        :monien,
+        :monienfrac,
+        :monieneven,
+        :unitspace,
+        :sparseir,
+        :expprune,
+    ),
+    solver_markercycle = (:utriangle, :circ, :rect, :dtriangle, :rtriangle, :diamond),
+    solver_colorpalettes = (:Oranges, :Blues, :Greens, :Purples, :Reds, :PuRd),
+    colorindex = nothing,
+)
+    local colors
     jldopen(fname, "r") do file
         pSolverRef = file["pSolverRef"]
         pStackup = file["pStackup"]
@@ -125,9 +158,10 @@ function plot_quadrature_temperature_dependence()
             palette(cgrad(p), N)[((end-length(methods))+1):end] for
             p in solver_colorpalettes
         ]
-        println(tlist)
-        println(N_energy_required)
         for (mi, method) in enumerate(methods)
+            if !(method in allowed_quadratures)
+                continue
+            end
             for (ei, err_threshold) in enumerate(err_thresholds)
                 if !(err_threshold in allowed_err_thresholds)
                     continue
@@ -136,7 +170,7 @@ function plot_quadrature_temperature_dependence()
                     p,
                     tlist,
                     (benchmarked ? time_required : N_energy_required)[ei, :, mi],
-                    color = ei,
+                    color = isnothing(colorindex) ? ei : colorindex,
                     palette = colors[(mi-1)%length(colors)+1],
                     markershape = solver_markercycle[(mi-1)%length(solver_markercycle)+1],
                     yaxis = :log,
@@ -146,6 +180,114 @@ function plot_quadrature_temperature_dependence()
             end
         end
     end
+    plot!(p, ylabel = "runtime [s]")
+    plot!(p, xlabel = L"T/T_{c0}")
+    plot!(
+        p,
+        framestyle = :box,
+        yminorgrid = true,
+        xticks = 10.0 .^ (-3.0:0),
+        xminorgrid = true,
+        xminorticks = 1,
+    )
+    resize_fig!(p, (6, 6))
+    return p, colors
+end
+
+function plot_quadrature_temperature_dependence()
+    fname = "data/imaginary_axis_temp_dependence_2026-04-27T02:54:41.332.jld2"
+    plots = []
+    colors = []
+    for (label, err) in zip(("a", "b"), (1e-4, 1e-8))
+        p = plot()
+        _, c = benchmark_temperature_matsubara_methods(
+            p,
+            fname,
+            true;
+            allowed_err_thresholds = err,
+            allowed_quadratures = (
+                :monien,
+                :monienfrac,
+                :monieneven,
+                :unitspace,
+                :sparseir,
+            ),
+            solver_markercycle = (
+                :utriangle,
+                :circ,
+                :rect,
+                :dtriangle,
+                :diamond,
+                :rtriangle,
+            ),
+            solver_colorpalettes = (:Oranges, :Blues, :Greens, :Purples, :PuRd, :Reds),
+            colorindex = 2,
+        )
+        plot!(p, legend = false)
+        plot!(p, ylim = (2e-3, 2e2))
+        plot!(p, xlim = (7e-4, 1.5e0))
+        plot!(p, yticks = 10.0 .^ (-4:2))
+        plot!(p, xticks = ([1e-3, 1e-2, 1e-1, 1e0], ["", L"10^{-2}", "", L"10^0"]))
+        plot!(
+            p,
+            title = L"\mathrm{rel. error} < 10^{%$(Int(log10(err)))}",
+            titlefontsize = 8,
+        )
+        annotate!(
+            p,
+            7e-1,
+            1.8e2,
+            text(
+                L"\textbf{(%$(label))}",
+                pointsize = 10,
+                halign = :right,
+                valign = :top,
+                color = :black,
+                family = "Computer Modern",
+            ),
+        )
+        push!(plots, p)
+        push!(colors, c)
+    end
+    for i = 2:length(plots)
+        plot!(plots[i], ylabel = "", yticks = (10.0 .^ (-2:2), repeat([""], 5)))
+        plot!(plots[i], left_margin = -4mm)
+    end
+    labels = [
+        L"\textrm{monienfrac}~b=\frac{1}{2}",
+        L"\textrm{monien}~b=1",
+        L"\textrm{monieneven}~b=2",
+        "sparseir",
+        "unitspace",
+    ]
+    shapes = [:circ, :rect, :dtriangle, :diamond, :utriangle]
+    ys = [3e-2]
+    for i = 1:(length(shapes)-1)
+        push!(ys, ys[end] * 0.65)
+    end
+    xs = [1.5e-3]
+    textcolors = []
+    markercolors = []
+    for color_i in (2, 3, 4, 5, 1)
+        push!(textcolors, colors[1][color_i][end])
+        push!(markercolors, colors[1][color_i])
+    end
+    custom_legend!(
+        plots[1],
+        xmarker = xs,
+        xlabel = 3e-3,
+        box_xmin = 1e-3,
+        box_xmax = 6e-1,
+        labels = labels,
+        shapes = shapes,
+        ys = ys,
+        textcolors = textcolors,
+        markercolors = markercolors,
+        box_excess = 0.6,
+    )
+    p = plot(plots..., layout = (1, length(plots)))
+    resize_fig!(p, (6, 6.5))
+    savefig(p, "images/temperature_imax.pdf")
     return p
 end
 
