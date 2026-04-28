@@ -86,20 +86,20 @@ function plot_quadrature_comparison()
         stackup_linecycle = (:solid,),
     )
     labels = [
-        L"\textrm{monienfrac}~b=\frac{1}{2}",
-        L"\textrm{monien}~b=1",
-        L"\textrm{monieneven}~b=2",
-        "sparseir",
         "unitspace",
+        "sparseir",
+        "monieneven" * L"~b=2",
+        "monien" * L"~b=1" * "*",
+        "monienfrac" * L"~b=1/2" * "*",
     ]
-    shapes = [:circ, :rect, :dtriangle, :diamond, :utriangle]
-    ys = [7e-2]
+    shapes = [:utriangle, :diamond, :dtriangle, :rect, :circ]
+    ys = [6e-2]
     for i = 1:(length(shapes)-1)
         push!(ys, ys[end] * 0.7)
     end
     textcolors = []
     markercolors = []
-    for color_i in (1, 2, 3, 6, 4)
+    for color_i in (4, 6, 3, 2, 1)
         push!(textcolors, colors[color_i][end])
         push!(markercolors, colors[color_i][2])
     end
@@ -108,7 +108,7 @@ function plot_quadrature_comparison()
         xmarker = 5e-16,
         xlabel = 2.5e-15,
         box_xmin = 1e-16,
-        box_xmax = 2e-7,
+        box_xmax = 2e-6,
         labels = labels,
         shapes = shapes,
         ys = ys,
@@ -146,15 +146,15 @@ function plot_discretization_comparison()
         solver_colorpalettes = (:Blues, :Oranges),
         stackup_linecycle = (:solid,),
     )
-    labels = ["ultraspherical", "finite difference"]
-    shapes = [:circ, :utriangle]
+    labels = ["finite difference", "ultraspherical*"]
+    shapes = [:utriangle, :circ]
     ys = [2.5e-2]
     for i = 1:(length(shapes)-1)
         push!(ys, ys[end] * 0.7)
     end
     textcolors = []
     markercolors = []
-    for color_i in (1, 2)
+    for color_i in (2, 1)
         push!(textcolors, colors[color_i][end])
         push!(markercolors, colors[color_i][2])
     end
@@ -193,15 +193,15 @@ function plot_iteration_comparison()
         allowed_temps = (0.1,),
     )
     plot!(p, legend = false)
-    labels = ["simultaneous", "nested Newton", "fixed point"]
-    shapes = [:circ, :dtriangle, :utriangle]
+    labels = ["fixed point", "nested Newton", "simultaneous*"]
+    shapes = [:utriangle, :dtriangle, :circ]
     ys = [3.5e-2]
     for i = 1:(length(shapes)-1)
         push!(ys, ys[end] * 0.7)
     end
     textcolors = []
     markercolors = []
-    for color_i in (1, 3, 2)
+    for color_i in (2, 3, 1)
         push!(textcolors, colors[color_i][end])
         push!(markercolors, colors[color_i][2])
     end
@@ -210,7 +210,7 @@ function plot_iteration_comparison()
         xmarker = 5e-16,
         xlabel = 2.5e-15,
         box_xmin = 1e-16,
-        box_xmax = 2e-7,
+        box_xmax = 2e-8,
         labels = labels,
         shapes = shapes,
         ys = ys,
@@ -227,6 +227,19 @@ function plot_solver_benchmarks()
     pa = plot_iteration_comparison()
     pb = plot_discretization_comparison()
     pc = plot_quadrature_comparison()
+    annotate!(
+        pa,
+        1e-6,
+        1.7e-2,
+        text(
+            "*this work",
+            pointsize = 6,
+            halign = :left,
+            valign = :top,
+            color = :black,
+            family = "Computer Modern",
+        ),
+    )
     for (label, p) in zip(("a", "b", "c"), (pa, pb, pc))
         plot!(p, xlims = (1e-17, 1e1), ylims = (8e-3, 3e1))
         plot!(p, xticks = 10.0 .^ (-16:4:0))
@@ -246,7 +259,7 @@ function plot_solver_benchmarks()
     end
     plot!(pa, yticks = 10.0 .^ (-2:2))
     for p in (pb, pc)
-        plot!(p, yticks = (10.0 .^ (-2:2), repeat([""], 5)))
+        plot!(p, yticks = (10.0 .^ (-2:1), repeat([""], 4)))
         plot!(p, ylabel = "")
         plot!(p, left_margin = -4mm)
     end

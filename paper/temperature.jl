@@ -228,11 +228,6 @@ function plot_quadrature_temperature_dependence()
         plot!(p, xlim = (7e-4, 1.5e0))
         plot!(p, yticks = 10.0 .^ (-4:2))
         plot!(p, xticks = ([1e-3, 1e-2, 1e-1, 1e0], ["", L"10^{-2}", "", L"10^0"]))
-        plot!(
-            p,
-            title = L"\mathrm{rel. error} < 10^{%$(Int(log10(err)))}",
-            titlefontsize = 8,
-        )
         annotate!(
             p,
             7e-1,
@@ -265,9 +260,9 @@ function plot_quadrature_temperature_dependence()
         yaxis = :log,
     )
     labels = [
-        L"\textrm{monienfrac}~b=\frac{1}{2}",
-        L"\textrm{monien}~b=1",
-        L"\textrm{monieneven}~b=2",
+        "monienfrac" * L"~b=1/2" * "*",
+        "monien" * L"~b=1" * "*",
+        "monieneven" * L"~b=2",
         "sparseir",
         "unitspace",
     ]
@@ -306,11 +301,11 @@ function plot_quadrature_temperature_dependence()
         xlabel = 0.6,
         box_xmin = 0,
         box_xmax = 1,
-        labels = labels[4:5],
-        shapes = shapes[4:5],
-        ys = ys[1:2] * sqrt(0.7),
-        textcolors = textcolors[4:5],
-        markercolors = markercolors[4:5],
+        labels = [labels[4:5]; "*this work"],
+        shapes = [shapes[4:5]; :none],
+        ys = ys[1:3],
+        textcolors = [textcolors[4:5]; :black],
+        markercolors = [markercolors[4:5]; :black],
         skip_box = true,
     )
     p = plot(plots..., plegend, layout = @layout [grid(1, length(plots)); _{0.15h}])
@@ -334,19 +329,32 @@ function plot_discretization_temperature_dependence()
         solver_colorpalettes = (:Blues, :Oranges),
         stackup_linecycle = (:solid,),
     )
-    labels = ["ultraspherical", "finite difference"]
-    shapes = [:circ, :utriangle]
-    ys = [1.5e-2]
+    annotate!(
+        p,
+        1.5e-16,
+        1.6e-2,
+        text(
+            "*this work",
+            pointsize = 6,
+            halign = :left,
+            valign = :top,
+            color = :black,
+            family = "Computer Modern",
+        ),
+    )
+    labels = ["finite difference", "ultraspherical*"]
+    shapes = [:utriangle, :circ]
+    ys = [4.0e-2]
     for i = 1:(length(shapes)-1)
         push!(ys, ys[end] * 0.7)
     end
     xs = [3e-16]
-    for i = 1:(length(colors[1])-1)
+    for i = 1:(length(colors[1])-2)
         push!(xs, xs[end] / 0.7)
     end
     textcolors = []
     markercolors = []
-    for color_i in (1, 2)
+    for color_i in (2, 1)
         push!(textcolors, colors[color_i][end])
         push!(markercolors, colors[color_i])
     end
@@ -355,7 +363,7 @@ function plot_discretization_temperature_dependence()
         xmarker = xs,
         xlabel = 6e-15,
         box_xmin = 1e-16,
-        box_xmax = 1e-9,
+        box_xmax = 5e-10,
         labels = labels,
         shapes = shapes,
         ys = ys,
@@ -385,6 +393,7 @@ function plot_discretization_temperature_dependence()
             family = "Computer Modern",
         ),
     )
+    plot!(p, yminorticks = false, xminorticks = false)
     resize_fig!(p, (6, 6))
     plot_arrow_loglog!(p, [1e-10, 1.5e0], [1e-5, 3e0]; dydx = 8)
     savefig(p, "images/temperature.pdf")

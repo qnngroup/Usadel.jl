@@ -185,15 +185,19 @@ function custom_legend!(
     markercolors,
     box_excess = 0.7,
     skip_box = false,
+    box_ymin = :auto,
+    box_ymax = :auto,
 )
     if !skip_box
+        b_ymin = (box_ymin == :auto) ? ys[end]*box_excess : box_ymin
+        b_ymax = (box_ymax == :auto) ? ys[1]/box_excess : box_ymax
         plot!(
             p,
             Shape([
-                (box_xmin, ys[end]*box_excess),
-                (box_xmax, ys[end]*box_excess),
-                (box_xmax, ys[1]/box_excess),
-                (box_xmin, ys[1]/box_excess),
+                (box_xmin, b_ymin),
+                (box_xmax, b_ymin),
+                (box_xmax, b_ymax),
+                (box_xmin, b_ymax),
             ]),
             fillcolor = :white,
             linewidth = 0.5,

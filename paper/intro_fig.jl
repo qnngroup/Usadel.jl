@@ -6,8 +6,8 @@ function setup_intro_fig_mkid()
         s2 = Material(1.0 * s0.n, 0.1 * s0.rho, t2 * s0.xi, 0.1 * s0.Tc)
         push!(pStackups, StackupParameters([s1, s2], [1.0], [1e9], :inplane))
     end
-    pJFNK = JFNKParameters(20, 100)
-    pSolver = SolverParameters(32, 8, pJFNK, :ultraspherical, :monienfrac)
+    pJFNK = JFNKParameters(20, 50)
+    pSolver = SolverParameters(8, 6, pJFNK, :ultraspherical, :monien)
     N_color = Int(ceil(length(pStackups) * 1.3))
     p = palette(cgrad(:default), N_color + 3, rev = true)[(end-N_color):(end-2)]
     return pStackups, pSolver, p
@@ -239,13 +239,13 @@ function intro_fig()
         xminorticks = 2,
         yminorticks = 5,
     )
-    quiver!(pa, [4.5], [0.90], quiver = ([-1.6], [0.0]), color = :black)
+    quiver!(pa, [2.9], [0.90], quiver = ([1.6], [0.0]), color = :black)
     annotate!(
         pa,
         4.7,
         0.82,
         text(
-            L"j\uparrow",
+            L"j\downarrow",
             pointsize = 7,
             halign = :left,
             valign = :bottom,

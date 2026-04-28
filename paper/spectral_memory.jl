@@ -111,6 +111,10 @@ function plot_spectral_memory()
     plot!(pb, xlim = (1e-17, 1e0), xticks = 10.0 .^ (-16:8:0))
     plot!(pb, left_margin = -4mm)
     plot!(pb, yticks = (10.0 .^ (1:4), repeat([""], 4)))
+    plot!(pa, yticks = 10.0 .^ (1:4))
+    for p in (pa, pb)
+        plot!(p, ylim = (7e0, 1e4), yminorgrid = true)
+    end
     annotate!(
         pa,
         2,
@@ -137,15 +141,15 @@ function plot_spectral_memory()
             family = "Computer Modern",
         ),
     )
-    labels = ["ultraspherical", "finite difference"]
-    shapes = [:circ, :utriangle]
+    labels = ["finite difference", "ultraspherical*"]
+    shapes = [:utriangle, :circ]
     ys = [3e1]
     for i = 1:(length(shapes)-1)
         push!(ys, ys[end] * 0.7)
     end
     textcolors = []
     markercolors = []
-    for color_i in (1, 2)
+    for color_i in (2, 1)
         push!(textcolors, colors[color_i][end])
         push!(markercolors, colors[color_i][2])
     end
@@ -161,9 +165,21 @@ function plot_spectral_memory()
         textcolors = textcolors,
         markercolors = markercolors,
     )
+    annotate!(
+        pb,
+        1e-16,
+        9e0,
+        text(
+            "*this work",
+            pointsize = 6,
+            halign = :left,
+            valign = :bottom,
+            color = :black,
+            family = "Computer Modern",
+        ),
+    )
     p = plot(pa, pb, layout = (1, 2))
     plot!(p, legend = false, framestyle = :box)
-    plot!(p, yminorgrid = true, ylim = (1e1, 1e4))
     resize_fig!(p, (6, 5))
     savefig(p, "images/spectral_memory.pdf")
     return p

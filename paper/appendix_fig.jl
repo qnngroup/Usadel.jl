@@ -1,71 +1,60 @@
 function plot_matsubara_method_comparison()
     fname = "data/quadrature_method_2026-01-05T18:09:36.370.jld2"
     # pick out nice colors
-    colors = [palette(cgrad(p), 7)[end-2] for p in (:Oranges, :PuRd, :Blues, :Purples)]
+    colors =
+        [palette(cgrad(p), 7)[end-2] for p in (:Oranges, :PuRd, :Purples, :Greens, :Blues)]
     p = plot_matsubara_method_comparison(
         fname;
-        markercycle = (:utriangle, :rect, :diamond, :dtriangle, :star, :circ),
-        colorcycle = (colors[1], :black, colors[2], colors[4], :black, colors[3]),
-        allowed_methods = (:monienfrac, :monieneven, :sparseir, :unitspace),
+        markercycle = (:utriangle, :star, :diamond, :dtriangle, :rect, :circ),
+        colorcycle = (colors[1], :black, colors[2], colors[3], colors[4], colors[5]),
+        allowed_methods = (:monienfrac, :monien, :monieneven, :sparseir, :unitspace),
         layout = @layout[a{0.45w} b{0.55w}],
     )
     plot!(p, title = "", suptitle = "", legend = false)
+    labels = [
+        "unitspace",
+        "sparseir",
+        "monieneven" * L"~b=2",
+        "monien" * L"~b=1" * "*",
+        "monienfrac" * L"~b=1/2" * "*",
+    ]
+    shapes = [:utriangle, :diamond, :dtriangle, :rect, :circ]
+    ys = [1e0]
+    for i = 1:(length(shapes)-1)
+        push!(ys, ys[end] * 0.4)
+    end
+    textcolors = []
+    markercolors = []
+    for color_i in (1, 2, 3, 4, 5)
+        push!(textcolors, colors[color_i])
+        push!(markercolors, colors[color_i])
+    end
+    custom_legend!(
+        p[2],
+        xmarker = [1],
+        xlabel = 3,
+        box_xmin = -1,
+        box_xmax = 31,
+        labels = labels,
+        shapes = shapes,
+        ys = ys,
+        textcolors = textcolors,
+        markercolors = markercolors,
+        box_excess = 0.5,
+    )
     annotate!(
-        p[1],
-        14,
-        2e-3,
+        p[2],
+        1,
+        1e-2,
         text(
-            "monienfrac",
+            "*this work",
             pointsize = 6,
             halign = :left,
-            valign = :vcenter,
-            color = colors[3],
+            valign = :top,
+            color = :black,
             family = "Computer Modern",
         ),
     )
-    plot!(p[1], [11], [2e-3], markershape = :circ, color = colors[3])
-    annotate!(
-        p[1],
-        7,
-        2e-4,
-        text(
-            "monieneven",
-            pointsize = 6,
-            halign = :left,
-            valign = :vcenter,
-            color = colors[4],
-            family = "Computer Modern",
-        ),
-    )
-    plot!(p[1], [4], [2e-4], markershape = :dtriangle, color = colors[4])
-    annotate!(
-        p[1],
-        12,
-        2e0,
-        text(
-            "sparseir",
-            pointsize = 6,
-            halign = :left,
-            valign = :vcenter,
-            color = colors[2],
-            family = "Computer Modern",
-        ),
-    )
-    plot!(p[1], [9], [2e0], markershape = :diamond, color = colors[2])
-    annotate!(
-        p[1],
-        14,
-        2e-6,
-        text(
-            "unitspace",
-            pointsize = 6,
-            halign = :left,
-            valign = :vcenter,
-            color = colors[1],
-            family = "Computer Modern",
-        ),
-    )
-    plot!(p[1], [11], [2e-6], markershape = :utriangle, color = colors[1])
     annotate!(
         p[1],
         1,
