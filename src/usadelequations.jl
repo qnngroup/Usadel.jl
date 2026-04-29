@@ -190,7 +190,9 @@ Uses closed form in terms of ``\\coth^{-1}`` when ``Z`` is not too large or too 
 Uses two different Taylor expansions for ``Z \\gg 1`` and ``Z \\ll 1``.
 """
 @inline function _int_tn_transparency(Z::Number)::Number
-    if (1e-4 < abs(Z)) & (abs(Z) < 1e4)
+    if Z == 0
+        return 2
+    elseif (1e-4 < abs(Z)) & (abs(Z) < 1e4)
         # closed form of integral cos(phi)^3/(cos(phi)^2+alpha^2)
         return 2 - 2 * Z * acoth(sqrt(Z^2 + 1)) / sqrt(1 + Z^(-2))
     elseif abs(Z) < 1

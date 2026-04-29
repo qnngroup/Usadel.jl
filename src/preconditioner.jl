@@ -513,13 +513,12 @@ function jf_approx_boundary_conditions!(
                     else
                         beta = (real(beta) >= 2) ? 2 + 1im*imag(beta) - eps() : beta
                     end
-                    partial_beta =
-                        (
-                            _int_tn_transparency(
-                                Z*sqrt(2/(2-beta)),
-                            )+(2*Z^2/(2-beta)) *
-                              _dalpha_int_tn_transparency(2*Z^2/(2-beta))
-                        ) / (_int_tn_transparency(Z) * (2 - beta)^2)
+                    partial_beta = _int_tn_transparency(Z*sqrt(2/(2-beta)))
+                    if Z != 0
+                        partial_beta +=
+                            (2*Z^2/(2-beta)) * _dalpha_int_tn_transparency(2*Z^2/(2-beta))
+                    end
+                    partial_beta /= (_int_tn_transparency(Z) * (2 - beta)^2)
                     I_avg = tanaka_nazarov_I_avg(theta, chi, Z)
                     alpha =
                         cos(theta[2])*sin(theta[1]) -
