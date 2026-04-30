@@ -227,17 +227,26 @@ real and imaginary components of the full Tanaka-Nazarov boundary condition.
     chi::Vector{<:Number},
     Z::Float64,
 )::Number
-    # first scaling of sigma due to quasiparticle/pair density
-    beta = 1 + prod(cos.(theta)) + cos(chi[2] - chi[1]) * prod(sin.(theta))
-    # what if beta = 2?
-    if abs(beta) >= 2
-        ans = 2 / (3 * Z^2 * _int_tn_transparency(Z))
-    else
-        ans =
-            1 / (2 - beta) * _int_tn_transparency(sqrt(2 / (2 - beta)) * Z) /
-            _int_tn_transparency(Z)
+    beta =
+        1-cos(theta[1]) * cos(theta[2])-cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
+    if (real(beta) >= 2) && (Z != 0)
+        return 2 / (3 * Z^2 * _int_tn_transparency(Z))
     end
-    return ans
+    beta = _limit_beta(beta)
+    return 1 / (2 - beta) * _int_tn_transparency(sqrt(2 / (2 - beta)) * Z) /
+           _int_tn_transparency(Z)
+end
+"""
+    @inline function _limit_beta(beta::Number)::Number
+
+Limit real part of beta to be at most 2 - eps.
+"""
+@inline function _limit_beta(beta::Number)::Number
+    if imag(beta) == 0
+        return (real(beta) >= 2) ? 2 - eps() : beta
+    else
+        return (real(beta) >= 2) ? 2 + 1im*imag(beta) - eps() : beta
+    end
 end
 
 """
