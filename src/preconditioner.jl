@@ -504,15 +504,9 @@ function jf_approx_boundary_conditions!(
                     s_theta_layer_left =
                         s_theta_energy[slice_greens_func_layer(pSolver, layer - 1)]
                     beta =
-                        1+cos(theta[1]) * cos(theta[2])+cos(chi[2]-chi[1]) *
-                                                        sin(theta[1]) *
-                                                        sin(theta[2])
-                    if imag(beta) == 0
-                        beta = real(beta)
-                        beta = (beta >= 2) ? 2 - eps() : beta
-                    else
-                        beta = (real(beta) >= 2) ? 2 + 1im*imag(beta) - eps() : beta
-                    end
+                        1-cos(theta[1]) *
+                          cos(theta[2])-cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
+                    beta = _limit_beta(beta)
                     partial_beta = _int_tn_transparency(Z*sqrt(2/(2-beta)))
                     if Z != 0
                         partial_beta +=
