@@ -73,8 +73,9 @@ all units normalized to ``\\xi``, ``D``, ``T_c`` of layer with highest ``T_c``.
   - `Nr::Vector{Float64}` - dimensionless ratio of single-spin electron DOS ``N`` at fermi level in normal state for each layer
   - `Tr::Vector{Float64}` - dimensionless ratio of critical temperatures ``T_c`` for each layer
   - `layers::Vector{Material}` - each `Material`
-  - `gamma::Vector{Float64}` - unitless boundary transparency for each interface
-  - `Z::Vector{Float64}` - [Blonder-Tinkham-Klapwijk](https://doi.org/10.1103/PhysRevB.25.4515) parameter for transparency of each interface
+  - `gamma::Vector{Float64}` - unitless boundary transparency for each interface, equal to ``8\\pi\\sigma\\mathcal{R}_q/k_{F}^2``.
+  - `Z::Vector{Float64}` - [Blonder-Tinkham-Klapwijk](https://doi.org/10.1103/PhysRevB.25.4515) parameter characterizing height of energy barrier between layers.
+    Normalized to mean Fermi velocity on either side of interface.
   - `is_N::Vector{Bool}` - whether or not each layer is a normal metal (``T_c = 0``)
   - `num_N::Int` - number of N layers
   - `num_S::Int` - number of S layers
@@ -83,14 +84,14 @@ all units normalized to ``\\xi``, ``D``, ``T_c`` of layer with highest ``T_c``.
 """
 struct StackupParameters
     # all units normalized to xi, Tc of layer with highest Tc
-    l::Vector{Float64} # dimensionless thickness of layers (in xi)
-    l_tot::Float64 # total thickness of all layers (in xi)
-    Dr::Vector{Float64} # dimensionless ratio of diffusivity for each layer
-    Nr::Vector{Float64} # dimensionless ratio of single-spin electron DOS at fermi level in normal state for each layer
-    Tr::Vector{Float64} # dimensionless ratio of critical temperatures for each layer
+    l::Vector{Float64}
+    l_tot::Float64
+    Dr::Vector{Float64}
+    Nr::Vector{Float64}
+    Tr::Vector{Float64}
     layers::Vector{Material}
-    gamma::Vector{Float64} # For Tanaka-Nazarov: L/xi * R_d / R_b
-    Z::Vector{Float64} # Blonder-Tinkham-Klapwijk parameter for transparency of NS interface
+    gamma::Vector{Float64}
+    Z::Vector{Float64}
     is_N::Vector{Bool}
     num_N::Int
     num_S::Int
@@ -106,33 +107,41 @@ struct StackupParameters
     `::Material` `layer`.
     """
     function StackupParameters(layer::Material, jdir::Symbol)
-        return StackupParameters([layer], [0.0], [0.0], jdir)
+        return StackupParameters([layer], [0.0], jdir)
     end
 
     @doc """
         function StackupParameters(
             layers::Vector{Material},
-            gamma::Vector{Float64},
-            Z::Vector{Float64},
+            jdir::Symbol,
+        )::StackupParameters
+
+    Creates a new instance with materials in `layers` vector with zero interfacial
+    energy barrier (corresponding to `U_0 = 0`).
+
+    `jdir` sets the direction of current flow relative to the interfaces between
+    layers, either `:inplane` (for a bilayer) or `:normal` (for a junction).
+    """
+    function StackupParameters(layers::Vector{Material}, jdir::Symbol)
+        return StackupParameters(layers, repeat([0.0], size(layers, 1)), jdir)
+    end
+
+    @doc """
+        function StackupParameters(
+            layers::Vector{Material},
+            U_0::Vector{Float64},
             jdir::Symbol,
         )::StackupParameters
 
     Creates a new instance with materials in `layers` vector with interfacial
-    transparency specified by `gamma` vector. `gamma = 0` is a perfectly
-    transparent boundary, and as `gamma` approaches infinity, the boundary
-    becomes more insulating (weakend proximity effect). Uses `Z` to control
-    effect of boundary anisotropy (`Z` and `gamma` should change together:
-    small `Z` corresponds to high transparency, and large `Z` corresponds to
-    tunneling limit). `jdir` sets the direction of current flow relative
-    to the interfaces between layers, either `:inplane` (for a bilayer) or
-    `:normal` (for a junction).
+    energy barrier(s) specified by the `U_0` vector. `U_0` is in units of J*m
+    and is the product of the potential barrier height and thickness.
+    For a perfect interface, set `U_0 = 0`.
+
+    `jdir` sets the direction of current flow relative to the interfaces between
+    layers, either `:inplane` (for a bilayer) or `:normal` (for a junction).
     """
-    function StackupParameters(
-        layers::Vector{Material},
-        gamma::Vector{Float64},
-        Z::Vector{Float64},
-        jdir::Symbol,
-    )
+    function StackupParameters(layers::Vector{Material}, U_0::Vector{Float64}, jdir::Symbol)
         ref_layer = layers[argmax(layer.Tc for layer in layers)]
         l = Vector{Float64}(undef, size(layers, 1))
         l_tot = 0.0
@@ -157,6 +166,21 @@ struct StackupParameters
             is_N[li] = layer.Tc == 0
             num_N += layer.Tc == 0
             num_S += layer.Tc != 0
+        end
+        # calculate gamma (defined by properties of material on LHS of interface)
+        Rq = pi*hbar/e^2 # resistance quantum
+        gamma = [
+            8 * pi * Rq / layer.rho / (me * layer.vf / hbar)^2 for
+            layer in layers[1:(end-1)]
+        ]
+        gamma ./= ref_layer.xi
+        # calculate Z
+        Z = Vector{Float64}(undef, size(layers, 1)-1)
+        for (li, layer) in enumerate(layers)
+            if li > size(layers, 1) - 1
+                continue
+            end
+            Z[li] = U_0[li]/(hbar * sqrt(layers[li].vf * layers[li+1].vf))
         end
         return new(
             l,
