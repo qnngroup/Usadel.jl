@@ -13,9 +13,7 @@ pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac
 # Set up junciton. We'll use infinite-length contacts for accurate forcing of phase gradient
 s0 = Material(3e28, 1e-6, 30e-9, 12.0)
 s1 = Material(s0.n, s0.rho, Inf * s0.xi, s0.Tc)
-gamma = [1.0, 1.0]
-Z = [1.0, 1.0]
-pStackup = StackupParameters([s1, s1], gamma, Z, :normal);
+pStackup = StackupParameters([s1, s1], :normal);
 
 # Set up sweep conditions. We'll use a non-uniform sweep in ``q``
 # to illustrate the depairing current of the junction.

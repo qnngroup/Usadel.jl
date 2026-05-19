@@ -9,14 +9,14 @@ using LaTeXStrings
 
 # Now, basic solver setup.
 # We'll use the ultraspherical spectral method and Monien quadrature with
-# ``a = \frac{3}{2}, b = \frac{1}{2}``.
-# ``N_{\rm grid} = 32`` and ``N_{\rm energy} = 8`` means that each layer will
-# be discretized on a 32 point grid, and that we will use 8 quadrature points
+# ``a = 2, b = 1``.
+# ``N_{\rm grid} = 16`` and ``N_{\rm energy} = 10`` means that each layer will
+# be discretized on a 16 point grid, and that we will use 10 quadrature points
 # for approximation of the Matsubara sum.
 N_grid = 16
-N_energy = 6
+N_energy = 10
 pJFNK = JFNKParameters(15, 200)
-pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac);
+pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monien);
 
 # Set up material system. In this example, we will solve for current flowing
 # in-plane with the interface between two superconducting layers with different critical
@@ -26,11 +26,10 @@ s0 = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
 s1_layer = Material(s0.n, s0.rho, 5 * s0.xi, s0.Tc)
 ## normal metal layer
 s2_layer = Material(s0.n, 0.2 * s0.rho, 2 * s0.xi, 0.2 * s0.Tc)
-## boundary parameters, gamma << 1 means highly transparent,
-## Z >> 1 means diffusive
-gamma = [0.1]
-Z = [1e6]
-pStackup = StackupParameters([s1_layer, s2_layer], gamma, Z, :inplane);
+## energy barrier between layers, modeling e.g. insulator
+## U_0 (J*m) >> 1e-19 * 1e-9 means a large energy barrier
+U_0 = 0.0#1e-24
+pStackup = StackupParameters([s1_layer, s2_layer], [U_0], :inplane);
 
 # Now we can solve over a variety of values of ``q``, the superfluid momentum.
 # In the case of in-plane current flow, ``q`` is the component of the phase gradient normal

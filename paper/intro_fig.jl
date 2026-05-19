@@ -4,7 +4,7 @@ function setup_intro_fig_mkid()
     pStackups = [StackupParameters(s1, :inplane)]
     for t2 in (0.1, 0.3, 1, 3)
         s2 = Material(1.0 * s0.n, 0.1 * s0.rho, t2 * s0.xi, 0.1 * s0.Tc)
-        push!(pStackups, StackupParameters([s1, s2], [1.0], [1e9], :inplane))
+        push!(pStackups, StackupParameters([s1, s2], :inplane))
     end
     pJFNK = JFNKParameters(20, 50)
     pSolver = SolverParameters(8, 6, pJFNK, :ultraspherical, :monien)

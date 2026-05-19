@@ -19,12 +19,10 @@ function plot_jdep_vs_temp_clem()
     s_layer = Material(salvoni_n, salvoni_rho, Inf, salvoni_tc)
     s_bulk = Material(salvoni_n, salvoni_rho, s_layer.xi, salvoni_tc)
 
-    # boundary parameters
-    gamma = [3.0]
-    Z = [1.0]
-
     #creating stackups for the current
-    pStackup = StackupParameters([s_layer, s_layer], gamma, Z, :normal)
+    U_0 = 0.0
+
+    pStackup = StackupParameters([s_layer, s_layer], [U_0], :normal)
     bulkStackup = StackupParameters(s_bulk, :inplane)
 
     jc_jj = zeros(length(tlist))

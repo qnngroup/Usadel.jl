@@ -17,7 +17,8 @@ Material
 Material(::Float64, ::Float64, ::Float64, ::Float64)
 StackupParameters
 StackupParameters(::Material, ::Symbol)
-StackupParameters(::Vector{Material}, ::Vector{Float64}, ::Vector{Float64}, ::Symbol)
+StackupParameters(::Vector{Material}, ::Symbol)
+StackupParameters(::Vector{Material}, ::Vector{Float64}, ::Symbol)
 ```
 
 ### Solver configuration
