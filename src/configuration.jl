@@ -75,6 +75,7 @@ all units normalized to ``\\xi``, ``D``, ``T_c`` of layer with highest ``T_c``.
   - `layers::Vector{Material}` - each `Material`
   - `gamma::Vector{Float64}` - unitless boundary transparency for each interface, equal to ``8\\pi\\sigma\\mathcal{R}_q/k_{F}^2``.
   - `Z::Vector{Float64}` - [Blonder-Tinkham-Klapwijk](https://doi.org/10.1103/PhysRevB.25.4515) parameter characterizing height of energy barrier between layers.
+  - `kf_ratio::Vector{Float64}` - ratio of ``k_F`` between layers, at most unity.
     Normalized to mean Fermi velocity on either side of interface.
   - `is_N::Vector{Bool}` - whether or not each layer is a normal metal (``T_c = 0``)
   - `num_N::Int` - number of N layers
@@ -92,6 +93,7 @@ struct StackupParameters
     layers::Vector{Material}
     gamma::Vector{Float64}
     Z::Vector{Float64}
+    kf_ratio::Vector{Float64}
     is_N::Vector{Bool}
     num_N::Int
     num_S::Int
@@ -181,6 +183,10 @@ struct StackupParameters
                 continue
             end
             Z[li] = U_0[li]/(hbar * sqrt(layers[li].vf * layers[li+1].vf))
+            kf_ratio[li] = layers[li].vf/layers[li+1].vf
+            if kf_ratio[li] > 1
+                kf_ratio[li] = 1/kf_ratio[li]
+            end
         end
         return new(
             l,
@@ -191,6 +197,7 @@ struct StackupParameters
             layers,
             gamma,
             Z,
+            kf_ratio,
             is_N,
             num_N,
             num_S,
@@ -300,18 +307,36 @@ function _sparse_ir_setup(
 end
 
 """
+    function _tn_quadrature_setup(
+        N_angle::Int
+    )::Tuple{Vector{Float64}, Vector{Float64}}
+
+Set up quadrature rule for performing angular average in Tanaka Nazarov boundary condition.
+Map Clenshaw Curtis quadrature interval [-1,1] to [0, pi/2] and scale weights accordingly.
+"""
+function _tn_quadrature_setup(N_angle::Int)::Tuple{Vector{Float64},Vector{Float64}}
+    tn_angles, tn_weights = clenshaw_curtis(N_angle, :interior)
+    tn_weights *= (pi / 4)
+    tn_angles = (tn_angles .+ 1) * (pi/4)
+    return tn_weights, tn_angles
+end
+
+"""
 Struct for configuring solver options
 
 # Fields
 
   - `N_grid::Int` - number of gridpoints
   - `N_energy::Int` - total number of energies to solve at
+  - `N_angle::Int` - number of quadrature points for Tanaka Nazarov boundary condition angular average
   - `use_spectral::Bool` - if true, use spectral representation for spatial dimension
   - `pJFNK::JFNKParameters` - parameters for matrix free newton solver
   - `realaxis::Bool` - if true, treat theta as complex and use imaginary energy
   - `energies::Vector{Float64}` - list of energies. unitspaced if `use_energy_quadrature` is false, otherwise quadrature points
   - `matsubara_weights::Vector{Float64}` - list of weights for Matsubara sum
   - `sum_type::Symbol` - `:monien`, `:monieneven`, `:monienfrac`, `:unitspace`, `:expprune`, or `:sparseir`
+  - `tn_weights::Vector{Float64}` - clenshaw curtis weights, rescaled based on coordinate mapping
+  - `tn_angles::Vector{Float64}` - clenshaw curtis abscissae, mapped from [-1,1] to [0, pi/2]
   - `matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int}` - sampling for sparseir quadrature. Union type to make it easy to define for other quadrature methods.
   - `neumann::Array{Vector{Float64}}` - derivative of nth Chebyshev T polynomial at endpoints.
   - `dirichlet::Array{Vector{Float64}}` - evaluation of nth Chebyshev T polynomial at endpoints.
@@ -333,6 +358,7 @@ Struct for configuring solver options
 struct SolverParameters
     N_grid::Int # number of gridpoints
     N_energy::Int # total number of energies to solve at
+    N_angle::Int # number of quadrature points for tanaka nazarov angle average
     use_spectral::Bool # if true, use spectral representation for spatial dimension
 
     pJFNK::JFNKParameters # parameters for matrix free newton solver
@@ -341,6 +367,9 @@ struct SolverParameters
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
     sum_type::Symbol # :monien, :monieneven, :monienfrac, :unitspace, :expprune, or :sparseir
+    # tanaka nazarov boundary conditions, clenshaw curtis quadrature
+    tn_weights::Vector{Float64} # clenshaw curtis weights, rescaled based on coordinate mapping
+    tn_angles::Vector{Float64} # clenshaw curtis abscissae, mapped from [-1,1] to [0, pi/2]
     # sampling for sparseir quadrature
     # Union type to make it easy to define for other quadrature methods
     matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int}
@@ -398,6 +427,8 @@ struct SolverParameters
             energies,
             pSolver.matsubara_weights,
             pSolver.sum_type,
+            pSolver.tn_weights,
+            pSolver.tn_angles,
             pSolver.matsubara_sampling,
             pSolver.neumann,
             pSolver.dirichlet,
@@ -421,6 +452,7 @@ struct SolverParameters
         function SolverParameters(
             N_grid::Int,
             N_energy::Int,
+            N_angle::Int,
             pJFNK::JFNKParameters,
             discretization::Symbol,
             quadrature::Symbol,
@@ -447,6 +479,7 @@ struct SolverParameters
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
+        N_angle::Int,
         pJFNK::JFNKParameters,
         discretization::Symbol,
         quadrature::Symbol,
@@ -478,6 +511,7 @@ struct SolverParameters
         return SolverParameters(
             N_grid,
             N_energy,
+            N_angle,
             pJFNK,
             energies,
             matsubara_sampling,
@@ -491,6 +525,7 @@ struct SolverParameters
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
+        N_angle::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int},
@@ -504,6 +539,7 @@ struct SolverParameters
         else
             throw(ArgumentError("invalid discretization: $discretization"))
         end
+        tn_weights, tn_angles = _tn_quadrature_setup(N_angle)
         # define operators for ultraspherical spectral method
         if use_spectral
             u = rand(realaxis ? ComplexF64 : Float64, N_grid)
@@ -593,12 +629,15 @@ struct SolverParameters
         return new(
             N_grid,
             N_energy,
+            N_angle,
             use_spectral,
             pJFNK,
             realaxis,
             energies,
             matsubara_weights,
             sum_type,
+            tn_weights,
+            tn_angles,
             matsubara_sampling,
             neumann,
             dirichlet,
