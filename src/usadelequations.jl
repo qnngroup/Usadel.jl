@@ -220,7 +220,7 @@ end
         Z::Float64
     )::Number
 
-Integrand for modified angle-averaged current (not scaled by [G1,G2] commutator
+Integrand for modified angle-averaged current (not scaled by 4 * [G1,G2]
 to simplify evaluation of real/imaginary part).
 Evaluates
 
@@ -315,6 +315,7 @@ across finite-transparency boundary. See also [`tanaka_nazarov_I_avg`](@ref)
 )::Vector{<:Number}
     result = zeros(eltype(theta), 2)
     Iavg =
+        4 *
         tanaka_nazarov_I_avg(theta, chi, kf_ratio, Z, pSolver.tn_weights, pSolver.tn_angles)
     result[1] =
         cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
