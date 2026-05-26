@@ -182,31 +182,29 @@ end
 
 """
     @inline function tanaka_nazarov_I_avg(
-        theta::Vector{<:Number},
-        chi::Vector{<:Number},
+        beta::Number,
         r::Float64,
         Z::Float64,
+        weights::Vector{Float64},
+        angles::Vector{Float64},
     )::Number
 
 Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
-See also [`bc_transparency`](@ref) and [`_int_tn_transparency`](@ref). Note that
-this is not the usual definition of the matrix current ``I`` used in the
-literature, and instead is a real-valued integral that appears in both the
-real and imaginary components of the full Tanaka-Nazarov boundary condition.
+See also [`bc_transparency`](@ref). Note that this is not the usual definition
+of the matrix current ``I`` used in the literature, and instead is a real-valued
+integral that appears in both the real and imaginary components of the full
+Tanaka-Nazarov boundary condition.
 """
 @inline function tanaka_nazarov_I_avg(
-    theta::Vector{<:Number},
-    chi::Vector{<:Number},
+    beta::Number,
     r::Float64,
     Z::Float64,
     weights::Vector{Float64},
     angles::Vector{Float64},
 )::Number
-    beta =
-        cos(theta[1]) * cos(theta[2]) + cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
     s = 0
     for (weight, phi) in zip(weights, angles)
-        s += weight * _tanaka_nazarov_I_avg_integrand(phi, beta, r, Z)
+        s += weight * cos(phi) * _tanaka_nazarov_I_avg_integrand(phi, beta, r, Z)
     end
     # double result since angles are only on [0, pi/2]
     return 2 * s
@@ -220,18 +218,25 @@ end
         Z::Float64
     )::Number
 
-Integrand for modified angle-averaged current (not scaled by 4 * [G1,G2]
-to simplify evaluation of real/imaginary part).
+Integrand for modified angle-averaged current (not scaled by ``[G1,G2]``
+or angle measure ``\\cos(\\phi)d\\phi`` to simplify evaluation and allow
+reuse for the Jacobian calculation for the preconditioner).
 Evaluates
 
 ```math
-\\frac{T(\\phi)}{4+(\\beta - 2)T(\\phi)}
+\\frac{4T(\\phi)}{4+(\\beta - 2)T(\\phi)}
 ```
 
 where
 
 ```math
 T(\\phi) = \\frac{4r\\cos\\phi\\sqrt{1-r^2\\sin^2\\phi}}{4rZ^2+(r\\cos\\phi+sqrt{1-r^2\\sin^2\\phi})^2}
+```
+
+and
+
+```math
+\\beta = 2G_1G_2 + F_1F_2^*+F_1^*F_2 = 2\\cos\\Theta_1\\cos\\Theta_2+2\\cos\\delta\\chi\\sin\\Theta_1\\sin\\Theta_2
 ```
 """
 @inline function _tanaka_nazarov_I_avg_integrand(
@@ -243,7 +248,7 @@ T(\\phi) = \\frac{4r\\cos\\phi\\sqrt{1-r^2\\sin^2\\phi}}{4rZ^2+(r\\cos\\phi+sqrt
     t1 = r * cos(phi)
     t2 = sqrt(1 - r^2 * sin(phi)^2)
     T = 4 * t1 * t2/(4*r*Z^2 + (t1 + t2)^2)
-    return cos(phi) * T/(4 + T * (beta - 2))
+    return 4 * T/(4 + T * (beta - 2))
 end
 
 """
@@ -314,9 +319,9 @@ across finite-transparency boundary. See also [`tanaka_nazarov_I_avg`](@ref)
     pSolver::SolverParameters,
 )::Vector{<:Number}
     result = zeros(eltype(theta), 2)
-    Iavg =
-        4 *
-        tanaka_nazarov_I_avg(theta, chi, kf_ratio, Z, pSolver.tn_weights, pSolver.tn_angles)
+    beta =
+        cos(theta[1]) * cos(theta[2]) + cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
+    Iavg = tanaka_nazarov_I_avg(beta, kf_ratio, Z, pSolver.tn_weights, pSolver.tn_angles)
     result[1] =
         cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
     result[1] = gamma * dtheta[1] - result[1] * Iavg

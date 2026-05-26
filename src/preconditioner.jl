@@ -278,30 +278,30 @@ function jf_approx_diffusion!(
 end
 
 """
-    function _dalpha_int_tn_transparency(alpha::Number)::Number
+    @inline function tanaka_nazarov_dbeta_I_avg(
+        beta::Number,
+        r::Float64,
+        Z::Float64,
+        weights::Vector{Float64},
+        angles::Vector{Float64},
+    )::Number
 
-See also [`_int_tn_transparency`](@ref).
-Analytically computes the quantity:
-``\\partial_{\\alpha}\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+\\alpha}``
-
-Uses closed form in terms of ``\\coth^{-1}`` when ``\\alpha`` is not too large or too small.
-Uses two different Taylor expansions for ``\\alpha \\gg 1`` and ``\\alpha \\ll 1``.
-Accuracy of Taylor expansion doesn't matter since high accuracy of the value is not very important for the preconditioner.
+Computes derivative with respect to ``\\beta`` of modified angle-averaged current
+for Tanaka Nazarov boundary conditions. See [`tanaka_nazarov_I_avg`](@ref).
 """
-function _dalpha_int_tn_transparency(alpha::Number)::Number
-    if (1e-10 < abs(alpha)) & (abs(alpha) < 1e10)
-        return (sqrt(1 + alpha) - (2 + alpha)*acoth(sqrt(1+alpha)))/(1+alpha)^1.5
-    elseif abs(alpha) < 1
-        # taylor expansion for small alpha
-        return (1 - log(4/alpha)) + (1/2) * (-3 + 2 * log(4/alpha)) * alpha -
-               9/16 * (-3 + 2 * log(4/alpha)) * alpha^2 +
-               1/48 * (-89 + 60 * log(4/alpha)) * alpha^3 +
-               5/1536 * (-617 + 420 * log(4/alpha)) * alpha^4
-    else
-        # taylor expansion for large alpha
-        beta = 1/(1 + alpha)
-        return -4/3 * beta^2 - 8/15 * beta^3 - 12/35 * beta^4 - 16/63*beta^5 - 20/99*beta^6
+@inline function tanaka_nazarov_dbeta_I_avg(
+    beta::Number,
+    r::Float64,
+    Z::Float64,
+    weights::Vector{Float64},
+    angles::Vector{Float64},
+)::Number
+    s = 0
+    for (weight, phi) in zip(weights, angles)
+        s -= 0.25 * weight * cos(phi) * (_tanaka_nazarov_I_avg_integrand(phi, beta, r, Z))^2
     end
+    # double result since angles are only on [0, pi/2]
+    return 2 * s
 end
 
 """
@@ -506,14 +506,20 @@ function jf_approx_boundary_conditions!(
                     beta =
                         1-cos(theta[1]) *
                           cos(theta[2])-cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
-                    beta = _limit_beta(beta)
-                    partial_beta = _int_tn_transparency(Z*sqrt(2/(2-beta)))
-                    if Z != 0
-                        partial_beta +=
-                            (2*Z^2/(2-beta)) * _dalpha_int_tn_transparency(2*Z^2/(2-beta))
-                    end
-                    partial_beta /= (_int_tn_transparency(Z) * (2 - beta)^2)
-                    I_avg = tanaka_nazarov_I_avg(theta, chi, Z)
+                    partial_beta = tanaka_nazarov_dbeta_I_avg(
+                        beta,
+                        pStackup.kf_ratio[layer-1],
+                        Z,
+                        pSolver.tn_weights,
+                        pSolver.tn_angles,
+                    )
+                    I_avg = tanaka_nazarov_I_avg(
+                        beta,
+                        pStackup.kf_ratio[layer-1],
+                        Z,
+                        pSolver.tn_weights,
+                        pSolver.tn_angles,
+                    )
                     alpha =
                         cos(theta[2])*sin(theta[1]) -
                         cos(chi[2]-chi[1])*sin(theta[2])*cos(theta[1])

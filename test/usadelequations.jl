@@ -6,7 +6,7 @@ function iavg_integrand(phi, beta, r, Z)
     t1 = r * cos(phi)
     t2 = sqrt(1 - r^2 * sin(phi)^2)
     T = 4 * t1 * t2/(4*r*Z^2 + (t1 + t2)^2)
-    return cos(phi) * T/(4 + T * (beta - 2))
+    return cos(phi) * 4 * T/(4 + T * (beta - 2))
 end
 
 @testset verbose = true "usadelequations" begin
@@ -23,21 +23,14 @@ end
                                 beta =
                                     cos(theta[1]) * cos(theta[2]) +
                                     cos(chi[2] - chi[1]) * sin(theta[1]) * sin(theta[2])
-                                I_numeric = Usadel.tanaka_nazarov_I_avg(
-                                    theta,
-                                    chi,
-                                    r,
-                                    Z,
-                                    weights,
-                                    angles,
+                                I_numeric =
+                                    Usadel.tanaka_nazarov_I_avg(beta, r, Z, weights, angles)
+                                I_quad = quadgk(
+                                    phi -> iavg_integrand(phi, beta, r, Z),
+                                    -pi/2,
+                                    pi/2,
+                                    rtol = 1e-15,
                                 )
-                                I_quad =
-                                    2 .* quadgk(
-                                        phi -> iavg_integrand(phi, beta, r, Z),
-                                        0,
-                                        pi/2,
-                                        rtol = 1e-15,
-                                    )
                                 if !isapprox(I_numeric, I_quad[1]; rtol = 1e-9)
                                     println("Z = ", Z)
                                     println("r = ", r)

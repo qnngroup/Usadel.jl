@@ -50,8 +50,7 @@ function solve_usadel_vortex(
                 error_msg = "did not converge for t = $(t), h = $(h), "
                 error_msg *= "gcr iter = $(gcr_iter[ti, hi]), "
                 error_msg *= "newton err = $(newton_err[ti, hi])"
-                println(error_msg)
-                return u, false, gcr_iter, newton_err
+                error(error_msg)
             end
         end
         converged_list[ti] = converged
