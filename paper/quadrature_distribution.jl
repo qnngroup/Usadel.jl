@@ -6,7 +6,7 @@ function quadrature_distribution(N_energy)
     techniques = [:unitspace; :expprune; :sparseir; :monieneven; :monien; :monienfrac]
     p = plot()
     for (marker, technique) in zip(markers, techniques)
-        pSolver = SolverParameters(4, N_energy, pJFNK, :finitedifference, technique)
+        pSolver = SolverParameters(4, N_energy, 10, pJFNK, :finitedifference, technique)
         plot!(p, 2 * pSolver.energies .- 1, label = "$(technique)", markershape = marker)
     end
     plot!(p, xlabel = L"k", ylabel = L"\omega_k/\pi t")

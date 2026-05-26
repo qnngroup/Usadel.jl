@@ -15,8 +15,9 @@ using LaTeXStrings
 # for approximation of the Matsubara sum.
 N_grid = 16
 N_energy = 10
+N_angle = 10
 pJFNK = JFNKParameters(15, 200)
-pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monien);
+pSolver = SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monien);
 
 # Set up material system. In this example, we will solve for current flowing
 # in-plane with the interface between two superconducting layers with different critical

@@ -178,6 +178,7 @@ struct StackupParameters
         gamma ./= ref_layer.xi
         # calculate Z
         Z = Vector{Float64}(undef, size(layers, 1)-1)
+        kf_ratio = Vector{Float64}(undef, size(layers, 1)-1)
         for (li, layer) in enumerate(layers)
             if li > size(layers, 1) - 1
                 continue
@@ -421,6 +422,7 @@ struct SolverParameters
         return new(
             pSolver.N_grid,
             length(energies),
+            pSolver.N_angle,
             pSolver.use_spectral,
             pSolver.pJFNK,
             true,

@@ -66,9 +66,10 @@ using LinearAlgebra
 # Now, we can set up the solver.
 
 N_grid = 64
-N_energy = 8
+N_energy = 10
+N_angle = 10
 pJFNK = JFNKParameters(20, 100)
-pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac);
+pSolver = SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monien);
 
 # Notice that since we are only modeling a single material, the choice of units means we don't actually
 # need to define a material at all, and since we are using a semi-infinite interval for the radius,

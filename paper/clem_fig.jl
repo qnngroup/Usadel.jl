@@ -9,9 +9,11 @@ function plot_jdep_vs_temp_clem()
     # setting base parameters for solver (copied)
     N_grid = 16
     N_energy = 10
+    N_angle = 10
     pJFNK = JFNKParameters(20, 200)
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
-    bulkSolver = SolverParameters(4, N_energy, pJFNK, :ultraspherical, :monienfrac) # smaller Ngrid for speed
+    pSolver =
+        SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
+    bulkSolver = SolverParameters(4, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac) # smaller Ngrid for speed
 
     # material properties
     tlist = collect(range(0.01, 0.99, 21))

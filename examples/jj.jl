@@ -7,8 +7,9 @@ using LaTeXStrings
 # Basic solver setup
 N_grid = 16
 N_energy = 10
+N_angle = 10
 pJFNK = JFNKParameters(20, 200)
-pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac);
+pSolver = SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monien);
 
 # Set up junciton. We'll use infinite-length contacts for accurate forcing of phase gradient
 s0 = Material(3e28, 1e-6, 30e-9, 12.0)

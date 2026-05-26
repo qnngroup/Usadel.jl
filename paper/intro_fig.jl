@@ -7,7 +7,7 @@ function setup_intro_fig_mkid()
         push!(pStackups, StackupParameters([s1, s2], :inplane))
     end
     pJFNK = JFNKParameters(20, 50)
-    pSolver = SolverParameters(8, 6, pJFNK, :ultraspherical, :monien)
+    pSolver = SolverParameters(8, 6, 10, pJFNK, :ultraspherical, :monien)
     N_color = Int(ceil(length(pStackups) * 1.3))
     p = palette(cgrad(:default), N_color + 3, rev = true)[(end-N_color):(end-2)]
     return pStackups, pSolver, p

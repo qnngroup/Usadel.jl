@@ -326,6 +326,7 @@ end
     discretizations = (:ultraspherical, :finitedifference)
     N_t = 3
     N_q = 11
+    N_angle = 10
     @testset verbose = true "solve-theta-delta" begin
         pStackups = make_stackups()
         for pStackup in pStackups
@@ -360,6 +361,7 @@ end
                         pSolver = SolverParameters(
                             N_grid,
                             N_energy,
+                            N_angle,
                             pJFNK,
                             discretization,
                             quadrature,
