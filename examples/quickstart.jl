@@ -28,8 +28,11 @@ s1_layer = Material(s0.n, s0.rho, 5 * s0.xi, s0.Tc)
 ## normal metal layer
 s2_layer = Material(s0.n, 0.2 * s0.rho, 2 * s0.xi, 0.2 * s0.Tc)
 ## energy barrier between layers, modeling e.g. insulator
-## U_0 (J*m) >> 1e-19 * 1e-9 means a large energy barrier
-U_0 = 0.0#1e-24
+## in this case, we assume a perfect interface (no barrier)
+## and only consider Andreev reflections at the interface or
+## reflection due to Fermi velocity mismatch (which is zero in this
+## case because the Fermi velocity of the two layers is the same)
+U_0 = 0.0
 pStackup = StackupParameters([s1_layer, s2_layer], [U_0], :inplane);
 
 # Now we can solve over a variety of values of ``q``, the superfluid momentum.

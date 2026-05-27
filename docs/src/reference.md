@@ -30,7 +30,7 @@ JFNKParameters(::Int, ::Int)
 JFNKParameters(::Int)
 SolverParameters
 SolverParameters(::SolverParameters, ::Vector{Float64})
-SolverParameters(::Int, ::Int, ::JFNKParameters, ::Symbol, ::Symbol)
+SolverParameters(::Int, ::Int, ::Int, ::JFNKParameters, ::Symbol, ::Symbol)
 ```
 
 ### Solver methods
