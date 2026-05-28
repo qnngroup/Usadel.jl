@@ -313,12 +313,17 @@ end
     )::Tuple{Vector{Float64}, Vector{Float64}}
 
 Set up quadrature rule for performing angular average in Tanaka Nazarov boundary condition.
-Map Clenshaw Curtis quadrature interval [-1,1] to [0, pi/2] and scale weights accordingly.
+Since integrand is symmetric with respect to ``\\phi = 0``, we can construct a quadrature
+rule for twice as many points and only use half of them to get higher accuracy.
+Map half of Gauss-Legendre quadrature interval ``[0,1]`` to ``[0, pi/2]`` and
+scale weights accordingly.
 """
 function _tn_quadrature_setup(N_angle::Int)::Tuple{Vector{Float64},Vector{Float64}}
-    tn_angles, tn_weights = clenshaw_curtis(N_angle, :interior)
-    tn_weights *= (pi / 4)
-    tn_angles = (tn_angles .+ 1) * (pi/4)
+    x, w = gausslegendre(2 * N_angle + 1)
+    tn_angles = x[(N_angle+1):end] * (pi / 2)
+    tn_weights = w[(N_angle+1):end] * (pi / 2)
+    # divide center weight by 2
+    tn_weights[1] /= 2
     return tn_weights, tn_angles
 end
 

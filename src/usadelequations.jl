@@ -218,9 +218,15 @@ end
         Z::Float64
     )::Number
 
-Integrand for modified angle-averaged current (not scaled by ``[G1,G2]``
-or angle measure ``\\cos(\\phi)d\\phi`` to simplify evaluation and allow
-reuse for the Jacobian calculation for the preconditioner).
+Integrand for modified angle-averaged current
+(does not include angle measure ``\\cos\\phi d\\phi``).
+To simplify evaluation and allow reuse for Jacobian calculation
+for the preconditioner, the current ``I`` is redefined here to ``\\tilde I``:
+
+```math
+I = \\frac{1}{2}[G_1,G_2]\\tilde I
+```
+
 Evaluates
 
 ```math
@@ -249,6 +255,26 @@ and
     t2 = sqrt(1 - r^2 * sin(phi)^2)
     T = 4 * t1 * t2/(4*r*Z^2 + (t1 + t2)^2)
     return 4 * T/(4 + T * (beta - 2))
+end
+
+"""
+    @inline function _tanaka_nazarov_beta(
+        theta::Vector{<:Number},
+        chi::Vector{<:Number},
+    )::Number
+
+Evaluate ``\\beta``
+
+```math
+\\beta = 2G_1G_2 + F_1F_2^*+F_1^*F_2 = 2\\cos\\Theta_1\\cos\\Theta_2+2\\cos\\delta\\chi\\sin\\Theta_1\\sin\\Theta_2
+```
+"""
+@inline function _tanaka_nazarov_beta(
+    theta::Vector{<:Number},
+    chi::Vector{<:Number},
+)::Number
+    return 2 * cos(theta[1]) * cos(theta[2]) +
+           2 * cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
 end
 
 """
@@ -319,12 +345,11 @@ across finite-transparency boundary. See also [`tanaka_nazarov_I_avg`](@ref)
     pSolver::SolverParameters,
 )::Vector{<:Number}
     result = zeros(eltype(theta), 2)
-    beta =
-        cos(theta[1]) * cos(theta[2]) + cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
+    beta = _tanaka_nazarov_beta(theta, chi)
     Iavg = tanaka_nazarov_I_avg(beta, kf_ratio, Z, pSolver.tn_weights, pSolver.tn_angles)
     result[1] =
-        cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
-    result[1] = gamma * dtheta[1] - result[1] * Iavg
+        cos(theta[2]) * sin(theta[1]) - cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1])
+    result[1] = gamma * dtheta[1] + result[1] * Iavg
     result[2] =
         gamma * sin(theta[1]) * dchi[1] - sin(chi[2] - chi[1]) * sin(theta[2]) * Iavg
     return result

@@ -22,6 +22,7 @@ using ProgressMeter
 using FFTW
 using LinearAlgebra
 using SparseArrays
+using FastGaussQuadrature
 using Trapz
 using Polynomials
 using SparseIR
