@@ -21,7 +21,7 @@ pStackup = StackupParameters([s1, s1], [U_0], :normal);
 
 # Set up sweep conditions. We'll use a non-uniform sweep in ``q``
 # to illustrate the depairing current of the junction.
-qlist = 0.474 * (1 .- 0.1 .^ range(0, 4, 51))
+qlist = 0.457 * (1 .- 0.1 .^ range(0, 4, 51))
 tlist = [0.1];
 
 # Run solver
