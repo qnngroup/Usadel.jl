@@ -1,22 +1,24 @@
 function setup_intro_fig_mkid()
     s0 = Material(6.5e28, 4.0e-6, 30e-9, 10.0)
     s1 = Material(s0.n, s0.rho, 5 * s0.xi, s0.Tc)
-    pStackups = [StackupParameters(s1, :inplane)]
-    for t2 in (0.1, 0.3, 1, 3)
-        s2 = Material(1.0 * s0.n, 0.1 * s0.rho, t2 * s0.xi, 0.1 * s0.Tc)
-        push!(pStackups, StackupParameters([s1, s2], :inplane))
+    pStackups = [StackupParameters(s0, :inplane)]
+    U_0 = 2.4e-28
+    for t2 in (0.1, 0.3, 1)
+        s2 = Material(1.0 * s0.n, 0.1 * s0.rho, t2 * s0.xi, 0.2 * s0.Tc)
+        push!(pStackups, StackupParameters([s1, s2], [U_0], :inplane))
     end
     pJFNK = JFNKParameters(20, 50)
-    pSolver = SolverParameters(8, 6, 10, pJFNK, :ultraspherical, :monien)
+    pSolver = SolverParameters(16, 10, 10, pJFNK, :ultraspherical, :monien)
     N_color = Int(ceil(length(pStackups) * 1.3))
     p = palette(cgrad(:default), N_color + 3, rev = true)[(end-N_color):(end-2)]
-    return pStackups, pSolver, p
+    tlist = [0.1]
+    return pStackups, pSolver, tlist, p
 end
 
-function intro_fig_mkid_jq(p)
-    pStackups, pSolver, palette = setup_intro_fig_mkid()
+function intro_fig_mkid_jq()
+    p = plot()
+    pStackups, pSolver, tlist, palette = setup_intro_fig_mkid()
     plot!(p, palette = palette)
-    tlist = [0.2]
     qlist = collect(range(0.0, 1.0, 51))
     progress = Progress(length(pStackups); dt = 0.1, showspeed = true)
     for (istack, pStackup) in enumerate(pStackups)
@@ -53,7 +55,7 @@ function intro_fig_mkid_jq(p)
 end
 
 function intro_fig_mkid_gap(p)
-    pStackups, pSolver, colors = setup_intro_fig_mkid()
+    pStackups, pSolver, tlist, colors = setup_intro_fig_mkid()
     qlist = collect(range(0.0, 0.1, 5))
     # create new palette
     new_palette = Vector{RGBA{Float64}}()
@@ -65,7 +67,6 @@ function intro_fig_mkid_gap(p)
         end
     end
     plot!(p, palette = new_palette)
-    tlist = [0.1]
     progress = Progress(length(pStackups); dt = 0.1, showspeed = true)
     for (istack, pStackup) in enumerate(pStackups)
         pSolverReAx = SolverParameters(pSolver, collect(range(0.001, 2, 51)))
@@ -124,16 +125,15 @@ end
 function intro_fig_mkid_gap_vs_j(p)
     # plot energy gap vs bias current for different thicknesses of SS' layer
     # goes from plain S to SS' with thick S'
-    pStackups, pSolver, palette = setup_intro_fig_mkid()
+    pStackups, pSolver, tlist, palette = setup_intro_fig_mkid()
     plot!(p, palette = palette)
     N_q = 30
     qdep = 1.0
-    tlist = [0.1]
     last_gap = 1.8
     progress = Progress(length(pStackups); dt = 0.1, showspeed = true)
     for (istack, pStackup) in enumerate(pStackups)
         pSolverReAx =
-            SolverParameters(pSolver, collect(range(0.001 * last_gap, last_gap, 50)))
+            SolverParameters(pSolver, collect(range(0.001 * last_gap, last_gap, 80)))
         # first solve over qlist so we can get the depairing current
         qlist = collect(range(0, 1.1 * qdep, N_q))
         uhat, _, _, _, _, _ =
@@ -144,7 +144,7 @@ function intro_fig_mkid_gap_vs_j(p)
         # update depairing momentum
         qdep = qlist[depairing_index]
         # now solve up to depairing momentum with coarse qlist to get the gapless current
-        qlist = collect(range(0, qdep, div(N_q, 2)))
+        qlist = collect(range(0, qdep, N_q))
         local dos, gap
         q_gapless = qdep
         s_theta = Usadel.slice_theta(pSolverReAx, pStackup)
@@ -225,7 +225,7 @@ end
 
 function intro_fig()
     println("plotting DOS for different stackups")
-    pStackups, _, colors = setup_intro_fig_mkid()
+    pStackups, _, _, colors = setup_intro_fig_mkid()
     pa = plot()
     intro_fig_mkid_gap(pa)
     plot!(pa, legend = false)
@@ -239,13 +239,13 @@ function intro_fig()
         xminorticks = 2,
         yminorticks = 5,
     )
-    quiver!(pa, [2.9], [0.90], quiver = ([1.6], [0.0]), color = :black)
+    quiver!(pa, [0.8], [0.40], quiver = ([0.0], [-0.2]), color = :black)
     annotate!(
         pa,
-        4.7,
-        0.82,
+        1.2,
+        0.15,
         text(
-            L"j\downarrow",
+            L"j\uparrow",
             pointsize = 7,
             halign = :left,
             valign = :bottom,
@@ -255,7 +255,7 @@ function intro_fig()
     )
     plot!(
         pa,
-        Shape([(3.5, 0.03), (5.8, 0.03), (5.8, 0.73), (3.5, 0.73)]),
+        Shape([(3.5, 0.1), (5.8, 0.1), (5.8, 0.73), (3.5, 0.73)]),
         fillcolor = :white,
         linewidth = 0.5,
     )
