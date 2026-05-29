@@ -6,13 +6,14 @@ const hbar = 1.054571817e-34 # J*s
 const e = 1.602e-19 # C
 const me = 9.1093e-31 # kg
 
-salvoni_tc = 5.4
-salvoni_rho = 270 * 9e-9
+mosi_tc = 5.4
+mosi_rho = 270 * 9e-9 # Ohm * m
 # D = 0.8 cm^2/s = 8e-5 m^2/s
 # n = 1/(2*rho*e^2*D)
-salvoni_jc0 = 31.26
-salvoni_n = ((hbar^2 * (3 * pi)^(2/3))/(3*me*e^2*salvoni_rho*8e-5))^3
-salvoni_t = [
+mosi_jc0 = 31.26
+mosi_D = 8e-5 # m^2/s
+mosi_n = ((hbar^2 * (3 * pi)^(2/3))/(3*me*e^2*mosi_rho*mosi_D))^3
+mosi_t = [
     0.013682801714155342,
     0.3078677362573419,
     0.5131128937622365,
@@ -30,7 +31,7 @@ salvoni_t = [
     5.527936137738742,
     6.013682801714155,
 ]
-salvoni_j = [
+mosi_j = [
     31.262625394676636,
     31.010099390966285,
     31.060605978870893,

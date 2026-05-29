@@ -16,55 +16,57 @@ function plot_jdep_vs_temp_clem()
     bulkSolver = SolverParameters(4, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac) # smaller Ngrid for speed
 
     # material properties
-    tlist = collect(range(0.01, 0.99, 21))
-    # model infinite-length contacts for JJ
-    s_layer = Material(salvoni_n, salvoni_rho, Inf, salvoni_tc)
-    s_bulk = Material(salvoni_n, salvoni_rho, s_layer.xi, salvoni_tc)
+    tlist = collect(range(0.05, 0.99, 21))
+    # MoSi for Salvoni
+    s_mosi = Material(mosi_n, mosi_rho, 10e-9, mosi_tc)
+    # NbN for Clem: model infinite-length contacts for JJ
+    s_nbn = Material(nbn_n, nbn_rho, Inf, nbn_Tc)
 
-    #creating stackups for the current
-    U_0 = 0.0
-
-    pStackup = StackupParameters([s_layer, s_layer], [U_0], :normal)
-    bulkStackup = StackupParameters(s_bulk, :inplane)
+    # create stackups
+    U_0 = 8e-28 # 5 eV * nm
+    jjStackup = StackupParameters([s_nbn, s_nbn], [U_0], :normal)
+    bulkStackup = StackupParameters(s_mosi, :inplane)
 
     jc_jj = zeros(length(tlist))
     # first figure out rough depairing momentum at low temperature.
-    qlist = collect(range(0, 1.2, 21))
+    qlist = collect(range(0, 0.4, 101))
     # actual solve step
     uhat, _, _, _, _, _ = solve_usadel_matsubara(
         [tlist[1]],
         qlist,
         10,
         pSolver,
-        pStackup,
+        jjStackup,
         false;
         allow_unconverged = true,
         suppress_warning = true,
     )
-    j_jj = Usadel.calculate_current(uhat, [tlist[1]], qlist, pSolver, pStackup)[1, :]
-    # plot_jdphi!(jphi, uhat, [t], qlist, pSolver, pStackup)
+    j_jj = Usadel.calculate_current(uhat, [tlist[1]], qlist, pSolver, jjStackup)[1, :]
+    # plot_jdphi!(jphi, uhat, [t], qlist, pSolver, jjStackup)
     qdep_last = qlist[min(argmax(j_jj) + 1, length(j_jj))]
     # jphi = plot()
     # Loop over all temperatures manually since solver will not converge when we attempt to go past depairing current.
     for (ti, t) in enumerate(tlist)
         # concentrate values near expected depairing current so we get a better estimate
-        qlist = qdep_last * (1 .- 0.1 .^ range(0, 5, 21))
+        qlist = qdep_last * (1 .- 0.1 .^ range(0, 4, 21))
         # actual solve step
         uhat, _, _, _, _, _ = solve_usadel_matsubara(
             [t],
             qlist,
             10,
             pSolver,
-            pStackup,
+            jjStackup,
             false;
             allow_unconverged = true,
             suppress_warning = true,
         )
-        j_jj = Usadel.calculate_current(uhat, [t], qlist, pSolver, pStackup)[1, :]
-        # plot_jdphi!(jphi, uhat, [t], qlist, pSolver, pStackup)
+        j_jj = Usadel.calculate_current(uhat, [t], qlist, pSolver, jjStackup)[1, :]
+        # plot_jdphi!(jphi, uhat, [t], qlist, pSolver, jjStackup)
         qdep_last = qlist[argmax(j_jj)]
         jc_jj[ti] = maximum(j_jj)
-        println("t = $t, j_dep = $(jc_jj[ti]), q_dep = $(qdep_last)")
+        println(
+            "t = $t, j_dep = $(jc_jj[ti]), q_dep = $(qdep_last) ($(argmax(j_jj))/$(length(qlist)))",
+        )
     end
     jc_jj ./= jc_jj[1]
 
@@ -80,9 +82,9 @@ function plot_jdep_vs_temp_clem()
         (sqrt.(1 .- 2 * e_clem .+ 9 * e_clem .^ 2) .- 1 .+ e_clem) ./ (4 * e_clem)
     sin_phi_clem = sin.(acos.(cos_phi_clem))
     g_clem = (1 .- e_clem .* (1 .- cos_phi_clem)) .* sin_phi_clem
-    jc_clem_ab = jc_ab .* g_clem
+    jc_clem = jc_ab .* g_clem
     # normalize
-    jc_clem_ab ./= jc_clem_ab[1]
+    jc_clem ./= jc_clem[1]
     # Generate the bulk current using the bulkStackup.
     qlist = collect(range(0, 1.0, 101))
     u_bulk, qtilde_bulk, converged, q_steps, gcr_iter, newton_err =
@@ -99,8 +101,8 @@ function plot_jdep_vs_temp_clem()
     colors = (palette(:Oranges), palette(:Blues), palette(:Purples))
     plot!(
         jd_vs_t,
-        salvoni_t/salvoni_tc,
-        salvoni_j/salvoni_jc0,
+        mosi_t/mosi_tc,
+        mosi_j/mosi_jc0,
         shape = [:utriangle],
         markersize = 3,
         seriestype = :scatter,
@@ -109,8 +111,8 @@ function plot_jdep_vs_temp_clem()
     )
     plot!(
         jd_vs_t,
-        clem_t,
-        clem_j .^ (3/2),
+        nbn_t,
+        nbn_j .^ (3/2),
         shape = [:circle],
         markersize = 3,
         seriestype = :scatter,
@@ -145,7 +147,7 @@ function plot_jdep_vs_temp_clem()
     plot!(
         jd_vs_t,
         tlist_dense,
-        jc_clem_ab,
+        jc_clem,
         label = "Clem",
         color = colors[1][7],
         linestyle = :solid,

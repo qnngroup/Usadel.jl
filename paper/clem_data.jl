@@ -1,6 +1,14 @@
+const e = 1.602e-19 # C
+const me = 9.1093e-31 # kg
+# NbN data
+nbn_rho = 2.3e-6 # Ohm * m
+nbn_D = 4.8e-5 # m^2/s
+nbn_Tc = 9.5 # K
+nbn_n = ((hbar^2 * (3 * pi)^(2/3))/(3*me*e^2*nbn_rho*nbn_D))^3
+
 # from Clem, et. al. PRB 1987 (10.1103/PhysRevB.35.6637)
 # extracted from Clem paper's plot
-clem_t = [
+nbn_t = [
     0.12446351931330471,
     0.1313304721030043,
     0.17682403433476396,
@@ -42,7 +50,7 @@ clem_t = [
     1.0000000000000002,
     1.001716738197425,
 ]
-clem_j = [
+nbn_j = [
     0.9957983193277311,
     0.9873949579831933,
     0.9831932773109244,
