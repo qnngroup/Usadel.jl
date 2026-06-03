@@ -60,6 +60,7 @@ The [scratchwork/](scratchwork/) project directory already has this configured, 
 # Licensing
 Usadel.jl is licensed under GPLv3, and uses the following libraries:
 - Monien quadrature implementation is a derivative work of [Pari/GP](https://pari.math.u-bordeaux.fr), which is licensed under GPLv2.
+- [FastGaussQuadrature.jl](https://juliaapproximation.github.io/FastGaussQuadrature.jl/stable/), licensed under MIT
 - [FFTW.jl](https://juliamath.github.io/FFTW.jl/stable/), julia bindings licensed under MIT, [FFTW](https://www.fftw.org/) library licensed under GPLv2
 - [Polynomials.jl](https://juliamath.github.io/Polynomials.jl/stable/), licensed under MIT
 - [ProgressMeter.jl](https://github.com/timholy/ProgressMeter.jl), licensed under MIT
