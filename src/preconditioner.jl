@@ -278,30 +278,32 @@ function jf_approx_diffusion!(
 end
 
 """
-    function _dalpha_int_tn_transparency(alpha::Number)::Number
+    @inline function tanaka_nazarov_dbeta_I_avg(
+        beta::Number,
+        r::Float64,
+        Z::Float64,
+        weights::Vector{Float64},
+        angles::Vector{Float64},
+    )::Number
 
-See also [`_int_tn_transparency`](@ref).
-Analytically computes the quantity:
-``\\partial_{\\alpha}\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+\\alpha}``
-
-Uses closed form in terms of ``\\coth^{-1}`` when ``\\alpha`` is not too large or too small.
-Uses two different Taylor expansions for ``\\alpha \\gg 1`` and ``\\alpha \\ll 1``.
-Accuracy of Taylor expansion doesn't matter since high accuracy of the value is not very important for the preconditioner.
+Computes derivative with respect to ``\\beta`` of modified angle-averaged current
+for Tanaka Nazarov boundary conditions. See [`tanaka_nazarov_I_avg`](@ref).
 """
-function _dalpha_int_tn_transparency(alpha::Number)::Number
-    if (1e-10 < abs(alpha)) & (abs(alpha) < 1e10)
-        return (sqrt(1 + alpha) - (2 + alpha)*acoth(sqrt(1+alpha)))/(1+alpha)^1.5
-    elseif abs(alpha) < 1
-        # taylor expansion for small alpha
-        return (1 - log(4/alpha)) + (1/2) * (-3 + 2 * log(4/alpha)) * alpha -
-               9/16 * (-3 + 2 * log(4/alpha)) * alpha^2 +
-               1/48 * (-89 + 60 * log(4/alpha)) * alpha^3 +
-               5/1536 * (-617 + 420 * log(4/alpha)) * alpha^4
-    else
-        # taylor expansion for large alpha
-        beta = 1/(1 + alpha)
-        return -4/3 * beta^2 - 8/15 * beta^3 - 12/35 * beta^4 - 16/63*beta^5 - 20/99*beta^6
+@inline function tanaka_nazarov_dbeta_I_avg(
+    beta::Number,
+    r::Float64,
+    Z::Float64,
+    weights::Vector{Float64},
+    angles::Vector{Float64},
+)::Number
+    s = 0
+    for (weight, phi) in zip(weights, angles)
+        # divide by 4, since numerator of _tanaka_nazarov_I_avg_integrand is 4*T, so if we square
+        # it, we get an extra factor of 4 that shouldn't appear in the derviative
+        s -= 0.25 * weight * cos(phi) * (_tanaka_nazarov_I_avg_integrand(phi, beta, r, Z))^2
     end
+    # double result since angles are only on [0, pi/2]
+    return 2 * s
 end
 
 """
@@ -495,28 +497,7 @@ function jf_approx_boundary_conditions!(
                 end
                 if layer > 1
                     theta, dtheta, chi, dchi = theta_left, dtheta_left, chi_left, dchi_left
-                    gamma =
-                        pStackup.Nr[layer-1] *
-                        pStackup.Dr[layer-1] *
-                        pStackup.gamma[layer-1] / 2
-                    gamma_cond = (gamma != 0) ? 1/sqrt(gamma) : 1
-                    Z = pStackup.Z[layer-1]
-                    s_theta_layer_left =
-                        s_theta_energy[slice_greens_func_layer(pSolver, layer - 1)]
-                    beta =
-                        1-cos(theta[1]) *
-                          cos(theta[2])-cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
-                    beta = _limit_beta(beta)
-                    partial_beta = _int_tn_transparency(Z*sqrt(2/(2-beta)))
-                    if Z != 0
-                        partial_beta +=
-                            (2*Z^2/(2-beta)) * _dalpha_int_tn_transparency(2*Z^2/(2-beta))
-                    end
-                    partial_beta /= (_int_tn_transparency(Z) * (2 - beta)^2)
-                    I_avg = tanaka_nazarov_I_avg(theta, chi, Z)
-                    alpha =
-                        cos(theta[2])*sin(theta[1]) -
-                        cos(chi[2]-chi[1])*sin(theta[2])*cos(theta[1])
+                    # handle 
                     if isinf(pStackup.l[layer-1])
                         if layer-1 == 1
                             neumann_left = -2 * pSolver.neumann[1]
@@ -530,6 +511,52 @@ function jf_approx_boundary_conditions!(
                         dirichlet_left = pSolver.dirichlet[2]
                     end
                     dirichlet_right = pSolver.dirichlet[1]
+                    # physical parameters
+                    gamma = pStackup.gamma[layer-1]
+                    gamma_cond = (gamma != 0) ? 1/sqrt(gamma) : 1
+                    Z = pStackup.Z[layer-1]
+                    s_theta_layer_left =
+                        s_theta_energy[slice_greens_func_layer(pSolver, layer - 1)]
+                    # "convenience" variables
+                    beta = _tanaka_nazarov_beta(theta, chi)
+                    alpha =
+                        cos(theta[2])*sin(theta[1]) -
+                        cos(chi[2]-chi[1])*sin(theta[2])*cos(theta[1])
+                    I_avg = tanaka_nazarov_I_avg(
+                        beta,
+                        pStackup.kf_ratio[layer-1],
+                        Z,
+                        pSolver.tn_weights,
+                        pSolver.tn_angles,
+                    )
+                    # compute partials
+                    partial_beta_I_avg = tanaka_nazarov_dbeta_I_avg(
+                        beta,
+                        pStackup.kf_ratio[layer-1],
+                        Z,
+                        pSolver.tn_weights,
+                        pSolver.tn_angles,
+                    )
+                    partial_theta_1_beta =
+                        2 * cos(chi[2] - chi[1]) * cos(theta[1]) * sin(theta[2]) -
+                        2 * sin(theta[1]) * cos(theta[2])
+                    partial_theta_2_beta =
+                        2 * cos(chi[2] - chi[1]) * sin(theta[1]) * cos(theta[2]) -
+                        2 * cos(theta[1]) * sin(theta[2])
+                    partial_chi_1_beta =
+                        2 * sin(chi[2] - chi[1]) * sin(theta[1]) * sin(theta[2])
+                    partial_chi_2_beta =
+                        -2 * sin(chi[2] - chi[1]) * sin(theta[1]) * sin(theta[2])
+                    partial_theta_1_alpha =
+                        cos(theta[2])*cos(theta[1]) +
+                        cos(chi[2] - chi[1]) * sin(theta[2]) * sin(theta[1])
+                    partial_theta_2_alpha =
+                        -sin(theta[2])*sin(theta[1]) -
+                        cos(chi[2] - chi[1]) * cos(theta[2]) * cos(theta[1])
+                    partial_chi_1_alpha =
+                        -sin(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1])
+                    partial_chi_2_alpha =
+                        sin(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1])
                     # enforce transparency on left interface
                     bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
                     # F[theta]nu_theta_1
@@ -537,17 +564,8 @@ function jf_approx_boundary_conditions!(
                         (
                             gamma * neumann_left +
                             (
-                                partial_beta *
-                                alpha *
-                                (
-                                    cos(chi[2] - chi[1]) * cos(theta[1]) * sin(theta[2]) -
-                                    sin(theta[1])*cos(theta[2])
-                                ) +
-                                I_avg * (
-                                    cos(chi[2] - chi[1]) *
-                                    sin(theta[1]) *
-                                    sin(theta[2])+cos(theta[1]) * cos(theta[2])
-                                )
+                                alpha * partial_beta_I_avg * partial_theta_1_beta +
+                                I_avg * partial_theta_1_alpha
                             ) * dirichlet_left
                         ) *
                         Emag *
@@ -555,17 +573,8 @@ function jf_approx_boundary_conditions!(
                     # F[theta]nu_theta_2
                     Jf[s_theta_layer[bc_idx], s_theta_layer] =
                         (
-                            partial_beta *
-                            alpha *
-                            (
-                                cos(chi[2]-chi[1])*sin(
-                                    theta[1],
-                                )*cos(theta[2])-cos(theta[1])*sin(theta[2])
-                            ) -
-                            I_avg * (
-                                cos(chi[2] - chi[1]) * cos(theta[2]) * cos(theta[1]) +
-                                sin(theta[2]) * sin(theta[1])
-                            )
+                            alpha * partial_beta_I_avg * partial_theta_2_beta +
+                            I_avg * partial_theta_2_alpha
                         ) *
                         dirichlet_right *
                         Emag *
@@ -576,31 +585,17 @@ function jf_approx_boundary_conditions!(
                         # F[theta]nu_chi_1
                         Jf[s_theta_layer[bc_idx], s_chi_layer_left] =
                             (
-                                partial_beta *
-                                alpha *
-                                sin(chi[2]-chi[1]) *
-                                sin(theta[1]) *
-                                sin(theta[2]) -
-                                I_avg *
-                                sin(chi[2] - chi[1]) *
-                                sin(theta[2]) *
-                                cos(theta[1])
+                                alpha * partial_beta_I_avg * partial_chi_1_beta +
+                                I_avg * partial_chi_1_alpha
                             ) *
                             dirichlet_left *
                             Emag *
                             gamma_cond
                         # F[theta]nu_chi_2
                         Jf[s_theta_layer[bc_idx], s_chi_layer] =
-                            -(
-                                partial_beta *
-                                alpha *
-                                sin(chi[2]-chi[1]) *
-                                sin(theta[1]) *
-                                sin(theta[2]) -
-                                I_avg *
-                                sin(chi[2] - chi[1]) *
-                                sin(theta[2]) *
-                                cos(theta[1])
+                            (
+                                alpha * partial_beta_I_avg * partial_chi_2_beta +
+                                I_avg * partial_chi_2_alpha
                             ) *
                             dirichlet_right *
                             Emag *
@@ -610,13 +605,10 @@ function jf_approx_boundary_conditions!(
                         Jf[s_chi_layer[bc_idx], s_theta_layer_left] =
                             (
                                 gamma * cos(theta[1]) * dchi[1] -
-                                partial_beta *
                                 sin(chi[2] - chi[1]) *
                                 sin(theta[2]) *
-                                (
-                                    cos(chi[2] - chi[1]) * cos(theta[1]) * sin(theta[2]) -
-                                    sin(theta[1])*cos(theta[2])
-                                )
+                                partial_beta_I_avg *
+                                partial_theta_1_beta
                             ) *
                             dirichlet_left *
                             Emag *
@@ -624,14 +616,11 @@ function jf_approx_boundary_conditions!(
                         # F[chi]nu_theta_2
                         Jf[s_chi_layer[bc_idx], s_theta_layer] =
                             (
-                                -partial_beta *
-                                sin(chi[2] - chi[1]) *
+                                -sin(chi[2] - chi[1]) *
                                 sin(theta[2]) *
-                                (
-                                    cos(chi[2]-chi[1])*sin(
-                                        theta[1],
-                                    )*cos(theta[2])-cos(theta[1])*sin(theta[2])
-                                ) - I_avg*sin(chi[2]-chi[1])*cos(theta[2])
+                                partial_beta_I_avg *
+                                partial_theta_2_beta -
+                                I_avg * sin(chi[2]-chi[1]) * cos(theta[2])
                             ) *
                             dirichlet_right *
                             Emag *
@@ -641,12 +630,10 @@ function jf_approx_boundary_conditions!(
                             (
                                 gamma * sin(theta[1]) * neumann_left +
                                 (
-                                    -partial_beta *
-                                    sin(chi[2]-chi[1]) *
+                                    -sin(chi[2]-chi[1]) *
                                     sin(theta[2]) *
-                                    sin(chi[2]-chi[1]) *
-                                    sin(theta[1]) *
-                                    sin(theta[2]) +
+                                    partial_beta_I_avg *
+                                    partial_chi_1_beta +
                                     I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
                                 ) * dirichlet_left
                             ) *
@@ -655,12 +642,11 @@ function jf_approx_boundary_conditions!(
                         # F[chi]nu_chi_2
                         Jf[s_chi_layer[bc_idx], s_chi_layer] =
                             (
-                                partial_beta *
-                                sin(chi[2]-chi[1]) *
+                                -sin(chi[2]-chi[1]) *
                                 sin(theta[2]) *
-                                sin(chi[2]-chi[1]) *
-                                sin(theta[1]) *
-                                sin(theta[2]) - I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
+                                partial_beta_I_avg *
+                                partial_chi_2_beta -
+                                I_avg * cos(chi[2]-chi[1]) * sin(theta[2])
                             ) *
                             dirichlet_right *
                             Emag *

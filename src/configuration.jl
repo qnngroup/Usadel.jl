@@ -73,8 +73,10 @@ all units normalized to ``\\xi``, ``D``, ``T_c`` of layer with highest ``T_c``.
   - `Nr::Vector{Float64}` - dimensionless ratio of single-spin electron DOS ``N`` at fermi level in normal state for each layer
   - `Tr::Vector{Float64}` - dimensionless ratio of critical temperatures ``T_c`` for each layer
   - `layers::Vector{Material}` - each `Material`
-  - `gamma::Vector{Float64}` - unitless boundary transparency for each interface
-  - `Z::Vector{Float64}` - [Blonder-Tinkham-Klapwijk](https://doi.org/10.1103/PhysRevB.25.4515) parameter for transparency of each interface
+  - `gamma::Vector{Float64}` - unitless boundary transparency for each interface, equal to ``8\\pi\\sigma\\mathcal{R}_q/k_{F}^2``.
+  - `Z::Vector{Float64}` - [Blonder-Tinkham-Klapwijk](https://doi.org/10.1103/PhysRevB.25.4515) parameter characterizing height of energy barrier between layers.
+  - `kf_ratio::Vector{Float64}` - ratio of ``k_F`` between layers, at most unity.
+    Normalized to mean Fermi velocity on either side of interface.
   - `is_N::Vector{Bool}` - whether or not each layer is a normal metal (``T_c = 0``)
   - `num_N::Int` - number of N layers
   - `num_S::Int` - number of S layers
@@ -83,14 +85,15 @@ all units normalized to ``\\xi``, ``D``, ``T_c`` of layer with highest ``T_c``.
 """
 struct StackupParameters
     # all units normalized to xi, Tc of layer with highest Tc
-    l::Vector{Float64} # dimensionless thickness of layers (in xi)
-    l_tot::Float64 # total thickness of all layers (in xi)
-    Dr::Vector{Float64} # dimensionless ratio of diffusivity for each layer
-    Nr::Vector{Float64} # dimensionless ratio of single-spin electron DOS at fermi level in normal state for each layer
-    Tr::Vector{Float64} # dimensionless ratio of critical temperatures for each layer
+    l::Vector{Float64}
+    l_tot::Float64
+    Dr::Vector{Float64}
+    Nr::Vector{Float64}
+    Tr::Vector{Float64}
     layers::Vector{Material}
-    gamma::Vector{Float64} # For Tanaka-Nazarov: L/xi * R_d / R_b
-    Z::Vector{Float64} # Blonder-Tinkham-Klapwijk parameter for transparency of NS interface
+    gamma::Vector{Float64}
+    Z::Vector{Float64}
+    kf_ratio::Vector{Float64}
     is_N::Vector{Bool}
     num_N::Int
     num_S::Int
@@ -106,33 +109,41 @@ struct StackupParameters
     `::Material` `layer`.
     """
     function StackupParameters(layer::Material, jdir::Symbol)
-        return StackupParameters([layer], [0.0], [0.0], jdir)
+        return StackupParameters([layer], [0.0], jdir)
     end
 
     @doc """
         function StackupParameters(
             layers::Vector{Material},
-            gamma::Vector{Float64},
-            Z::Vector{Float64},
+            jdir::Symbol,
+        )::StackupParameters
+
+    Creates a new instance with materials in `layers` vector with zero interfacial
+    energy barrier (corresponding to `U_0 = 0`).
+
+    `jdir` sets the direction of current flow relative to the interfaces between
+    layers, either `:inplane` (for a bilayer) or `:normal` (for a junction).
+    """
+    function StackupParameters(layers::Vector{Material}, jdir::Symbol)
+        return StackupParameters(layers, repeat([0.0], size(layers, 1)), jdir)
+    end
+
+    @doc """
+        function StackupParameters(
+            layers::Vector{Material},
+            U_0::Vector{Float64},
             jdir::Symbol,
         )::StackupParameters
 
     Creates a new instance with materials in `layers` vector with interfacial
-    transparency specified by `gamma` vector. `gamma = 0` is a perfectly
-    transparent boundary, and as `gamma` approaches infinity, the boundary
-    becomes more insulating (weakend proximity effect). Uses `Z` to control
-    effect of boundary anisotropy (`Z` and `gamma` should change together:
-    small `Z` corresponds to high transparency, and large `Z` corresponds to
-    tunneling limit). `jdir` sets the direction of current flow relative
-    to the interfaces between layers, either `:inplane` (for a bilayer) or
-    `:normal` (for a junction).
+    energy barrier(s) specified by the `U_0` vector. `U_0` is in units of J*m
+    and is the product of the potential barrier height and thickness.
+    For a perfect interface, set `U_0 = 0`.
+
+    `jdir` sets the direction of current flow relative to the interfaces between
+    layers, either `:inplane` (for a bilayer) or `:normal` (for a junction).
     """
-    function StackupParameters(
-        layers::Vector{Material},
-        gamma::Vector{Float64},
-        Z::Vector{Float64},
-        jdir::Symbol,
-    )
+    function StackupParameters(layers::Vector{Material}, U_0::Vector{Float64}, jdir::Symbol)
         ref_layer = layers[argmax(layer.Tc for layer in layers)]
         l = Vector{Float64}(undef, size(layers, 1))
         l_tot = 0.0
@@ -158,6 +169,26 @@ struct StackupParameters
             num_N += layer.Tc == 0
             num_S += layer.Tc != 0
         end
+        # calculate gamma (defined by properties of material on LHS of interface)
+        Rq = pi*hbar/e^2 # resistance quantum
+        gamma = [
+            8 * pi * Rq / layer.rho / (me * layer.vf / hbar)^2 for
+            layer in layers[1:(end-1)]
+        ]
+        gamma ./= ref_layer.xi
+        # calculate Z
+        Z = Vector{Float64}(undef, size(layers, 1)-1)
+        kf_ratio = Vector{Float64}(undef, size(layers, 1)-1)
+        for (li, layer) in enumerate(layers)
+            if li > size(layers, 1) - 1
+                continue
+            end
+            Z[li] = U_0[li]/(hbar * sqrt(layers[li].vf * layers[li+1].vf))
+            kf_ratio[li] = layers[li].vf/layers[li+1].vf
+            if kf_ratio[li] > 1
+                kf_ratio[li] = 1/kf_ratio[li]
+            end
+        end
         return new(
             l,
             l_tot,
@@ -167,6 +198,7 @@ struct StackupParameters
             layers,
             gamma,
             Z,
+            kf_ratio,
             is_N,
             num_N,
             num_S,
@@ -276,18 +308,41 @@ function _sparse_ir_setup(
 end
 
 """
+    function _tn_quadrature_setup(
+        N_angle::Int
+    )::Tuple{Vector{Float64}, Vector{Float64}}
+
+Set up quadrature rule for performing angular average in Tanaka Nazarov boundary condition.
+Since integrand is symmetric with respect to ``\\phi = 0``, we can construct a quadrature
+rule for twice as many points and only use half of them to get higher accuracy.
+Map half of Gauss-Legendre quadrature interval ``[0,1]`` to ``[0, pi/2]`` and
+scale weights accordingly.
+"""
+function _tn_quadrature_setup(N_angle::Int)::Tuple{Vector{Float64},Vector{Float64}}
+    x, w = gausslegendre(2 * N_angle + 1)
+    tn_angles = x[(N_angle+1):end] * (pi / 2)
+    tn_weights = w[(N_angle+1):end] * (pi / 2)
+    # divide center weight by 2
+    tn_weights[1] /= 2
+    return tn_weights, tn_angles
+end
+
+"""
 Struct for configuring solver options
 
 # Fields
 
   - `N_grid::Int` - number of gridpoints
   - `N_energy::Int` - total number of energies to solve at
+  - `N_angle::Int` - number of quadrature points for Tanaka Nazarov boundary condition angular average
   - `use_spectral::Bool` - if true, use spectral representation for spatial dimension
   - `pJFNK::JFNKParameters` - parameters for matrix free newton solver
   - `realaxis::Bool` - if true, treat theta as complex and use imaginary energy
   - `energies::Vector{Float64}` - list of energies. unitspaced if `use_energy_quadrature` is false, otherwise quadrature points
   - `matsubara_weights::Vector{Float64}` - list of weights for Matsubara sum
   - `sum_type::Symbol` - `:monien`, `:monieneven`, `:monienfrac`, `:unitspace`, `:expprune`, or `:sparseir`
+  - `tn_weights::Vector{Float64}` - clenshaw curtis weights, rescaled based on coordinate mapping
+  - `tn_angles::Vector{Float64}` - clenshaw curtis abscissae, mapped from [-1,1] to [0, pi/2]
   - `matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int}` - sampling for sparseir quadrature. Union type to make it easy to define for other quadrature methods.
   - `neumann::Array{Vector{Float64}}` - derivative of nth Chebyshev T polynomial at endpoints.
   - `dirichlet::Array{Vector{Float64}}` - evaluation of nth Chebyshev T polynomial at endpoints.
@@ -309,6 +364,7 @@ Struct for configuring solver options
 struct SolverParameters
     N_grid::Int # number of gridpoints
     N_energy::Int # total number of energies to solve at
+    N_angle::Int # number of quadrature points for tanaka nazarov angle average
     use_spectral::Bool # if true, use spectral representation for spatial dimension
 
     pJFNK::JFNKParameters # parameters for matrix free newton solver
@@ -317,6 +373,9 @@ struct SolverParameters
     energies::Vector{Float64} # list of energies. unitspaced if use_energy_quadrature is false, otherwise quadrature points
     matsubara_weights::Vector{Float64} # list of weights for Matsubara sum
     sum_type::Symbol # :monien, :monieneven, :monienfrac, :unitspace, :expprune, or :sparseir
+    # tanaka nazarov boundary conditions, clenshaw curtis quadrature
+    tn_weights::Vector{Float64} # clenshaw curtis weights, rescaled based on coordinate mapping
+    tn_angles::Vector{Float64} # clenshaw curtis abscissae, mapped from [-1,1] to [0, pi/2]
     # sampling for sparseir quadrature
     # Union type to make it easy to define for other quadrature methods
     matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int}
@@ -368,12 +427,15 @@ struct SolverParameters
         return new(
             pSolver.N_grid,
             length(energies),
+            pSolver.N_angle,
             pSolver.use_spectral,
             pSolver.pJFNK,
             true,
             energies,
             pSolver.matsubara_weights,
             pSolver.sum_type,
+            pSolver.tn_weights,
+            pSolver.tn_angles,
             pSolver.matsubara_sampling,
             pSolver.neumann,
             pSolver.dirichlet,
@@ -397,6 +459,7 @@ struct SolverParameters
         function SolverParameters(
             N_grid::Int,
             N_energy::Int,
+            N_angle::Int,
             pJFNK::JFNKParameters,
             discretization::Symbol,
             quadrature::Symbol,
@@ -423,6 +486,7 @@ struct SolverParameters
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
+        N_angle::Int,
         pJFNK::JFNKParameters,
         discretization::Symbol,
         quadrature::Symbol,
@@ -454,6 +518,7 @@ struct SolverParameters
         return SolverParameters(
             N_grid,
             N_energy,
+            N_angle,
             pJFNK,
             energies,
             matsubara_sampling,
@@ -467,6 +532,7 @@ struct SolverParameters
     function SolverParameters(
         N_grid::Int,
         N_energy::Int,
+        N_angle::Int,
         pJFNK::JFNKParameters,
         energies::Vector{Float64},
         matsubara_sampling::Union{SparseIR.MatsubaraSampling,Int},
@@ -480,6 +546,7 @@ struct SolverParameters
         else
             throw(ArgumentError("invalid discretization: $discretization"))
         end
+        tn_weights, tn_angles = _tn_quadrature_setup(N_angle)
         # define operators for ultraspherical spectral method
         if use_spectral
             u = rand(realaxis ? ComplexF64 : Float64, N_grid)
@@ -569,12 +636,15 @@ struct SolverParameters
         return new(
             N_grid,
             N_energy,
+            N_angle,
             use_spectral,
             pJFNK,
             realaxis,
             energies,
             matsubara_weights,
             sum_type,
+            tn_weights,
+            tn_angles,
             matsubara_sampling,
             neumann,
             dirichlet,

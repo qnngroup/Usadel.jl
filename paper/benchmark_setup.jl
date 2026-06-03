@@ -73,7 +73,7 @@ function benchmark_matsubara(N_list)
     for (n, N) in enumerate(N_list)
         N_max = Usadel.monien_general(max(1, Int(round(log(N)))), 2.0, 1.0)[1][end]
         for (i, f, method) in zip(1:6, f_list, method_list)
-            pSolver = SolverParameters(4, N, pJFNK, :finitedifference, method)
+            pSolver = SolverParameters(4, N, 1, pJFNK, :finitedifference, method)
             if method == :expprune
                 f(N, N_max)
                 b = @benchmarkable $f($N, $N_max)

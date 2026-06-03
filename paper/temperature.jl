@@ -7,7 +7,9 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
     pJFNK = JFNKParameters(20, 100)
     N_grid = 512
     N_energy_ref = 35
-    pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, :ultraspherical, :monienfrac)
+    N_angle = 10
+    pSolverRef =
+        SolverParameters(N_grid, N_energy_ref, N_angle, pJFNK, :ultraspherical, :monienfrac)
 
     pStackup = make_stackups()[2]
     println("computing reference solution")
@@ -35,7 +37,14 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
                 N_max = 200
             end
             while N_energy < N_max
-                pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, method)
+                pSolver = SolverParameters(
+                    N_grid,
+                    N_energy,
+                    N_angle,
+                    pJFNK,
+                    :ultraspherical,
+                    method,
+                )
                 tlist_short = [t]
                 qlist_short = [0.0]
                 u, _, converged, _, _, _ = solve_usadel_matsubara(

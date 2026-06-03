@@ -310,10 +310,10 @@ function make_stackups()
     # infinite s layer
     s4_layer = Material(s0.n, s0.rho, Inf, s0.Tc)
     return [
-        StackupParameters([s1_layer, n_layer], [1.0], [1e6], :inplane),
+        StackupParameters([s1_layer, n_layer], :inplane),
         StackupParameters(s2_layer, :inplane),
-        StackupParameters([s4_layer, n_layer, s3_layer], [0.1, 0.1], [1e6, 1e6], :inplane),
-        StackupParameters([s1_layer, s3_layer], [0.1], [1e6], :normal),
+        StackupParameters([s4_layer, n_layer, s3_layer], :inplane),
+        StackupParameters([s1_layer, s3_layer], :normal),
     ]
 end
 
@@ -326,6 +326,7 @@ end
     discretizations = (:ultraspherical, :finitedifference)
     N_t = 3
     N_q = 11
+    N_angle = 10
     @testset verbose = true "solve-theta-delta" begin
         pStackups = make_stackups()
         for pStackup in pStackups
@@ -360,6 +361,7 @@ end
                         pSolver = SolverParameters(
                             N_grid,
                             N_energy,
+                            N_angle,
                             pJFNK,
                             discretization,
                             quadrature,

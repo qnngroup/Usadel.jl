@@ -28,10 +28,12 @@ function plot_chebyshev_magnitude_monolayer()
     pStackup = make_stackups()[4]
     # solver config
     N_grid = 100
+    N_angle = 10
     pJFNK = JFNKParameters(20, 50)
     pSolvers = []
     for N_energy in [4, 8]
-        pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
+        pSolver =
+            SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
         push!(pSolvers, pSolver)
     end
     E_max = pSolvers[1].energies[end]
@@ -103,10 +105,12 @@ function plot_chebyshev_magnitude_bilayer()
     pStackup = make_stackups()[2]
     # solver config
     N_grid = 100
+    N_angle = 10
     pJFNK = JFNKParameters(20, 50)
     pSolvers = []
     for N_energy in [4, 8]
-        pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
+        pSolver =
+            SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
         push!(pSolvers, pSolver)
     end
     E_max = pSolvers[1].energies[end]
@@ -160,10 +164,12 @@ function plot_chebyshev_magnitude_vortex()
     t = 0.1
     h = 0.0
     N_grid = 100
+    N_angle = 10
     pJFNK = JFNKParameters(20, 100)
     pSolvers = []
     for N_energy in [4, 8]
-        pSolver = SolverParameters(N_grid, N_energy, pJFNK, :ultraspherical, :monienfrac)
+        pSolver =
+            SolverParameters(N_grid, N_energy, N_angle, pJFNK, :ultraspherical, :monienfrac)
         push!(pSolvers, pSolver)
     end
     E_max = pSolvers[1].energies[end]

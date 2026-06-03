@@ -10,12 +10,14 @@ function main_fig_iteration_gendata(benchmark = true)
     tlist = [0.01, 0.1, 0.5]
     N_grid = 512
     N_energy = 30
+    N_angle = 10
     return benchmark_fixed_point_vs_simultaneous(
         [stackups[2]],
         tlist,
         qlist,
         N_grid,
         N_energy,
+        N_angle,
         quadrature,
         discretization,
         benchmark,
@@ -29,12 +31,14 @@ function main_fig_discretization_gendata(benchmark = true)
     qlist = [0.0]
     lgN_max_US = 10
     lgN_max_FD = 11
+    N_angle = 10
     return [
         compare_discretization(
             [stackups[2]],
             tlist,
             qlist,
             N_energy,
+            N_angle,
             lgN_max_US,
             lgN_max_FD,
             quadrature,
@@ -49,6 +53,7 @@ function main_fig_quadrature_gendata(benchmark = true)
     tlist = [0.001, 0.01, 0.1, 0.5]
     qlist = [0.0]
     N_grid = 512
+    N_angle = 10
     N_max = 30
     N_ref = 35
     proximitized = compare_quadrature(
@@ -56,6 +61,7 @@ function main_fig_quadrature_gendata(benchmark = true)
         tlist,
         qlist,
         N_grid,
+        N_angle,
         N_max,
         N_ref,
         discretization,

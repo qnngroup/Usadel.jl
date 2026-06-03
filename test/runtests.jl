@@ -13,5 +13,5 @@ docs = ["quickstart.jl", "vortex.jl", "jj.jl"]
             end
         end
     end
-    #include("plot.jl")
+    include("plot.jl")
 end

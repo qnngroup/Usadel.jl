@@ -181,72 +181,100 @@ Get indices for selecting a specific layer of a
 end
 
 """
-    @inline function _int_tn_transparency(Z::Float64)::Float64
-
-Analytically computes the integral:
-``\\int_{\\pi/2}^{\\pi/2}d\\phi\\frac{\\cos^3\\phi}{\\cos^2\\phi+Z^2}``
-
-Uses closed form in terms of ``\\coth^{-1}`` when ``Z`` is not too large or too small.
-Uses two different Taylor expansions for ``Z \\gg 1`` and ``Z \\ll 1``.
-"""
-@inline function _int_tn_transparency(Z::Number)::Number
-    if Z == 0
-        return 2
-    elseif (1e-4 < abs(Z)) & (abs(Z) < 1e4)
-        # closed form of integral cos(phi)^3/(cos(phi)^2+alpha^2)
-        return 2 - 2 * Z * acoth(sqrt(Z^2 + 1)) / sqrt(1 + Z^(-2))
-    elseif abs(Z) < 1
-        # taylor series expansion for small Z
-        # Z^2*acoth(sqrt(1+Z^2)) -> log(2/Z)*Z^2 + Z^4/4 + O(Z^6)
-        return 2 - 2 * (log(2 / Z) * Z^2 + (Z^4) / 4) / sqrt(1 + Z^2)
-    else
-        # taylor series expansion for large Z
-        # Z^2*acoth(sqrt(1+Z^2)) -> sum(Z^2 / (2n + 1) / (1 + Z^2)^(n+1/2), n>=0)
-        # just taking first terms
-        # Z^2*acoth(sqrt(1+Z^2)) ->
-        #   Z^2/sqrt(1 + Z^2) + Z^2/(3(1 + Z^2)^(3/2)) + Z^2/(5(1 + Z^2)^(5/2))
-        return 2 / (1 + Z^2) - 2Z^2 / (3 * (1 + Z^2)^2) - 2Z^2 / (5 * (1 + Z^2)^3)
-    end
-end
-
-"""
     @inline function tanaka_nazarov_I_avg(
-        theta::Vector{<:Number},
-        chi::Vector{<:Number},
+        beta::Number,
+        r::Float64,
         Z::Float64,
+        weights::Vector{Float64},
+        angles::Vector{Float64},
     )::Number
 
 Computes modified angle-averaged current for Tanaka Nazarov boundary conditions.
-See also [`bc_transparency`](@ref) and [`_int_tn_transparency`](@ref). Note that
-this is not the usual definition of the matrix current ``I`` used in the
-literature, and instead is a real-valued integral that appears in both the
-real and imaginary components of the full Tanaka-Nazarov boundary condition.
+See also [`bc_transparency`](@ref). Note that this is not the usual definition
+of the matrix current ``I`` used in the literature, and instead is a real-valued
+integral that appears in both the real and imaginary components of the full
+Tanaka-Nazarov boundary condition.
 """
 @inline function tanaka_nazarov_I_avg(
-    theta::Vector{<:Number},
-    chi::Vector{<:Number},
+    beta::Number,
+    r::Float64,
+    Z::Float64,
+    weights::Vector{Float64},
+    angles::Vector{Float64},
+)::Number
+    s = 0
+    for (weight, phi) in zip(weights, angles)
+        s += weight * cos(phi) * _tanaka_nazarov_I_avg_integrand(phi, beta, r, Z)
+    end
+    # double result since angles are only on [0, pi/2]
+    return 2 * s
+end
+
+"""
+    @inline function _tanaka_nazarov_I_avg_integrand(
+        phi::Float64,
+        beta::Number,
+        r::Float64,
+        Z::Float64
+    )::Number
+
+Integrand for modified angle-averaged current
+(does not include angle measure ``\\cos\\phi d\\phi``).
+To simplify evaluation and allow reuse for Jacobian calculation
+for the preconditioner, the current ``I`` is redefined here to ``\\tilde I``:
+
+```math
+I = \\frac{1}{2}[G_1,G_2]\\tilde I
+```
+
+Evaluates
+
+```math
+\\frac{4T(\\phi)}{4+(\\beta - 2)T(\\phi)}
+```
+
+where
+
+```math
+T(\\phi) = \\frac{4r\\cos\\phi\\sqrt{1-r^2\\sin^2\\phi}}{4rZ^2+(r\\cos\\phi+sqrt{1-r^2\\sin^2\\phi})^2}
+```
+
+and
+
+```math
+\\beta = 2G_1G_2 + F_1F_2^*+F_1^*F_2 = 2\\cos\\Theta_1\\cos\\Theta_2+2\\cos\\delta\\chi\\sin\\Theta_1\\sin\\Theta_2
+```
+"""
+@inline function _tanaka_nazarov_I_avg_integrand(
+    phi::Float64,
+    beta::Number,
+    r::Float64,
     Z::Float64,
 )::Number
-    beta =
-        1-cos(theta[1]) * cos(theta[2])-cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
-    if (real(beta) >= 2) && (Z != 0)
-        return 2 / (3 * Z^2 * _int_tn_transparency(Z))
-    end
-    beta = _limit_beta(beta)
-    return 1 / (2 - beta) * _int_tn_transparency(sqrt(2 / (2 - beta)) * Z) /
-           _int_tn_transparency(Z)
+    t1 = r * cos(phi)
+    t2 = sqrt(1 - r^2 * sin(phi)^2)
+    T = 4 * t1 * t2/(4*r*Z^2 + (t1 + t2)^2)
+    return 4 * T/(4 + T * (beta - 2))
 end
-"""
-    @inline function _limit_beta(beta::Number)::Number
 
-Limit real part of beta to be at most 2 - eps.
 """
-@inline function _limit_beta(beta::Number)::Number
-    if imag(beta) == 0
-        return (real(beta) >= 2) ? 2 - eps() : beta
-    else
-        return (real(beta) >= 2) ? 2 + 1im*imag(beta) - eps() : beta
-    end
+    @inline function _tanaka_nazarov_beta(
+        theta::Vector{<:Number},
+        chi::Vector{<:Number},
+    )::Number
+
+Evaluate ``\\beta``
+
+```math
+\\beta = 2G_1G_2 + F_1F_2^*+F_1^*F_2 = 2\\cos\\Theta_1\\cos\\Theta_2+2\\cos\\delta\\chi\\sin\\Theta_1\\sin\\Theta_2
+```
+"""
+@inline function _tanaka_nazarov_beta(
+    theta::Vector{<:Number},
+    chi::Vector{<:Number},
+)::Number
+    return 2 * cos(theta[1]) * cos(theta[2]) +
+           2 * cos(chi[2]-chi[1]) * sin(theta[1]) * sin(theta[2])
 end
 
 """
@@ -308,6 +336,7 @@ across finite-transparency boundary. See also [`tanaka_nazarov_I_avg`](@ref)
 """
 @inline function bc_transparency(
     gamma::Float64,
+    kf_ratio::Float64,
     dtheta::Vector{<:Number},
     theta::Vector{<:Number},
     dchi::Vector{<:Number},
@@ -316,10 +345,11 @@ across finite-transparency boundary. See also [`tanaka_nazarov_I_avg`](@ref)
     pSolver::SolverParameters,
 )::Vector{<:Number}
     result = zeros(eltype(theta), 2)
-    Iavg = tanaka_nazarov_I_avg(theta, chi, Z)
+    beta = _tanaka_nazarov_beta(theta, chi)
+    Iavg = tanaka_nazarov_I_avg(beta, kf_ratio, Z, pSolver.tn_weights, pSolver.tn_angles)
     result[1] =
-        cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1]) - cos(theta[2]) * sin(theta[1])
-    result[1] = gamma * dtheta[1] - result[1] * Iavg
+        cos(theta[2]) * sin(theta[1]) - cos(chi[2] - chi[1]) * sin(theta[2]) * cos(theta[1])
+    result[1] = gamma * dtheta[1] + result[1] * Iavg
     result[2] =
         gamma * sin(theta[1]) * dchi[1] - sin(chi[2] - chi[1]) * sin(theta[2]) * Iavg
     return result
@@ -719,13 +749,11 @@ See also [`bc_current_conservation`](@ref) and [`bc_transparency`](@ref)
                 end
                 if layer > 1
                     # enforce transparency on left interface
-                    gamma =
-                        pStackup.Nr[layer-1] *
-                        pStackup.Dr[layer-1] *
-                        pStackup.gamma[layer-1] / 2
+                    gamma = pStackup.gamma[layer-1]
                     bc = bc_transparency(
-                        # gamma, dtheta, theta, dchi, chi, Z, pSolver,
+                        # gamma, kf_ratio, dtheta, theta, dchi, chi, Z, pSolver,
                         gamma,
+                        pStackup.kf_ratio[layer-1],
                         dtheta_left,
                         theta_left,
                         dchi_left,

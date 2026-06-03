@@ -17,7 +17,8 @@ Material
 Material(::Float64, ::Float64, ::Float64, ::Float64)
 StackupParameters
 StackupParameters(::Material, ::Symbol)
-StackupParameters(::Vector{Material}, ::Vector{Float64}, ::Vector{Float64}, ::Symbol)
+StackupParameters(::Vector{Material}, ::Symbol)
+StackupParameters(::Vector{Material}, ::Vector{Float64}, ::Symbol)
 ```
 
 ### Solver configuration
@@ -29,7 +30,7 @@ JFNKParameters(::Int, ::Int)
 JFNKParameters(::Int)
 SolverParameters
 SolverParameters(::SolverParameters, ::Vector{Float64})
-SolverParameters(::Int, ::Int, ::JFNKParameters, ::Symbol, ::Symbol)
+SolverParameters(::Int, ::Int, ::Int, ::JFNKParameters, ::Symbol, ::Symbol)
 ```
 
 ### Solver methods

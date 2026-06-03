@@ -155,6 +155,7 @@ function compare_discretization(
     tlist,
     qlist,
     N_energy,
+    N_angle,
     lgN_max_US,
     lgN_max_FD,
     quadrature,
@@ -167,18 +168,25 @@ function compare_discretization(
     # solver options (20 Newton iterations, 50 Krylov iterations)
     pJFNK = JFNKParameters(20, 50)
     # configurations for reference solutions
-    pSolverRef =
-        SolverParameters(2 * N_grid_US[end], N_energy, pJFNK, :ultraspherical, quadrature)
+    pSolverRef = SolverParameters(
+        2 * N_grid_US[end],
+        N_energy,
+        N_angle,
+        pJFNK,
+        :ultraspherical,
+        quadrature,
+    )
     # generate solver trials
     pSolverTrials = Array{SolverParameters}(undef, length(N_grid_US) + length(N_grid_FD))
     n = 1
     for N in N_grid_US
-        pSolverTrials[n] = SolverParameters(N, N_energy, pJFNK, :ultraspherical, quadrature)
+        pSolverTrials[n] =
+            SolverParameters(N, N_energy, N_angle, pJFNK, :ultraspherical, quadrature)
         n += 1
     end
     for N in N_grid_FD
         pSolverTrials[n] =
-            SolverParameters(N, N_energy, pJFNK, :finitedifference, quadrature)
+            SolverParameters(N, N_energy, N_angle, pJFNK, :finitedifference, quadrature)
         n += 1
     end
     error, performance, gcr_iter, newton_iter =
@@ -204,6 +212,7 @@ function compare_quadrature(
     tlist,
     qlist,
     N_grid,
+    N_angle,
     N_energy_max,
     N_energy_ref,
     discretization,
@@ -216,7 +225,8 @@ function compare_quadrature(
     # solver options (20 Newton iterations, 50 Krylov iterations)
     pJFNK = JFNKParameters(20, 50)
     # configurations for reference solutions
-    pSolverRef = SolverParameters(N_grid, N_energy_ref, pJFNK, discretization, :monienfrac)
+    pSolverRef =
+        SolverParameters(N_grid, N_energy_ref, N_angle, pJFNK, discretization, :monienfrac)
     # generate solver trials
     pSolverTrials = Array{SolverParameters}(undef, length(N_energy_list) * length(methods))
     n = 1
@@ -229,7 +239,8 @@ function compare_quadrature(
             elseif method == :unitspace
                 N_e *= 3
             end
-            pSolverTrials[n] = SolverParameters(N_grid, N_e, pJFNK, discretization, method)
+            pSolverTrials[n] =
+                SolverParameters(N_grid, N_e, N_angle, pJFNK, discretization, method)
             n += 1
         end
     end
@@ -435,6 +446,7 @@ function benchmark_fixed_point_vs_simultaneous(
     qlist,
     N_grid,
     N_energy,
+    N_angle,
     quadrature,
     discretization,
     benchmark,
@@ -442,7 +454,7 @@ function benchmark_fixed_point_vs_simultaneous(
     # solver options (20 Newton iterations, 50 Krylov iterations)
     pJFNK = JFNKParameters(20, 50)
     # configurations for reference solutions
-    pSolver = SolverParameters(N_grid, N_energy, pJFNK, discretization, quadrature)
+    pSolver = SolverParameters(N_grid, N_energy, N_angle, pJFNK, discretization, quadrature)
 
     fnames = []
     for pStackup in pStackups
@@ -475,6 +487,7 @@ function benchmark_fixed_point_vs_simultaneous(
                 pSolver_cutoff = SolverParameters(
                     N_grid,
                     N_energy,
+                    N_angle,
                     pJFNK_cutoff,
                     discretization,
                     quadrature,
@@ -594,6 +607,7 @@ function benchmark_fixed_point_vs_simultaneous(
                 pSolver_cutoff = SolverParameters(
                     N_grid,
                     N_energy,
+                    N_angle,
                     pJFNK_cutoff,
                     discretization,
                     quadrature,

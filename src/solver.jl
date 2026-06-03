@@ -504,8 +504,7 @@ function solve_usadel_matsubara_fixed_point(
     converged_list = Array{Bool}(undef, length(tlist))
     pStackupKL = StackupParameters(
         pStackup.layers,
-        pStackup.gamma,
-        1e9 * ones(size(pStackup.gamma)),
+        1e-24 * ones(size(pStackup.gamma)),
         pStackup.jdir,
     )
     Threads.@threads for ti = 1:length(tlist)
@@ -692,8 +691,7 @@ function solve_usadel_matsubara_nested_newton(
     converged_list = Array{Bool}(undef, length(tlist))
     pStackupKL = StackupParameters(
         pStackup.layers,
-        pStackup.gamma,
-        1e9 * ones(size(pStackup.gamma)),
+        1e-24 * ones(size(pStackup.gamma)),
         pStackup.jdir,
     )
     Threads.@threads for ti = 1:length(tlist)
