@@ -204,7 +204,7 @@ function benchmark_temperature_matsubara_methods(
 end
 
 function plot_quadrature_temperature_dependence()
-    fname = "data/imaginary_axis_temp_dependence_2026-04-27T02:54:41.332.jld2"
+    fname = "data/imaginary_axis_temp_dependence_2026-06-06T08:02:44.223.jld2"
     plots = []
     colors = []
     for (label, err) in zip(("a", "b"), (1e-4, 1e-8))
@@ -325,7 +325,7 @@ end
 
 function plot_discretization_temperature_dependence()
     # compare discretization
-    fname = "data/error_discretization_2026-04-22T18:14:26.657.jld2"
+    fname = "data/error_discretization_2026-06-05T11:00:21.494.jld2"
     # compare ultraspherical and finite difference
     p = plot()
     p, colors = plot_benchmark(
