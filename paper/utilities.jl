@@ -5,7 +5,7 @@ function make_stackups()
     n = Material(2 * s0.n, 0.125 * s0.rho, 2 * s0.xi, 0.0)
     pStackups = [
         StackupParameters([s1, n, s2], :normal),
-        StackupParameters([s1, s2], :inplane),
+        StackupParameters([s1, s2], [8e-28], :inplane), # U_0 = 5 eV * nm
         StackupParameters([s1, n], :inplane),
         StackupParameters(s0, :inplane),
     ]
