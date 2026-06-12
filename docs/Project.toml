@@ -6,4 +6,4 @@ Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 Usadel = "3d014096-09f8-4fef-9ee9-7a5551c10e0d"
 
 [sources]
-Usadel = {path = "/home/reedf/syncthing/qnn/Usadel.jl"}
+Usadel = {path = "/home/reedf/qnn/Usadel.jl"}

@@ -1,10 +1,8 @@
-const e = 1.602e-19 # C
-const me = 9.1093e-31 # kg
 # NbN data
 nbn_rho = 2.3e-6 # Ohm * m
 nbn_D = 4.8e-5 # m^2/s
 nbn_Tc = 9.5 # K
-nbn_n = ((hbar^2 * (3 * pi)^(2/3))/(3*me*e^2*nbn_rho*nbn_D))^3
+nbn_n = ((Usadel.hbar^2 * (3 * pi)^(2/3))/(3*Usadel.me*Usadel.e^2*nbn_rho*nbn_D))^3
 
 # from Clem, et. al. PRB 1987 (10.1103/PhysRevB.35.6637)
 # extracted from Clem paper's plot

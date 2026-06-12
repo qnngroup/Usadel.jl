@@ -1,10 +1,6 @@
 # extracted from Fig 2 of Salvoni, et. al. IEEE Instrumentation & Measurement 2021
 # see also Salvoni, et. al. PRA 18 (2022)
 # material is MoSi (9 nm thickness)
-const kB = 1.381e-23 # J/K
-const hbar = 1.054571817e-34 # J*s
-const e = 1.602e-19 # C
-const me = 9.1093e-31 # kg
 
 mosi_tc = 5.4
 mosi_rho = 270 * 9e-9 # Ohm * m
@@ -12,7 +8,7 @@ mosi_rho = 270 * 9e-9 # Ohm * m
 # n = 1/(2*rho*e^2*D)
 mosi_jc0 = 31.26
 mosi_D = 8e-5 # m^2/s
-mosi_n = ((hbar^2 * (3 * pi)^(2/3))/(3*me*e^2*mosi_rho*mosi_D))^3
+mosi_n = ((Usadel.hbar^2 * (3 * pi)^(2/3))/(3*Usadel.me*Usadel.e^2*mosi_rho*mosi_D))^3
 mosi_t = [
     0.013682801714155342,
     0.3078677362573419,
