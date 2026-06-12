@@ -18,7 +18,7 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
     if !converged
         error("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
     end
-    err_thresholds = [1e-2, 1e-4, 1e-6, 1e-8, 1e-10]
+    err_thresholds = [1e-2, 1e-4, 1e-6, 1e-8]
     N_energy_required = zeros(length(err_thresholds), length(tlist), length(methods))
     time_required = zeros(length(err_thresholds), length(tlist), length(methods))
     performance =
@@ -29,10 +29,13 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
             println("    t = $t")
             N_energy = 2
             N_max = 50
+            min_error = minimum(err_thresholds)
             if (method == :unitspace)
                 N_max = 1000
+                min_error = 1e-4
             elseif (method == :expprune)
                 N_max = 200
+                min_error = 1e-4
             elseif (method == :monieneven)
                 N_max = 200
             end
@@ -107,7 +110,7 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
                             end
                         end
                     end
-                    if err < minimum(err_thresholds)
+                    if err < min_error
                         break
                     end
                 end
