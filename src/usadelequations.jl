@@ -141,6 +141,7 @@ Get indices for selecting a specific layer of a ``\\Delta`` or ``\\varphi`` vect
     offset =
         (sum(1 .- pStackup.is_N[1:layer]) - 1) *
         div(size_order_param(pSolver, pStackup), step) + 1
+    offset = (offset <= 0) ? 1 : offset
     return offset:(offset-1+div(size_order_param(pSolver, pStackup), step))
 end
 

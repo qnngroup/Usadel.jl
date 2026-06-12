@@ -169,15 +169,10 @@ struct StackupParameters
             num_N += layer.Tc == 0
             num_S += layer.Tc != 0
         end
-        # calculate gamma (defined by properties of material on LHS of interface)
-        Rq = pi*hbar/e^2 # resistance quantum
-        gamma = [
-            8 * pi * Rq / layer.rho / (me * layer.vf / hbar)^2 for
-            layer in layers[1:(end-1)]
-        ]
-        gamma ./= ref_layer.xi
-        # calculate Z
+        Gq = 2 * e^2 / (2 * pi * hbar) # conductance quantum
+        # calculate Z, gamma, kf_ratio
         Z = Vector{Float64}(undef, size(layers, 1)-1)
+        gamma = Vector{Float64}(undef, size(layers, 1)-1)
         kf_ratio = Vector{Float64}(undef, size(layers, 1)-1)
         for (li, layer) in enumerate(layers)
             if li > size(layers, 1) - 1
@@ -188,6 +183,9 @@ struct StackupParameters
             if kf_ratio[li] > 1
                 kf_ratio[li] = 1/kf_ratio[li]
             end
+            kf1 = me * layers[li].vf / hbar
+            kf2 = me * layers[li+1].vf / hbar
+            gamma[li] = 8 * pi / (Gq * layers[li].rho * kf1 * kf2 * ref_layer.xi)
         end
         return new(
             l,
