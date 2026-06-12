@@ -177,15 +177,15 @@ function tagirov_garcia_transparency()
     for (system, label) in zip(1:3, ("NbCu", "NbAg", "NbPd"))
         S = Material(n_from_vf(vf[system][1]), rho[system][1], Inf, Tc[system])
         N = Material(n_from_vf(vf[system][1]), rho[system][1], Inf, 0.0)
-        dS_list = 10e-9:5e-9:150e-9
+        dS_list = range(10e-9, 150e-9, 51)
         Tc_dS = zeros(length(dS_list))
+        # get Tc using bisection search; increasing dS -> Tc_min only goes up
+        Tc_min = 0.01
         for (dSi, dS) in zip(1:length(dS_list), dS_list)
             pStackup = make_NSN(N, S, dN, dS, U_0[system])
             s_delta = Usadel.slice_delta(pSolver, pStackup)
-            # get Tc using bisection search
             Tc_max = 1
-            Tc_min = 0.01
-            while (Tc_max - Tc_min) > 1e-2
+            while (Tc_max - Tc_min) > 1e-4
                 tlist = [(Tc_max + Tc_min) / 2]
                 uhat, _, _, _, _, _ =
                     solve_usadel_matsubara(tlist, qlist, 1, pSolver, pStackup, false;)
@@ -217,6 +217,7 @@ function tagirov_garcia_transparency()
             color = colors[system][end-2],
             label = "$label - expt",
         )
+        plot!(p, xlabel = L"d_{Nb}~" * "(nm)", ylabel = L"T_c~" * "(K)", framestyle = :box)
     end
     return p
 end
