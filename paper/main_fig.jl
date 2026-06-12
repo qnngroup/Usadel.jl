@@ -75,7 +75,7 @@ end
 ####################
 
 function plot_quadrature_comparison()
-    fname = "data/error_quadrature_2026-06-05T11:59:05.444.jld2"
+    fname = "data/error_quadrature_2026-06-12T13:03:05.287.jld2"
     # compare monienfrac, monien, sparseir, unitspace, expprune
     # only SS' bilayer (stackup index 1)
     p = plot()
@@ -136,7 +136,7 @@ function plot_quadrature_comparison()
 end
 
 function plot_discretization_comparison()
-    fname = "data/error_discretization_2026-06-05T11:00:21.494.jld2"
+    fname = "data/error_discretization_2026-06-12T12:04:06.242.jld2"
     # compare ultraspherical and finite difference
     # only SS' bilayer (stackup index 1)
     p = plot()
@@ -191,7 +191,7 @@ function plot_discretization_comparison()
 end
 
 function plot_iteration_comparison()
-    fname = "data/fixed_point_vs_simultaneous_2026-06-05T10:38:11.835.jld2"
+    fname = "data/fixed_point_vs_simultaneous_2026-06-12T11:42:44.417.jld2"
     p, colors = plot_fixed_point_vs_simultaneous(
         fname;
         markercycle = (:circ, :utriangle, :dtriangle),
