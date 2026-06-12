@@ -314,7 +314,7 @@ end
 
 Set up quadrature rule for performing angular average in Tanaka Nazarov boundary condition.
 Since integrand is symmetric with respect to ``\\phi = 0``, we can construct a quadrature
-rule for twice as many points and only use half of them to get higher accuracy.
+rule for twice as many points and only use half of them to get higher accuracy than just naively rescaling the interval ``[-1,1]`` to ``[-pi/2, pi/2]``.
 Map half of Gauss-Legendre quadrature interval ``[0,1]`` to ``[0, pi/2]`` and
 scale weights accordingly.
 """
