@@ -158,6 +158,42 @@ function make_NSN(N::Material, S::Material, dN::Float64, dS::Float64, U_0::Float
     return StackupParameters([Np, Sp, Np], [U_0, U_0], :inplane)
 end
 
+function tagirov_garcia_D(phi::Float64, kf_ratio::Float64)
+    # assume Z = U_0 = 0
+    x1 = cos(phi)
+    x2 = sqrt(1 - kf_ratio^2 * sin(phi)^2)
+    return D = 4 * kf_ratio * x1 * x2/(kf_ratio * x1 + x2)^2
+end
+
+function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
+    x, w = gausslegendre(N_angle)
+    x *= pi/2
+    w *= pi/2
+    weights, angles = w, x
+    x1D = 0
+    x1x1D = 0
+    x1x2D = 0
+    kf_ratio = vf1/vf2
+    if kf_ratio > 1
+        kf_ratio = 1/kf_ratio
+    end
+    for (weight, phi) in zip(weights, angles)
+        x1 = cos(phi)
+        x2 = sqrt(1 - kf_ratio^2 * sin(phi)^2)
+        x1D += (weight) * x2 * tagirov_garcia_D(phi, kf_ratio)
+        x1x1D += (weight) * x2 * x2 * tagirov_garcia_D(phi, kf_ratio)
+        x1x2D += (weight) * x1 * x2 * tagirov_garcia_D(phi, kf_ratio)
+    end
+    println(x1x1D)
+    println(x1x2D)
+    println(1 - 3/2 * x1x1D - 3/2 * (kf_ratio)^2 * x1x2D)
+    kf1 = (vf1 * Usadel.me) / Usadel.hbar
+    ARb =
+        (2 * pi^2 * Usadel.hbar / (Usadel.e^2 * kf1^2)) *
+        (1 - 3/2 * x1x1D - 3/2 * (kf_ratio)^2 * x1x2D) / (x1D)
+    return ARb, kf1, ARb * kf1^2 / 81092
+end
+
 function tagirov_garcia_transparency()
     qlist = [0.0]
     # calculate Tc for each structure as a function of S layer thickness

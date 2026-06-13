@@ -12,6 +12,8 @@ using ProgressMeter
 
 using SparseIR
 
+using FastGaussQuadrature
+
 # saving
 using JLD2
 using Dates
