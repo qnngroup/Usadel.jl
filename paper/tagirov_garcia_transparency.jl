@@ -169,7 +169,7 @@ function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     x, w = gausslegendre(N_angle)
     x *= pi/2
     w *= pi/2
-    weights, angles = w, x
+    weights, angles = Usadel._tn_quadrature_setup(N_angle)
     x1D = 0
     x1x1D = 0
     x1x2D = 0
@@ -180,18 +180,58 @@ function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     for (weight, phi) in zip(weights, angles)
         x1 = cos(phi)
         x2 = sqrt(1 - kf_ratio^2 * sin(phi)^2)
-        x1D += (weight) * x2 * tagirov_garcia_D(phi, kf_ratio)
-        x1x1D += (weight) * x2 * x2 * tagirov_garcia_D(phi, kf_ratio)
-        x1x2D += (weight) * x1 * x2 * tagirov_garcia_D(phi, kf_ratio)
+        x1D += (weight) * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio)
+        x1x1D += (weight) * cos(phi) * x1 * x1 * tagirov_garcia_D(phi, kf_ratio)
+        x1x2D += (weight) * cos(phi) * x1 * x2 * tagirov_garcia_D(phi, kf_ratio)
     end
-    println(x1x1D)
-    println(x1x2D)
-    println(1 - 3/2 * x1x1D - 3/2 * (kf_ratio)^2 * x1x2D)
+    #println(x1x1D)
+    #println(x1x2D)
+    #println(1 - 3/8 * x1x1D - 3/8 * (kf_ratio)^2 * x1x2D)
     kf1 = (vf1 * Usadel.me) / Usadel.hbar
     ARb =
+        2 *
         (2 * pi^2 * Usadel.hbar / (Usadel.e^2 * kf1^2)) *
-        (1 - 3/2 * x1x1D - 3/2 * (kf_ratio)^2 * x1x2D) / (x1D)
+        (1 - 0.75 * x1x1D - 0.75 * (vf2/vf1)^2 * x1x2D) / (x1D)
     return ARb, kf1, ARb * kf1^2 / 81092
+end
+
+tg_fig1_x = [
+    0.09670316256009615
+    0.03296696589543269
+    0.2
+    0.3098900428185096
+    0.42857136149982833
+    0.5758241758241759
+    0.6681318681318682
+    0.7714285043569713
+    0.8549449208018545
+    0.9098900428185097
+    0.9472526131095469
+    0.9736262394831732
+]
+
+tg_fig1_y = [
+    2.4435804258433675
+    4.509225279979289
+    1.543370126601465
+    1.1018654629875466
+    0.7513314165941922
+    0.4463414896923252
+    0.2997218837757626
+    0.1649282084401626
+    0.0827866139202649
+    0.04030152005297098
+    0.016833095447331674
+    0.0052555822006635335
+]
+
+function plot_tagirov_garcia_ARb()
+    kf_ratio = range(0.001, 0.999, 1000)
+    yvals = [tagirov_garcia_ARb(r, 1.0, 100)[3] for r in kf_ratio]
+    p = plot()
+    plot!(p, kf_ratio .^ 2, yvals, yaxis = :log, xlim = (0, 1), ylim = (1e-3, 1e2))
+    plot!(p, tg_fig1_x, tg_fig1_y, shape = [:circ], markersize = 2, seriestype = :scatter)
+    return p
 end
 
 function tagirov_garcia_transparency()
