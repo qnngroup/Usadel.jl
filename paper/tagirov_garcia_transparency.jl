@@ -166,15 +166,14 @@ function tagirov_garcia_D(phi::Float64, kf_ratio::Float64)
 end
 
 function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
-    x, w = gausslegendre(N_angle)
-    x *= pi/2
-    w *= pi/2
     weights, angles = Usadel._tn_quadrature_setup(N_angle)
+    weights .*= 2 # integral over [0, pi/2] and double due to symmetry
+    weights /= (4 * pi) # fermi surface average
     x1x1 = 0
     x1D = 0
     x1x1D = 0
     x1x2D = 0
-    ARb_KL = 0
+    x1D_R = 0
     kf_ratio = vf1/vf2
     if kf_ratio > 1
         kf_ratio = 1/kf_ratio
@@ -182,61 +181,184 @@ function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     for (weight, phi) in zip(weights, angles)
         x1 = cos(phi)
         x2 = sqrt(1 - kf_ratio^2 * sin(phi)^2)
-        x1x1 += (2 * weight) * cos(phi) * x1 * x1
-        x1D += (2 * weight) * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio)
-        x1x1D += (2 * weight) * cos(phi) * x1 * x1 * tagirov_garcia_D(phi, kf_ratio)
-        x1x2D += (2 * weight) * cos(phi) * x1 * x2 * tagirov_garcia_D(phi, kf_ratio)
-        ARb_KL +=
-            (2 * weight) * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio) /
+        x1x1 += weight * cos(phi) * x1 * x1
+        x1D += weight * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio)
+        x1x1D += weight * cos(phi) * x1 * x1 * tagirov_garcia_D(phi, kf_ratio)
+        x1x2D += weight * cos(phi) * x1 * x2 * tagirov_garcia_D(phi, kf_ratio)
+        x1D_R +=
+            weight * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio) /
             (1 - tagirov_garcia_D(phi, kf_ratio))
     end
     kf1 = (vf1 * Usadel.me) / Usadel.hbar
     kf2 = (vf2 * Usadel.me) / Usadel.hbar
     Gq = 2 * Usadel.e^2 / (2 * pi * Usadel.hbar) # conductance quantum
-    ARb = (2 * pi/(Gq * kf1^2)) * (2 * x1x1 - x1x1D - (vf1/vf2)^2 * x1x2D) / (x1D)
-    ARb_KL = (2 * pi / (Gq * kf1^2)) / ARb_KL
-    return ARb * kf1^2 / 81092, ARb_KL * kf1^2 / 81092
+    ARb = (3 * pi/(Gq * kf1^2)) * (2 * x1x1 - x1x1D - (vf1/vf2)^2 * x1x2D) / (x1D)
+    ARb_KL = (2 * pi / (Gq * kf1^2)) / x1D_R
+    return ARb * (Gq * kf1^2 / (2 * pi)), ARb_KL * (Gq * kf1^2 / (2 * pi))
 end
 
-tg_fig1_x = [
-    0.09670316256009615
-    0.03296696589543269
-    0.2
-    0.3098900428185096
-    0.42857136149982833
-    0.5758241758241759
-    0.6681318681318682
-    0.7714285043569713
-    0.8549449208018545
-    0.9098900428185097
-    0.9472526131095469
-    0.9736262394831732
+tg_fig1_tg_v2gv1 = [
+    [
+        0.09670316256009615
+        0.03296696589543269
+        0.2
+        0.3098900428185096
+        0.42857136149982833
+        0.5758241758241759
+        0.6681318681318682
+        0.7714285043569713
+        0.8549449208018545
+        0.9098900428185097
+        0.9472526131095469
+        0.9736262394831732
+    ],
+    [
+        2.4435804258433675
+        4.509225279979289
+        1.543370126601465
+        1.1018654629875466
+        0.7513314165941922
+        0.4463414896923252
+        0.2997218837757626
+        0.1649282084401626
+        0.0827866139202649
+        0.04030152005297098
+        0.016833095447331674
+        0.0052555822006635335
+    ],
 ]
 
-tg_fig1_y = [
-    2.4435804258433675
-    4.509225279979289
-    1.543370126601465
-    1.1018654629875466
-    0.7513314165941922
-    0.4463414896923252
-    0.2997218837757626
-    0.1649282084401626
-    0.0827866139202649
-    0.04030152005297098
-    0.016833095447331674
-    0.0052555822006635335
+tg_fig1_tg_v1gv2 = [
+    [
+        0.9831169985218893
+        0.9694805836847131
+        0.9422077540103604
+        0.8876623449767393
+        0.7474025429509394
+        0.8233766753901475
+        0.5876623449767395
+        0.4396103595400712
+        0.3714285356692739
+        0.24480514848065027
+        0.1084415007390556
+        0.04415583115246344
+    ],
+    [
+        0.0033526679573334696
+        0.0085052551881874
+        0.024362330477231974
+        0.06792521700658007
+        0.2689598430405632
+        0.1426581749159529
+        0.7299298476482983
+        1.639999166073489
+        2.3927987156678276
+        5.232990650689516
+        20.169143976583218
+        77.73649828603126
+    ],
+]
+
+tg_fig1_kl_v2gv1 = [
+    [
+        0.9032467117984764
+        0.7922076914315896
+        0.624675310046521
+        0.44545446580883696
+        0.3246753100465212
+        0.18441550802072107
+        0.10259739447028965
+        0.03246749345738981
+        0.012986972351447523
+    ],
+    [
+        0.0038369336963288815
+        0.018853431292128343
+        0.0707309328101851
+        0.1893841440587432
+        0.338295936530229
+        0.7299298476482983
+        1.2863970233396707
+        2.9693148029593885
+        5.751293706811762
+    ],
+]
+tg_fig1_kl_v1gv2 = [
+    [
+        0.9110390203668868
+        0.8292207816589132
+        0.6655843042429659
+        0.5233765502326053
+        0.3558441688475369
+        0.22922078165891352
+        0.11818176129202662
+        0.06558430424296616
+        0.038311599726155526
+        0.43766228239796856
+        0.7590910058035552
+    ],
+    [
+        0.0035866369565506484
+        0.015399257335089712
+        0.0831613748617834
+        0.24472134719449334
+        0.8353623037055761
+        2.4916344664503445
+        9.733772540144951
+        27.881265804484414
+        66.11689702739737
+        0.4491007011415501
+        0.03459889915320559
+    ],
 ]
 
 function plot_tagirov_garcia_ARb()
-    kf_ratio = range(0.001, 0.999, 1000)
-    tg = [tagirov_garcia_ARb(r, 1.0, 100)[1] for r in kf_ratio]
-    kl = [tagirov_garcia_ARb(r, 1.0, 100)[2] for r in kf_ratio]
+    E_ratio = range(0.001, 0.999, 200)
+    kf_ratio = sqrt.(E_ratio)
+    tg = [tagirov_garcia_ARb(r, 1.0, 50)[1] for r in kf_ratio]
+    kl = [tagirov_garcia_ARb(r, 1.0, 50)[2] for r in kf_ratio]
     p = plot()
-    plot!(p, kf_ratio .^ 2, tg)
-    plot!(p, kf_ratio .^ 2, kl)
-    plot!(p, tg_fig1_x, tg_fig1_y, shape = [:circ], markersize = 2, seriestype = :scatter)
-    plot!(p, yaxis = :log, xlim = (0, 1), ylim = (1e-3, 1e2))
+    plot!(p, kf_ratio .^ 2, tg, color = :blue)
+    plot!(p, kf_ratio .^ 2, kl, linestyle = :dash, color = :blue)
+    plot!(p, kf_ratio .^ 2, tg ./ kf_ratio .^ 2, color = :red)
+    plot!(p, kf_ratio .^ 2, kl ./ kf_ratio .^ 2, linestyle = :dash, color = :red)
+    plot!(
+        p,
+        tg_fig1_tg_v2gv1[1],
+        tg_fig1_tg_v2gv1[2],
+        shape = [:circ],
+        color = :blue,
+        markersize = 2,
+        seriestype = :scatter,
+    )
+    plot!(
+        p,
+        tg_fig1_kl_v2gv1[1],
+        tg_fig1_kl_v2gv1[2],
+        shape = [:rect],
+        color = :blue,
+        markersize = 2,
+        seriestype = :scatter,
+    )
+    plot!(
+        p,
+        tg_fig1_tg_v1gv2[1],
+        tg_fig1_tg_v1gv2[2],
+        shape = [:circ],
+        color = :red,
+        markersize = 2,
+        seriestype = :scatter,
+    )
+    plot!(
+        p,
+        tg_fig1_kl_v1gv2[1],
+        tg_fig1_kl_v1gv2[2],
+        shape = [:rect],
+        color = :red,
+        markersize = 2,
+        seriestype = :scatter,
+    )
+    plot!(p, yaxis = :log, xlim = (0, 1), ylim = (3e-3, 1e2))
     return p
 end
 
