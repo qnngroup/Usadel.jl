@@ -170,9 +170,11 @@ function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     x *= pi/2
     w *= pi/2
     weights, angles = Usadel._tn_quadrature_setup(N_angle)
+    x1x1 = 0
     x1D = 0
     x1x1D = 0
     x1x2D = 0
+    ARb_KL = 0
     kf_ratio = vf1/vf2
     if kf_ratio > 1
         kf_ratio = 1/kf_ratio
@@ -180,19 +182,20 @@ function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     for (weight, phi) in zip(weights, angles)
         x1 = cos(phi)
         x2 = sqrt(1 - kf_ratio^2 * sin(phi)^2)
-        x1D += (weight) * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio)
-        x1x1D += (weight) * cos(phi) * x1 * x1 * tagirov_garcia_D(phi, kf_ratio)
-        x1x2D += (weight) * cos(phi) * x1 * x2 * tagirov_garcia_D(phi, kf_ratio)
+        x1x1 += (2 * weight) * cos(phi) * x1 * x1
+        x1D += (2 * weight) * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio)
+        x1x1D += (2 * weight) * cos(phi) * x1 * x1 * tagirov_garcia_D(phi, kf_ratio)
+        x1x2D += (2 * weight) * cos(phi) * x1 * x2 * tagirov_garcia_D(phi, kf_ratio)
+        ARb_KL +=
+            (2 * weight) * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio) /
+            (1 - tagirov_garcia_D(phi, kf_ratio))
     end
-    #println(x1x1D)
-    #println(x1x2D)
-    #println(1 - 3/8 * x1x1D - 3/8 * (kf_ratio)^2 * x1x2D)
     kf1 = (vf1 * Usadel.me) / Usadel.hbar
-    ARb =
-        2 *
-        (2 * pi^2 * Usadel.hbar / (Usadel.e^2 * kf1^2)) *
-        (1 - 0.75 * x1x1D - 0.75 * (vf2/vf1)^2 * x1x2D) / (x1D)
-    return ARb, kf1, ARb * kf1^2 / 81092
+    kf2 = (vf2 * Usadel.me) / Usadel.hbar
+    Gq = 2 * Usadel.e^2 / (2 * pi * Usadel.hbar) # conductance quantum
+    ARb = (2 * pi/(Gq * kf1^2)) * (2 * x1x1 - x1x1D - (vf1/vf2)^2 * x1x2D) / (x1D)
+    ARb_KL = (2 * pi / (Gq * kf1^2)) / ARb_KL
+    return ARb * kf1^2 / 81092, ARb_KL * kf1^2 / 81092
 end
 
 tg_fig1_x = [
@@ -227,18 +230,21 @@ tg_fig1_y = [
 
 function plot_tagirov_garcia_ARb()
     kf_ratio = range(0.001, 0.999, 1000)
-    yvals = [tagirov_garcia_ARb(r, 1.0, 100)[3] for r in kf_ratio]
+    tg = [tagirov_garcia_ARb(r, 1.0, 100)[1] for r in kf_ratio]
+    kl = [tagirov_garcia_ARb(r, 1.0, 100)[2] for r in kf_ratio]
     p = plot()
-    plot!(p, kf_ratio .^ 2, yvals, yaxis = :log, xlim = (0, 1), ylim = (1e-3, 1e2))
+    plot!(p, kf_ratio .^ 2, tg)
+    plot!(p, kf_ratio .^ 2, kl)
     plot!(p, tg_fig1_x, tg_fig1_y, shape = [:circ], markersize = 2, seriestype = :scatter)
+    plot!(p, yaxis = :log, xlim = (0, 1), ylim = (1e-3, 1e2))
     return p
 end
 
 function tagirov_garcia_transparency()
     qlist = [0.0]
     # calculate Tc for each structure as a function of S layer thickness
-    N_grid = 64
-    N_energy = 12
+    N_grid = 32
+    N_energy = 8
     N_angle = 10
     pSolver = SolverParameters(
         N_grid,
@@ -253,7 +259,7 @@ function tagirov_garcia_transparency()
     for (system, label) in zip(1:3, ("NbCu", "NbAg", "NbPd"))
         S = Material(n_from_vf(vf[system][1]), rho[system][1], Inf, Tc[system])
         N = Material(n_from_vf(vf[system][1]), rho[system][1], Inf, 0.0)
-        dS_list = range(10e-9, 150e-9, 51)
+        dS_list = 150e-9 * range(0.1, 0.999, 21) .^ 2
         Tc_dS = zeros(length(dS_list))
         # get Tc using bisection search; increasing dS -> Tc_min only goes up
         Tc_min = 0.01
@@ -263,15 +269,23 @@ function tagirov_garcia_transparency()
             Tc_max = 1
             while (Tc_max - Tc_min) > 1e-4
                 tlist = [(Tc_max + Tc_min) / 2]
-                uhat, _, _, _, _, _ =
-                    solve_usadel_matsubara(tlist, qlist, 1, pSolver, pStackup, false;)
+                println(tlist)
+                uhat, _, converged, _, _, _ = solve_usadel_matsubara(
+                    tlist,
+                    qlist,
+                    1,
+                    pSolver,
+                    pStackup,
+                    false;
+                    allow_unconverged = true,
+                    suppress_warning = true,
+                )
                 delta_norm = norm(uhat[s_delta, 1, 1], 2)
-                if delta_norm > 1e-9
+                if (delta_norm < 1e-9) | (!converged)
+                    Tc_max = tlist[1]
+                else
                     Tc_min = tlist[1]
                     Tc_max = Tc_max
-                end
-                if delta_norm < 1e-9
-                    Tc_max = tlist[1]
                 end
             end
             Tc_dS[dSi] = (Tc_max + Tc_min) / 2
