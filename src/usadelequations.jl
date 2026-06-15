@@ -767,7 +767,7 @@ See also [`bc_current_conservation`](@ref) and [`bc_transparency`](@ref)
                     # row in case it's not required (e.g. in the case of Rational Chebyshev basis
                     # for the semi-infinite interval).
                     bc_idx = pSolver.bc_idx[layer == pStackup.num_layer ? 2 : 1]
-                    gamma_cond = (gamma != 0) ? 1/sqrt(gamma) : 1
+                    gamma_cond = (gamma != 0) ? 1/gamma : (1 + pStackup.Z[layer-1]^2)
                     f[s_theta_layer[bc_idx]] = bc[1] * Emag * gamma_cond
                     if pStackup.jdir == :normal
                         f[s_chi_layer[bc_idx]] = bc[2] * Emag * gamma_cond

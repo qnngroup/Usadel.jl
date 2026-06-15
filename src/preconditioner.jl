@@ -513,7 +513,7 @@ function jf_approx_boundary_conditions!(
                     dirichlet_right = pSolver.dirichlet[1]
                     # physical parameters
                     gamma = pStackup.gamma[layer-1]
-                    gamma_cond = (gamma != 0) ? 1/sqrt(gamma) : 1
+                    gamma_cond = (gamma != 0) ? 1/gamma : (1 + pStackup.Z[layer-1]^2)
                     Z = pStackup.Z[layer-1]
                     s_theta_layer_left =
                         s_theta_energy[slice_greens_func_layer(pSolver, layer - 1)]

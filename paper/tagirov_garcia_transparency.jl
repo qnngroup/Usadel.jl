@@ -158,22 +158,41 @@ function make_NSN(N::Material, S::Material, dN::Float64, dS::Float64, U_0::Float
     return StackupParameters([Np, Sp, Np], [U_0, U_0], :inplane)
 end
 
-function tagirov_garcia_D(phi::Float64, kf_ratio::Float64)
+function transparency(phi::Float64, kf_ratio::Float64)
     # assume Z = U_0 = 0
     x1 = cos(phi)
     x2 = sqrt(1 - kf_ratio^2 * sin(phi)^2)
     return D = 4 * kf_ratio * x1 * x2/(kf_ratio * x1 + x2)^2
 end
 
+function kupriyanov_lukichev_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
+    weights, angles = Usadel._tn_quadrature_setup(N_angle)
+    weights *= 2 # symmetric integral [0, pi/2] -> [-pi/2, pi/2]
+    weights /= 2 # fermi surface average (2*pi portion already averaged out)
+    x1D_R = 0
+    kf_ratio = vf1/vf2
+    if kf_ratio > 1
+        kf_ratio = 1/kf_ratio
+    end
+    for (weight, phi) in zip(weights, angles)
+        x1 = cos(phi)
+        x1D_R +=
+            weight * cos(phi) * x1 * transparency(phi, kf_ratio) /
+            (1 - transparency(phi, kf_ratio))
+    end
+    kf1 = (vf1 * Usadel.me) / Usadel.hbar
+    Gq = 2 * Usadel.e^2 / (2 * pi * Usadel.hbar) # conductance quantum
+    return (2 * pi / (Gq * kf1^2)) / x1D_R
+end
+
 function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     weights, angles = Usadel._tn_quadrature_setup(N_angle)
-    weights .*= 2 # integral over [0, pi/2] and double due to symmetry
-    weights /= (4 * pi) # fermi surface average
+    weights *= 2 # symmetric integral [0, pi/2] -> [-pi/2, pi/2]
+    weights /= 2 # fermi surface average (2*pi portion already averaged out)
     x1x1 = 0
     x1D = 0
     x1x1D = 0
     x1x2D = 0
-    x1D_R = 0
     kf_ratio = vf1/vf2
     if kf_ratio > 1
         kf_ratio = 1/kf_ratio
@@ -182,19 +201,13 @@ function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
         x1 = cos(phi)
         x2 = sqrt(1 - kf_ratio^2 * sin(phi)^2)
         x1x1 += weight * cos(phi) * x1 * x1
-        x1D += weight * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio)
-        x1x1D += weight * cos(phi) * x1 * x1 * tagirov_garcia_D(phi, kf_ratio)
-        x1x2D += weight * cos(phi) * x1 * x2 * tagirov_garcia_D(phi, kf_ratio)
-        x1D_R +=
-            weight * cos(phi) * x1 * tagirov_garcia_D(phi, kf_ratio) /
-            (1 - tagirov_garcia_D(phi, kf_ratio))
+        x1D += weight * cos(phi) * x1 * transparency(phi, kf_ratio)
+        x1x1D += weight * cos(phi) * x1 * x1 * transparency(phi, kf_ratio)
+        x1x2D += weight * cos(phi) * x1 * x2 * transparency(phi, kf_ratio)
     end
     kf1 = (vf1 * Usadel.me) / Usadel.hbar
-    kf2 = (vf2 * Usadel.me) / Usadel.hbar
     Gq = 2 * Usadel.e^2 / (2 * pi * Usadel.hbar) # conductance quantum
-    ARb = (3 * pi/(Gq * kf1^2)) * (2 * x1x1 - x1x1D - (vf1/vf2)^2 * x1x2D) / (x1D)
-    ARb_KL = (2 * pi / (Gq * kf1^2)) / x1D_R
-    return ARb * (Gq * kf1^2 / (2 * pi)), ARb_KL * (Gq * kf1^2 / (2 * pi))
+    return (3 * pi/(Gq * kf1^2)) * (2 * x1x1 - x1x1D - kf_ratio^2 * x1x2D) / (x1D)
 end
 
 tg_fig1_tg_v2gv1 = [
@@ -315,8 +328,14 @@ tg_fig1_kl_v1gv2 = [
 function plot_tagirov_garcia_ARb()
     E_ratio = range(0.001, 0.999, 200)
     kf_ratio = sqrt.(E_ratio)
-    tg = [tagirov_garcia_ARb(r, 1.0, 50)[1] for r in kf_ratio]
-    kl = [tagirov_garcia_ARb(r, 1.0, 50)[2] for r in kf_ratio]
+    Gq = 2 * Usadel.e^2 / (2 * pi * Usadel.hbar) # conductance quantum
+    tg = [
+        tagirov_garcia_ARb(r, 1.0, 50) * (r * Usadel.me / Usadel.hbar)^2 / (2 * pi / Gq) for r in kf_ratio
+    ]
+    kl = [
+        kupriyanov_lukichev_ARb(r, 1.0, 50) * (r * Usadel.me / Usadel.hbar)^2 /
+        (2 * pi / Gq) for r in kf_ratio
+    ]
     p = plot()
     plot!(p, kf_ratio .^ 2, tg, color = :blue)
     plot!(p, kf_ratio .^ 2, kl, linestyle = :dash, color = :blue)
@@ -365,8 +384,8 @@ end
 function tagirov_garcia_transparency()
     qlist = [0.0]
     # calculate Tc for each structure as a function of S layer thickness
-    N_grid = 32
-    N_energy = 8
+    N_grid = 8
+    N_energy = 4
     N_angle = 10
     pSolver = SolverParameters(
         N_grid,
@@ -380,51 +399,95 @@ function tagirov_garcia_transparency()
     colors = (palette(:Oranges), palette(:Blues), palette(:Purples))
     for (system, label) in zip(1:3, ("NbCu", "NbAg", "NbPd"))
         S = Material(n_from_vf(vf[system][1]), rho[system][1], Inf, Tc[system])
-        N = Material(n_from_vf(vf[system][1]), rho[system][1], Inf, 0.0)
+        N = Material(n_from_vf(vf[system][2]), rho[system][2], Inf, 0.0)
         dS_list = 150e-9 * range(0.1, 0.999, 21) .^ 2
-        Tc_dS = zeros(length(dS_list))
-        # get Tc using bisection search; increasing dS -> Tc_min only goes up
-        Tc_min = 0.01
-        for (dSi, dS) in zip(1:length(dS_list), dS_list)
-            pStackup = make_NSN(N, S, dN, dS, U_0[system])
-            s_delta = Usadel.slice_delta(pSolver, pStackup)
-            Tc_max = 1
-            while (Tc_max - Tc_min) > 1e-4
-                tlist = [(Tc_max + Tc_min) / 2]
-                println(tlist)
-                uhat, _, converged, _, _, _ = solve_usadel_matsubara(
-                    tlist,
-                    qlist,
-                    1,
-                    pSolver,
-                    pStackup,
-                    false;
-                    allow_unconverged = true,
-                    suppress_warning = true,
-                )
-                delta_norm = norm(uhat[s_delta, 1, 1], 2)
-                if (delta_norm < 1e-9) | (!converged)
-                    Tc_max = tlist[1]
-                else
-                    Tc_min = tlist[1]
-                    Tc_max = Tc_max
+        for bc_method in (:KL, :TG, :TN)
+            Tc_dS = zeros(length(dS_list))
+            Tc_min = 0.001
+            for (dSi, dS) in zip(1:length(dS_list), dS_list)
+                pStackup = make_NSN(N, S, dN, dS, U_0[system])
+                ref_layer = pStackup.layers[argmax(layer.Tc for layer in pStackup.layers)]
+                if bc_method == :KL
+                    for i = 1:2
+                        ARb = kupriyanov_lukichev_ARb(
+                            pStackup.layers[i].vf,
+                            pStackup.layers[i+1].vf,
+                            20,
+                        )
+                        pStackup.gamma[i] = ARb / (pStackup.layers[i].rho * ref_layer.xi)
+                        pStackup.Z[i] = 1e3
+                        pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
+                            0,
+                            pStackup.kf_ratio[i],
+                            pStackup.Z[i],
+                            pSolver.tn_weights,
+                            pSolver.tn_angles,
+                        )
+                    end
                 end
+                if bc_method == :TG
+                    for i = 1:2
+                        ARb = tagirov_garcia_ARb(
+                            pStackup.layers[i].vf,
+                            pStackup.layers[i+1].vf,
+                            20,
+                        )
+                        pStackup.gamma[i] = ARb / (pStackup.layers[i].rho * ref_layer.xi)
+                        pStackup.Z[i] = 1e3
+                        pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
+                            0,
+                            pStackup.kf_ratio[i],
+                            pStackup.Z[i],
+                            pSolver.tn_weights,
+                            pSolver.tn_angles,
+                        )
+                    end
+                end
+                if dSi == 1
+                    println(
+                        "bc_method = $bc_method, gamma = $(pStackup.gamma), Z = $(pStackup.Z)",
+                    )
+                end
+                s_delta = Usadel.slice_delta(pSolver, pStackup)
+                # get Tc using bisection search
+                Tc_max = 1
+                while (Tc_max - Tc_min) > 1e-4
+                    tlist = [(Tc_max + Tc_min) / 2]
+                    uhat, _, converged, _, _, _ = solve_usadel_matsubara(
+                        tlist,
+                        qlist,
+                        1,
+                        pSolver,
+                        pStackup,
+                        false;
+                        allow_unconverged = true,
+                        suppress_warning = true,
+                    )
+                    delta_norm = norm(uhat[s_delta, 1, 1], 2)
+                    if (delta_norm < 1e-9) | (!converged)
+                        Tc_max = tlist[1]
+                    else
+                        Tc_min = tlist[1]
+                        Tc_max = Tc_max
+                    end
+                end
+                Tc_dS[dSi] = (Tc_max + Tc_min) / 2
             end
-            Tc_dS[dSi] = (Tc_max + Tc_min) / 2
+            plot!(
+                p,
+                dS_list * 1e9,
+                Tc_dS * Tc[system],
+                color = colors[system][end-2],
+                linestyle = bc_method == :TN ? :solid : (bc_method == :KL ? :dash : :dot),
+                label = "$label - sim ($bc_method)",
+            )
         end
-        plot!(
-            p,
-            dS_list * 1e9,
-            Tc_dS * Tc[system],
-            color = colors[system][end-2],
-            label = "$label - sim",
-        )
         plot!(
             p,
             data_dS[system],
             data_Tc[system],
             shape = [:circle],
-            markersize = 2,
+            markersize = 3,
             seriestype = :scatter,
             color = colors[system][end-2],
             label = "$label - expt",
