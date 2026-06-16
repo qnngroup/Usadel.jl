@@ -337,11 +337,10 @@ function plot_tagirov_garcia_ARb()
         (2 * pi / Gq) for r in kf_ratio
     ]
     tg_v1_gt_v2 = [
-        tagirov_garcia_ARb(1.0, r, 50) * (1.0/r * Usadel.me / Usadel.hbar)^2 /
-        (2 * pi / Gq) for r in kf_ratio
+        tagirov_garcia_ARb(1.0, r, 50) * (1 * Usadel.me / Usadel.hbar)^2 / (2 * pi / Gq) for r in kf_ratio
     ]
     kl_v1_gt_v2 = [
-        kupriyanov_lukichev_ARb(1.0, r, 50) * (1.0/r * Usadel.me / Usadel.hbar)^2 /
+        kupriyanov_lukichev_ARb(1.0, r, 50) * (1.0 * Usadel.me / Usadel.hbar)^2 /
         (2 * pi / Gq) for r in kf_ratio
     ]
     p = plot()
@@ -405,13 +404,13 @@ function tagirov_garcia_transparency()
     )
     p = plot()
     colors = (palette(:Oranges), palette(:Blues), palette(:Purples))
-    for (system, label) in zip(1:3, ("NbCu", "NbAg", "NbPd"))
+    for (system, label) in zip((1, 3), ("NbCu", "NbPd"))
         S = Material(n_from_vf(vf[system][1]), rho[system][1], Inf, Tc[system])
         N = Material(n_from_vf(vf[system][2]), rho[system][2], Inf, 0.0)
         dS_list = 150e-9 * range(0.1, 0.999, 51) .^ 2
-        for bc_method in (:KL, :TG, :TN)
+        for bc_method in (:KL, :TN)
             Tc_dS = zeros(length(dS_list))
-            Tc_min = 0.001
+            Tc_min = 0.01
             for (dSi, dS) in zip(1:length(dS_list), dS_list)
                 pStackup = make_NSN(N, S, dN, dS, U_0[system])
                 ref_layer = pStackup.layers[argmax(layer.Tc for layer in pStackup.layers)]
@@ -420,15 +419,15 @@ function tagirov_garcia_transparency()
                         ARb = kupriyanov_lukichev_ARb(
                             pStackup.layers[i].vf,
                             pStackup.layers[i+1].vf,
-                            20,
+                            pSolver.N_angle,
                         )
                         NrDr = pStackup.Nr[i] * pStackup.Dr[i]
                         vfr = pStackup.layers[i].vf/ref_layer.vf
                         pStackup.gamma[i] =
                             ARb / (ref_layer.rho * ref_layer.xi) * vfr^2 * NrDr
-                        pStackup.Z[i] = 1e3
+                        pStackup.Z[i] = 0
                         pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
-                            0,
+                            2,
                             pStackup.kf_ratio[i],
                             pStackup.Z[i],
                             pSolver.tn_weights,
@@ -441,15 +440,15 @@ function tagirov_garcia_transparency()
                         ARb = tagirov_garcia_ARb(
                             pStackup.layers[i].vf,
                             pStackup.layers[i+1].vf,
-                            20,
+                            pSolver.N_angle,
                         )
                         NrDr = pStackup.Nr[i] * pStackup.Dr[i]
                         vfr = pStackup.layers[i].vf/ref_layer.vf
                         pStackup.gamma[i] =
                             ARb / (ref_layer.rho * ref_layer.xi) * vfr^2 * NrDr
-                        pStackup.Z[i] = 1e3
+                        pStackup.Z[i] = 0
                         pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
-                            0,
+                            2,
                             pStackup.kf_ratio[i],
                             pStackup.Z[i],
                             pSolver.tn_weights,
@@ -457,56 +456,34 @@ function tagirov_garcia_transparency()
                         )
                     end
                 end
-                if dSi == 1
-                    println(
-                        "bc_method = $bc_method, gamma = $(pStackup.gamma), Z = $(pStackup.Z), kf_ratio = $(pStackup.kf_ratio)",
-                    )
-                end
                 s_delta = Usadel.slice_delta(pSolver, pStackup)
                 # get Tc using bisection search
-                Tc_max = 1
+                Tc_max = 1.0
+                delta_norm_prev = 1
                 while (Tc_max - Tc_min) > 1e-4
-                    tlist = [(Tc_max + Tc_min) / 2]
-                    uhat, qtilde, converged, _, _, _ = solve_usadel_matsubara(
-                        tlist,
-                        qlist,
-                        1,
-                        pSolver,
-                        pStackup,
-                        false;
-                        allow_unconverged = true,
-                        suppress_warning = true,
-                    )
+                    tlist = [(Tc_min + Tc_max)/2]
+                    uhat, qtilde, converged, _, gcr_iter, newton_err =
+                        solve_usadel_matsubara(
+                            tlist,
+                            qlist,
+                            1,
+                            pSolver,
+                            pStackup,
+                            false;
+                            allow_unconverged = true,
+                            suppress_warning = true,
+                        )
                     delta_norm = norm(uhat[s_delta, 1, 1], 2)
-                    if (delta_norm < 1e-9) | (!converged)
+                    if !converged
                         Tc_max = tlist[1]
                     else
-                        Tc_min = tlist[1]
-                        Tc_max = Tc_max
-                        #if bc_method == :TG
-                        #    p = plot()
-                        #    plot_f_uhat!(
-                        #        p,
-                        #        uhat[:, 1, 1],
-                        #        qtilde[:, 1, 1],
-                        #        tlist,
-                        #        qlist,
-                        #        1,
-                        #        1,
-                        #        pSolver,
-                        #        pStackup,
-                        #        false,
-                        #        false,
-                        #        plot_def_f_theta;
-                        #        colors = Usadel.color_coordinates(
-                        #            :default,
-                        #            pSolver,
-                        #            pStackup,
-                        #        ),
-                        #    )
-                        #    plot!(title="t = $(round(tlist[1],sigdigits=3)), dS = $(round(dS, sigdigits=3))")
-                        #    return p
-                        #end
+                        if (delta_norm < 1e-9) | (delta_norm < delta_norm_prev * 1e-3)
+                            Tc_max = tlist[1]
+                            delta_norm_prev = max(delta_norm, delta_norm_prev)
+                        else
+                            Tc_min = tlist[1]
+                            delta_norm_prev = delta_norm
+                        end
                     end
                 end
                 Tc_dS[dSi] = (Tc_max + Tc_min) / 2
