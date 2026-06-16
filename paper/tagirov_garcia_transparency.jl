@@ -160,9 +160,9 @@ end
 
 function transparency(phi::Float64, kf_ratio::Float64)
     # assume Z = U_0 = 0
-    x1 = cos(phi)
+    x1 = kf_ratio * cos(phi)
     x2 = sqrt(1 - kf_ratio^2 * sin(phi)^2)
-    return D = 4 * kf_ratio * x1 * x2/(kf_ratio * x1 + x2)^2
+    return D = 4 * x1 * x2/(x1 + x2)^2
 end
 
 function kupriyanov_lukichev_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
@@ -171,14 +171,15 @@ function kupriyanov_lukichev_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     weights /= 2 # fermi surface average (2*pi portion already averaged out)
     x1D_R = 0
     kf_ratio = vf1/vf2
+    x1_func = phi -> cos(phi)
     if kf_ratio > 1
         kf_ratio = 1/kf_ratio
+        x1_func = phi -> sqrt(1 - kf_ratio^2 * sin(phi)^2)
     end
     for (weight, phi) in zip(weights, angles)
-        x1 = cos(phi)
-        x1D_R +=
-            weight * cos(phi) * x1 * transparency(phi, kf_ratio) /
-            (1 - transparency(phi, kf_ratio))
+        x1 = x1_func(phi)
+        D = transparency(phi, kf_ratio)
+        x1D_R += weight * cos(phi) * x1 * D / (1 - D)
     end
     kf1 = (vf1 * Usadel.me) / Usadel.hbar
     Gq = 2 * Usadel.e^2 / (2 * pi * Usadel.hbar) # conductance quantum
@@ -189,25 +190,26 @@ function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     weights, angles = Usadel._tn_quadrature_setup(N_angle)
     weights *= 2 # symmetric integral [0, pi/2] -> [-pi/2, pi/2]
     weights /= 2 # fermi surface average (2*pi portion already averaged out)
-    x1x1 = 0
-    x1D = 0
-    x1x1D = 0
-    x1x2D = 0
+    denominator = 0
+    numerator = 0
     kf_ratio = vf1/vf2
+    x1_func = phi -> cos(phi)
+    x2_func = phi -> sqrt(1 - kf_ratio^2 * sin(phi)^2)
     if kf_ratio > 1
         kf_ratio = 1/kf_ratio
+        x1_func, x2_func = x2_func, x1_func
     end
     for (weight, phi) in zip(weights, angles)
-        x1 = cos(phi)
-        x2 = sqrt(1 - kf_ratio^2 * sin(phi)^2)
-        x1x1 += weight * cos(phi) * x1 * x1
-        x1D += weight * cos(phi) * x1 * transparency(phi, kf_ratio)
-        x1x1D += weight * cos(phi) * x1 * x1 * transparency(phi, kf_ratio)
-        x1x2D += weight * cos(phi) * x1 * x2 * transparency(phi, kf_ratio)
+        x1 = x1_func(phi)
+        x2 = x2_func(phi)
+        D = transparency(phi, kf_ratio)
+        numerator +=
+            weight * cos(phi) * (2 * x1 * x1 - x1 * x1 * D - kf_ratio^2 * x1 * x2 * D)
+        denominator += weight * cos(phi) * (x1 * D)
     end
     kf1 = (vf1 * Usadel.me) / Usadel.hbar
     Gq = 2 * Usadel.e^2 / (2 * pi * Usadel.hbar) # conductance quantum
-    return (3 * pi/(Gq * kf1^2)) * (2 * x1x1 - x1x1D - kf_ratio^2 * x1x2D) / (x1D)
+    return (3 * pi/(Gq * kf1^2)) * numerator / denominator
 end
 
 tg_fig1_tg_v2gv1 = [
@@ -329,18 +331,26 @@ function plot_tagirov_garcia_ARb()
     E_ratio = range(0.001, 0.999, 200)
     kf_ratio = sqrt.(E_ratio)
     Gq = 2 * Usadel.e^2 / (2 * pi * Usadel.hbar) # conductance quantum
-    tg = [
+    tg_v1_lt_v2 = [
         tagirov_garcia_ARb(r, 1.0, 50) * (r * Usadel.me / Usadel.hbar)^2 / (2 * pi / Gq) for r in kf_ratio
     ]
-    kl = [
+    kl_v1_lt_v2 = [
         kupriyanov_lukichev_ARb(r, 1.0, 50) * (r * Usadel.me / Usadel.hbar)^2 /
         (2 * pi / Gq) for r in kf_ratio
     ]
+    tg_v1_gt_v2 = [
+        tagirov_garcia_ARb(1.0, r, 50) * (1.0/r * Usadel.me / Usadel.hbar)^2 /
+        (2 * pi / Gq) for r in kf_ratio
+    ]
+    kl_v1_gt_v2 = [
+        kupriyanov_lukichev_ARb(1.0, r, 50) * (1.0/r * Usadel.me / Usadel.hbar)^2 /
+        (2 * pi / Gq) for r in kf_ratio
+    ]
     p = plot()
-    plot!(p, kf_ratio .^ 2, tg, color = :blue)
-    plot!(p, kf_ratio .^ 2, kl, linestyle = :dash, color = :blue)
-    plot!(p, kf_ratio .^ 2, tg ./ kf_ratio .^ 2, color = :red)
-    plot!(p, kf_ratio .^ 2, kl ./ kf_ratio .^ 2, linestyle = :dash, color = :red)
+    plot!(p, kf_ratio .^ 2, tg_v1_lt_v2, color = :blue)
+    plot!(p, kf_ratio .^ 2, kl_v1_lt_v2, linestyle = :dash, color = :blue)
+    plot!(p, kf_ratio .^ 2, tg_v1_gt_v2, color = :red)
+    plot!(p, kf_ratio .^ 2, kl_v1_gt_v2, linestyle = :dash, color = :red)
     plot!(
         p,
         tg_fig1_tg_v2gv1[1],
@@ -386,7 +396,7 @@ function tagirov_garcia_transparency()
     # calculate Tc for each structure as a function of S layer thickness
     N_grid = 8
     N_energy = 4
-    N_angle = 10
+    N_angle = 5
     pSolver = SolverParameters(
         N_grid,
         N_energy,
@@ -400,7 +410,7 @@ function tagirov_garcia_transparency()
     for (system, label) in zip(1:3, ("NbCu", "NbAg", "NbPd"))
         S = Material(n_from_vf(vf[system][1]), rho[system][1], Inf, Tc[system])
         N = Material(n_from_vf(vf[system][2]), rho[system][2], Inf, 0.0)
-        dS_list = 150e-9 * range(0.1, 0.999, 21) .^ 2
+        dS_list = 150e-9 * range(0.1, 0.999, 51) .^ 2
         for bc_method in (:KL, :TG, :TN)
             Tc_dS = zeros(length(dS_list))
             Tc_min = 0.001
@@ -414,8 +424,13 @@ function tagirov_garcia_transparency()
                             pStackup.layers[i+1].vf,
                             20,
                         )
-                        pStackup.gamma[i] = ARb / (pStackup.layers[i].rho * ref_layer.xi)
-                        pStackup.Z[i] = 1e3
+                        kf_ratio = pStackup.kf_ratio[i]
+                        if pStackup.layers[i].vf > pStackup.layers[i+1].vf
+                            kf_ratio = 1/kf_ratio
+                        end
+                        pStackup.gamma[i] =
+                            ARb / (pStackup.layers[i].rho * ref_layer.xi) * kf_ratio
+                        pStackup.Z[i] = 1e12
                         pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
                             0,
                             pStackup.kf_ratio[i],
@@ -432,7 +447,12 @@ function tagirov_garcia_transparency()
                             pStackup.layers[i+1].vf,
                             20,
                         )
-                        pStackup.gamma[i] = ARb / (pStackup.layers[i].rho * ref_layer.xi)
+                        kf_ratio = pStackup.kf_ratio[i]
+                        if pStackup.layers[i].vf > pStackup.layers[i+1].vf
+                            kf_ratio = 1/kf_ratio
+                        end
+                        pStackup.gamma[i] =
+                            ARb / (pStackup.layers[i].rho * ref_layer.xi) / kf_ratio
                         pStackup.Z[i] = 1e3
                         pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
                             0,
@@ -445,7 +465,7 @@ function tagirov_garcia_transparency()
                 end
                 if dSi == 1
                     println(
-                        "bc_method = $bc_method, gamma = $(pStackup.gamma), Z = $(pStackup.Z)",
+                        "bc_method = $bc_method, gamma = $(pStackup.gamma), Z = $(pStackup.Z), kf_ratio = $(pStackup.kf_ratio)",
                     )
                 end
                 s_delta = Usadel.slice_delta(pSolver, pStackup)
@@ -453,7 +473,7 @@ function tagirov_garcia_transparency()
                 Tc_max = 1
                 while (Tc_max - Tc_min) > 1e-4
                     tlist = [(Tc_max + Tc_min) / 2]
-                    uhat, _, converged, _, _, _ = solve_usadel_matsubara(
+                    uhat, qtilde, converged, _, _, _ = solve_usadel_matsubara(
                         tlist,
                         qlist,
                         1,
@@ -469,6 +489,29 @@ function tagirov_garcia_transparency()
                     else
                         Tc_min = tlist[1]
                         Tc_max = Tc_max
+                        if bc_method == :TN
+                            p = plot()
+                            plot_f_uhat!(
+                                p,
+                                uhat[:, 1, 1],
+                                qtilde[:, 1, 1],
+                                tlist,
+                                qlist,
+                                1,
+                                1,
+                                pSolver,
+                                pStackup,
+                                false,
+                                false,
+                                plot_def_f_theta;
+                                colors = Usadel.color_coordinates(
+                                    :default,
+                                    pSolver,
+                                    pStackup,
+                                ),
+                            )
+                            return p
+                        end
                     end
                 end
                 Tc_dS[dSi] = (Tc_max + Tc_min) / 2
