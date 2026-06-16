@@ -425,7 +425,7 @@ function tagirov_garcia_transparency()
                         vfr = pStackup.layers[i].vf/ref_layer.vf
                         pStackup.gamma[i] =
                             ARb / (ref_layer.rho * ref_layer.xi) * vfr^2 * NrDr
-                        pStackup.Z[i] = 0
+                        pStackup.Z[i] = 1e6
                         pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
                             2,
                             pStackup.kf_ratio[i],
@@ -435,26 +435,10 @@ function tagirov_garcia_transparency()
                         )
                     end
                 end
-                if bc_method == :TG
-                    for i = 1:2
-                        ARb = tagirov_garcia_ARb(
-                            pStackup.layers[i].vf,
-                            pStackup.layers[i+1].vf,
-                            pSolver.N_angle,
-                        )
-                        NrDr = pStackup.Nr[i] * pStackup.Dr[i]
-                        vfr = pStackup.layers[i].vf/ref_layer.vf
-                        pStackup.gamma[i] =
-                            ARb / (ref_layer.rho * ref_layer.xi) * vfr^2 * NrDr
-                        pStackup.Z[i] = 0
-                        pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
-                            2,
-                            pStackup.kf_ratio[i],
-                            pStackup.Z[i],
-                            pSolver.tn_weights,
-                            pSolver.tn_angles,
-                        )
-                    end
+                if dSi == 1
+                    println(
+                        "bc_method = $bc_method, gamma = $(pStackup.gamma), Z = $(pStackup.Z), kf_ratio = $(pStackup.kf_ratio)",
+                    )
                 end
                 s_delta = Usadel.slice_delta(pSolver, pStackup)
                 # get Tc using bisection search
