@@ -174,7 +174,6 @@ function kupriyanov_lukichev_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     x1_func = phi -> cos(phi)
     if kf_ratio > 1
         kf_ratio = 1/kf_ratio
-        x1_func = phi -> sqrt(1 - kf_ratio^2 * sin(phi)^2)
     end
     for (weight, phi) in zip(weights, angles)
         x1 = x1_func(phi)
@@ -197,7 +196,6 @@ function tagirov_garcia_ARb(vf1::Float64, vf2::Float64, N_angle::Int)
     x2_func = phi -> sqrt(1 - kf_ratio^2 * sin(phi)^2)
     if kf_ratio > 1
         kf_ratio = 1/kf_ratio
-        x1_func, x2_func = x2_func, x1_func
     end
     for (weight, phi) in zip(weights, angles)
         x1 = x1_func(phi)
@@ -424,13 +422,11 @@ function tagirov_garcia_transparency()
                             pStackup.layers[i+1].vf,
                             20,
                         )
-                        kf_ratio = pStackup.kf_ratio[i]
-                        if pStackup.layers[i].vf > pStackup.layers[i+1].vf
-                            kf_ratio = 1/kf_ratio
-                        end
+                        NrDr = pStackup.Nr[i] * pStackup.Dr[i]
+                        vfr = pStackup.layers[i].vf/ref_layer.vf
                         pStackup.gamma[i] =
-                            ARb / (pStackup.layers[i].rho * ref_layer.xi) * kf_ratio
-                        pStackup.Z[i] = 1e12
+                            ARb / (ref_layer.rho * ref_layer.xi) * vfr^2 * NrDr
+                        pStackup.Z[i] = 1e3
                         pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
                             0,
                             pStackup.kf_ratio[i],
@@ -447,12 +443,10 @@ function tagirov_garcia_transparency()
                             pStackup.layers[i+1].vf,
                             20,
                         )
-                        kf_ratio = pStackup.kf_ratio[i]
-                        if pStackup.layers[i].vf > pStackup.layers[i+1].vf
-                            kf_ratio = 1/kf_ratio
-                        end
+                        NrDr = pStackup.Nr[i] * pStackup.Dr[i]
+                        vfr = pStackup.layers[i].vf/ref_layer.vf
                         pStackup.gamma[i] =
-                            ARb / (pStackup.layers[i].rho * ref_layer.xi) / kf_ratio
+                            ARb / (ref_layer.rho * ref_layer.xi) * vfr^2 * NrDr
                         pStackup.Z[i] = 1e3
                         pStackup.gamma[i] *= Usadel.tanaka_nazarov_I_avg(
                             0,
@@ -489,29 +483,30 @@ function tagirov_garcia_transparency()
                     else
                         Tc_min = tlist[1]
                         Tc_max = Tc_max
-                        if bc_method == :TN
-                            p = plot()
-                            plot_f_uhat!(
-                                p,
-                                uhat[:, 1, 1],
-                                qtilde[:, 1, 1],
-                                tlist,
-                                qlist,
-                                1,
-                                1,
-                                pSolver,
-                                pStackup,
-                                false,
-                                false,
-                                plot_def_f_theta;
-                                colors = Usadel.color_coordinates(
-                                    :default,
-                                    pSolver,
-                                    pStackup,
-                                ),
-                            )
-                            return p
-                        end
+                        #if bc_method == :TG
+                        #    p = plot()
+                        #    plot_f_uhat!(
+                        #        p,
+                        #        uhat[:, 1, 1],
+                        #        qtilde[:, 1, 1],
+                        #        tlist,
+                        #        qlist,
+                        #        1,
+                        #        1,
+                        #        pSolver,
+                        #        pStackup,
+                        #        false,
+                        #        false,
+                        #        plot_def_f_theta;
+                        #        colors = Usadel.color_coordinates(
+                        #            :default,
+                        #            pSolver,
+                        #            pStackup,
+                        #        ),
+                        #    )
+                        #    plot!(title="t = $(round(tlist[1],sigdigits=3)), dS = $(round(dS, sigdigits=3))")
+                        #    return p
+                        #end
                     end
                 end
                 Tc_dS[dSi] = (Tc_max + Tc_min) / 2
