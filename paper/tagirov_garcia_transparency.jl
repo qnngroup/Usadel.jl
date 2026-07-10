@@ -345,9 +345,9 @@ function plot_tagirov_garcia_ARb()
     ]
     p = plot()
     plot!(p, kf_ratio .^ 2, tg_v1_lt_v2, color = :blue)
-    plot!(p, kf_ratio .^ 2, kl_v1_lt_v2, linestyle = :dash, color = :blue)
+    plot!(p, kf_ratio .^ 2, kl_v1_lt_v2, linestyle = :dot, color = :blue)
     plot!(p, kf_ratio .^ 2, tg_v1_gt_v2, color = :red)
-    plot!(p, kf_ratio .^ 2, kl_v1_gt_v2, linestyle = :dash, color = :red)
+    plot!(p, kf_ratio .^ 2, kl_v1_gt_v2, linestyle = :dot, color = :red)
     plot!(
         p,
         tg_fig1_tg_v2gv1[1],
@@ -404,10 +404,11 @@ function tagirov_garcia_transparency()
     )
     p = plot()
     colors = (palette(:Oranges), palette(:Blues), palette(:Purples))
-    for (system, label) in zip((1, 3), ("NbCu", "NbPd"))
+    dS_list = 150e-9 * range(0.1, 0.999, 51) .^ 2
+    for (system, label, marker) in
+        zip((1, 2, 3), ("NbCu", "NbAg", "NbPd"), (:circ, :rect, :utriangle))
         S = Material(n_from_vf(vf[system][1]), rho[system][1], Inf, Tc[system])
         N = Material(n_from_vf(vf[system][2]), rho[system][2], Inf, 0.0)
-        dS_list = 150e-9 * range(0.1, 0.999, 51) .^ 2
         for bc_method in (:KL, :TN)
             Tc_dS = zeros(length(dS_list))
             Tc_min = 0.01
@@ -437,7 +438,7 @@ function tagirov_garcia_transparency()
                 end
                 if dSi == 1
                     println(
-                        "bc_method = $bc_method, gamma = $(pStackup.gamma), Z = $(pStackup.Z), kf_ratio = $(pStackup.kf_ratio)",
+                        "bc_method = $bc_method, gamma = $(pStackup.gamma), Z = $(pStackup.Z), kf_ratio = $(pStackup.kf_ratio), gamma*(1.+ Z^2)/r = $(pStackup.gamma .* (1 .+ pStackup.Z.^2) ./ pStackup.kf_ratio)",
                     )
                 end
                 s_delta = Usadel.slice_delta(pSolver, pStackup)
@@ -477,15 +478,15 @@ function tagirov_garcia_transparency()
                 dS_list * 1e9,
                 Tc_dS * Tc[system],
                 color = colors[system][end-2],
-                linestyle = bc_method == :TN ? :solid : (bc_method == :KL ? :dash : :dot),
-                label = "$label - sim ($bc_method)",
+                linestyle = bc_method == :TN ? :solid : (bc_method == :KL ? :dot : :dash),
+                label = "$label - $bc_method",
             )
         end
         plot!(
             p,
             data_dS[system],
             data_Tc[system],
-            shape = [:circle],
+            shape = [marker],
             markersize = 3,
             seriestype = :scatter,
             color = colors[system][end-2],
@@ -493,5 +494,36 @@ function tagirov_garcia_transparency()
         )
         plot!(p, xlabel = L"d_{Nb}~" * "(nm)", ylabel = L"T_c~" * "(K)", framestyle = :box)
     end
+    plot!(p, legend = false)
+    plot!(p, xlims = (dS_list[1]*1e9, dS_list[end]*1e9))
+    textcolors = []
+    markercolors = []
+    for color_i in (1, 2, 3)
+        push!(textcolors, colors[color_i][end])
+        push!(markercolors, colors[color_i][end-2])
+    end
+    for _ = 1:2
+        push!(textcolors, :black)
+        push!(markercolors, :black)
+    end
+    custom_legend!(
+        p,
+        xmarker = repeat([60], 5),
+        xlabel = 65,
+        labels = ["NbCu", "NbAg", "NbPd", "Kupriyanov-Lukichev", "Tanaka-Nazarov"],
+        shapes = [:circ, :rect, :utriangle, :none, :none],
+        ys = [5.5, 5, 4.5, 4, 3.5],
+        textcolors = textcolors,
+        markercolors = markercolors,
+        box_xmin = 53,
+        box_xmax = 130,
+        box_ymin = 3.2,
+        box_ymax = 5.8,
+        skip_box = false,
+    )
+    plot!(p, [57, 63], [4, 4], linestyle = :dot, color = :black)
+    plot!(p, [57, 63], [3.5, 3.5], linestyle = :solid, color = :black)
+    resize_fig!(p, (5.5, 6))
+    savefig(p, "images/tg_transparency.pdf")
     return p
 end

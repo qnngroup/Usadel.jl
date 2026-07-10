@@ -176,8 +176,6 @@ function custom_legend!(
     p;
     xmarker,
     xlabel,
-    box_xmin,
-    box_xmax,
     labels,
     shapes,
     ys,
@@ -185,6 +183,8 @@ function custom_legend!(
     markercolors,
     box_excess = 0.7,
     skip_box = false,
+    box_xmin = :auto,
+    box_xmax = :auto,
     box_ymin = :auto,
     box_ymax = :auto,
 )

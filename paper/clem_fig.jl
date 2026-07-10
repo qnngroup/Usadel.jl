@@ -119,15 +119,7 @@ function plot_jdep_vs_temp_clem()
         label = "NbN",
         color = :black,
     )
-    plot!(
-        jd_vs_t,
-        tlist,
-        jc_jj,
-        ylims = [0, 1.0],
-        xlims = [0, 1.0],
-        label = "Usadel - SIS",
-        color = colors[2][end-2],
-    )
+    plot!(jd_vs_t, tlist, jc_jj, label = "Usadel - SIS", color = colors[2][end-2])
     plot!(
         jd_vs_t,
         tlist_dense,
@@ -168,7 +160,9 @@ function plot_jdep_vs_temp_clem()
         background_color_legend = nothing,
     )
 
-    resize_fig!(jd_vs_t, (5.5, 7))
+    plot!(xlims = (0.0, 1.0), ylims = (-0.05, 1.05))
+
+    resize_fig!(jd_vs_t, (5.5, 6))
     savefig(jd_vs_t, "images/clem_fig.pdf")
 
     return jd_vs_t
