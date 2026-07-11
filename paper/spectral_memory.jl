@@ -1,5 +1,5 @@
 function plot_spectral_memory()
-    fname = "data/error_discretization_2026-06-12T12:04:06.242.jld2"
+    fname = "data/error_discretization_2026-07-10T19:43:10.041.jld2"
     pa = plot()
     pb = plot()
     allowed_temps = (0.1,)
