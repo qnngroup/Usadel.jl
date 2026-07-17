@@ -276,7 +276,7 @@ function plot_quadrature_temperature_dependence()
         "monien" * L"~b=1" * "*",
         "monieneven" * L"~b=2",
         "sparseir",
-        "unitspace",
+        "truncate",
     ]
     shapes = [:circ, :rect, :dtriangle, :diamond, :utriangle]
     ys = [3e-2]

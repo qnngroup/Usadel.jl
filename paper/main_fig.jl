@@ -92,7 +92,7 @@ function plot_quadrature_comparison()
         stackup_linecycle = (:solid,),
     )
     labels = [
-        "unitspace",
+        "truncate",
         "sparseir",
         "monieneven" * L"~b=2",
         "monien" * L"~b=1" * "*",
