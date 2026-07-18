@@ -12,7 +12,7 @@ function plot_matsubara_method_comparison()
     )
     plot!(p, title = "", suptitle = "", legend = false)
     labels = [
-        "unitspace",
+        "truncate",
         "sparseir",
         "monieneven" * L"~b=2",
         "monien" * L"~b=1" * "*",
