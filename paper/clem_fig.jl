@@ -119,30 +119,37 @@ function plot_jdep_vs_temp_clem()
         label = "NbN",
         color = :black,
     )
-    plot!(jd_vs_t, tlist, jc_jj, label = "Usadel - SIS", color = colors[2][end-2])
     plot!(
         jd_vs_t,
-        tlist_dense,
-        jc_bulk,
-        label = "Usadel - Bulk",
-        color = colors[2][5],
-        linestyle = :dot,
-    )
-    plot!(
-        jd_vs_t,
-        tlist_dense,
-        jc_bardeen,
-        label = "Bardeen",
-        color = colors[1][9],
-        linestyle = :dot,
+        tlist,
+        jc_jj,
+        label = "Usadel - SIS",
+        color = colors[2][end-2],
+        linestyle = :solid,
     )
     plot!(
         jd_vs_t,
         tlist_dense,
         jc_clem,
         label = "Clem",
-        color = colors[1][7],
+        color = colors[2][5],
+        linestyle = :dot,
+    )
+    plot!(
+        jd_vs_t,
+        tlist_dense,
+        jc_bulk,
+        label = "Usadel - Bulk",
+        color = colors[1][9],
         linestyle = :solid,
+    )
+    plot!(
+        jd_vs_t,
+        tlist_dense,
+        jc_bardeen,
+        label = "Bardeen",
+        color = colors[1][7],
+        linestyle = :dot,
     )
     plot!(
         jd_vs_t,
