@@ -246,7 +246,7 @@ function plot_quadrature_temperature_dependence()
             1.8e2,
             text(
                 L"\textbf{(%$(label))}",
-                pointsize = 10,
+                pointsize = 8,
                 halign = :right,
                 valign = :top,
                 color = :black,

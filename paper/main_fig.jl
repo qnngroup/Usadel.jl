@@ -255,7 +255,7 @@ function plot_solver_benchmarks()
             2.5e1,
             text(
                 L"\textbf{(%$(label))}",
-                pointsize = 10,
+                pointsize = 8,
                 halign = :right,
                 valign = :top,
                 color = :black,

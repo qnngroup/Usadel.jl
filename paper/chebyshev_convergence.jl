@@ -231,7 +231,7 @@ function plot_chebyshev_magnitude()
         68,
         1e-3,
         text(
-            L"N_{\textrm{energy}}",
+            L"N_{\mathrm{energy}}",
             pointsize = 8,
             halign = :hcenter,
             valign = :vcenter,
@@ -302,7 +302,7 @@ function plot_chebyshev_magnitude()
             2e0,
             text(
                 L"\textbf{(%$(label))}",
-                pointsize = 10,
+                pointsize = 8,
                 halign = :left,
                 valign = :top,
                 color = :black,

@@ -61,7 +61,7 @@ function plot_matsubara_method_comparison()
         5e1,
         text(
             L"\textbf{(a)}",
-            pointsize = 10,
+            pointsize = 8,
             halign = :left,
             valign = :top,
             color = :black,
@@ -74,7 +74,7 @@ function plot_matsubara_method_comparison()
         5e1,
         text(
             L"\textbf{(b)}",
-            pointsize = 10,
+            pointsize = 8,
             halign = :left,
             valign = :top,
             color = :black,
