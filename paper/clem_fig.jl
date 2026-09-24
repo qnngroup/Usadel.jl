@@ -169,7 +169,7 @@ function plot_jdep_vs_temp_clem()
 
     plot!(xlims = (0.0, 1.0), ylims = (-0.05, 1.05))
 
-    resize_fig!(jd_vs_t, (5.5, 6))
+    resize_fig!(jd_vs_t, (6, 5))
     savefig(jd_vs_t, "images/clem_fig.pdf")
 
     return jd_vs_t

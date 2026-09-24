@@ -492,7 +492,12 @@ function tagirov_garcia_transparency()
             color = colors[system][end-2],
             label = "$label - expt",
         )
-        plot!(p, xlabel = L"d_{Nb}~" * "(nm)", ylabel = L"T_c~" * "(K)", framestyle = :box)
+        plot!(
+            p,
+            xlabel = L"d_{\mathrm{Nb}}~" * "(nm)",
+            ylabel = L"T_c~" * "(K)",
+            framestyle = :box,
+        )
     end
     plot!(p, legend = false)
     plot!(p, xlims = (dS_list[1]*1e9, dS_list[end]*1e9))
@@ -523,7 +528,7 @@ function tagirov_garcia_transparency()
     )
     plot!(p, [57, 63], [4, 4], linestyle = :dot, color = :black)
     plot!(p, [57, 63], [3.5, 3.5], linestyle = :solid, color = :black)
-    resize_fig!(p, (5.5, 6))
+    resize_fig!(p, (6, 5))
     savefig(p, "images/tg_transparency.pdf")
     return p
 end

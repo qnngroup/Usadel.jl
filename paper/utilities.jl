@@ -15,7 +15,7 @@ end
 function resize_fig!(p, size)
     dpi = 100 # fixed internal DPI
     cm_to_px = dpi / 2.54
-    font_scaling = 0.8333
+    font_scaling = 0.75
     fontsize = 8
     plot!(p, fontfamily = "Computer Modern")
     plot!(
