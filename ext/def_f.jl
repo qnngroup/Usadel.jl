@@ -8,7 +8,7 @@
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns ``\\Theta``
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref). Returns ``\\Theta``
 with shape `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_theta(
@@ -35,7 +35,7 @@ end
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns ``\\chi``
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref). Returns ``\\chi``
 with shape `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_chi(
@@ -76,7 +76,7 @@ end
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns ``\\chi-\\varphi``
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref). Returns ``\\chi-\\varphi``
 with shape `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_phase_diff(
@@ -109,7 +109,7 @@ end
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns ``\\Delta``
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref). Returns ``\\Delta``
 with shape `(pSolver.N_grid, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_delta(
@@ -135,7 +135,7 @@ end
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns ``\\varphi``
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref). Returns ``\\varphi``
 with shape `(pSolver.N_grid, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_phi(
@@ -179,7 +179,7 @@ end
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref).
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref).
 Returns ``\\operatorname{Re}\\cos(\\Theta)``
 """
 function Usadel.plot_def_f_dos(
@@ -212,7 +212,7 @@ end
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref).
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref).
 Returns ``\\operatorname{Im}\\sin(\\Theta)``
 """
 function Usadel.plot_def_f_pairpot(
@@ -245,7 +245,7 @@ end
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref).
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref).
 Returns ``|\\Delta| - \\omega_ne^{i(\\chi-\\varphi)}\\sin\\Theta``.
 """
 function Usadel.plot_def_f_matsubara_summand(
@@ -294,7 +294,7 @@ end
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref). Returns
 supercurrent density ``j_{\\omega_n}`` with shape
 `(pSolver.N_grid, pSolver.N_energy, pStackup.num_layer)`.
 """
@@ -321,7 +321,7 @@ end
         pStackup::StackupParameters,
     )::Tuple{Array{<:Number}, LaTeXString}
 
-Function for use with [Usadel.plot\\_f\\_uhat!](@ref). Returns supercurrent
+Function for use with [`Usadel.plot\\_f\\_uhat!`](@ref). Returns supercurrent
 density ``j`` with shape `(pSolver.N_grid, pStackup.num_layer)`.
 """
 function Usadel.plot_def_f_j_total(
