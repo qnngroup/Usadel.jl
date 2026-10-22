@@ -13,7 +13,7 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
 
     pStackup = make_stackups()[2]
     println("computing reference solution")
-    u_ref, _, converged, _, _, _ =
+    u_ref, _, _, converged, _, _ =
         solve_usadel_matsubara(tlist, [0.0], 1, pSolverRef, pStackup, false)
     if !converged
         error("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
@@ -50,7 +50,7 @@ function benchmark_temperature_matsubara_methods(benchmark = true)
                 )
                 tlist_short = [t]
                 qlist_short = [0.0]
-                u, _, converged, _, _, _ = solve_usadel_matsubara(
+                u, _, _, converged, _, _ = solve_usadel_matsubara(
                     tlist_short,
                     qlist_short,
                     1,

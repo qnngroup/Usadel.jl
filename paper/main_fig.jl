@@ -11,15 +11,15 @@ function main_fig_iteration_gendata(benchmark = true)
     N_grid = 512
     N_energy = 30
     N_angle = 10
-    return benchmark_fixed_point_vs_simultaneous(
+    return compare_iteration(
         [stackups[2]],
         tlist,
         qlist,
         N_grid,
         N_energy,
         N_angle,
-        quadrature,
         discretization,
+        quadrature,
         benchmark,
     )
 end

@@ -232,7 +232,7 @@ function check_matsubara(
     pStackup::StackupParameters,
 )
     # calculate solutions with Matsubara formalism
-    uhat_im, qtilde, converged, _, _, newton_err =
+    uhat_im, qtilde, _, converged, _, newton_err =
         solve_usadel_matsubara(tlist, qlist, 20, pSolver, pStackup, false)
     check_newton_convergence(converged, newton_err, pSolver.pJFNK.pNewton)
     # check for zero curvature in single-layer structures
@@ -273,7 +273,7 @@ function check_realaxis(
     # and comare with BCS (again deep in the S layer)
     Elist = collect(range(0.01, 3, 50))
     pSolverReAx = SolverParameters(pSolver, Elist)
-    uhat_re, converged, _, _, newton_err = solve_usadel_realaxis(
+    uhat_re, _, converged, _, newton_err = solve_usadel_realaxis(
         uhat_im,
         qtilde,
         tlist,
@@ -372,7 +372,7 @@ end
                         if pStackup.num_layer == 1
                             tlist_idep = collect(range(0.6, 0.95, 10))
                             qlist_idep = collect(range(0.0, 0.7, 50))
-                            u, _, _, _ = solve_usadel_matsubara(
+                            u, _, _, _, _, _ = solve_usadel_matsubara(
                                 tlist_idep,
                                 qlist_idep,
                                 20,

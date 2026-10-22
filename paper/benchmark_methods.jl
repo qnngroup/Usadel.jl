@@ -10,39 +10,58 @@ function theta_to_coeffs!(
     end
 end
 
+struct BenchmarkConfig
+    method::Symbol
+    pSolver::SolverParameters
+    N_iter_cutoff::Int
+    allow_unconverged::Bool
+end
+
 function run_benchmark(
-    method::Function,
     pSolverRef::SolverParameters,
-    pSolverTrials::Array{SolverParameters},
+    trials::Array{BenchmarkConfig},
     pStackups::Array{StackupParameters},
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     benchmark::Bool,
-    allow_unconverged::Bool,
-    N_iter_cutoff::Int,
 )::Tuple{Array{Float64},Array{Any},Array{Float64},Array{Float64}}
-    err = zeros(length(pStackups), length(pSolverTrials), length(tlist), length(qlist))
-    all_gcr_iter = zeros(length(pStackups), length(pSolverTrials), length(tlist))
-    all_newton_iter = zeros(length(pStackups), length(pSolverTrials), length(tlist))
-    performance =
-        Array{Any}(nothing, length(pStackups), length(pSolverTrials), length(tlist))
+    err = zeros(length(pStackups), length(trials), length(tlist), length(qlist))
+    all_gcr_iter = zeros(Int64, length(pStackups), length(trials), length(tlist))
+    all_newton_iter = zeros(Int64, length(pStackups), length(trials), length(tlist))
+    performance = Array{Any}(nothing, length(pStackups), length(trials), length(tlist))
     if !pSolverRef.use_spectral
         error("non-spectral method for reference solution not implemented yet")
     end
     for (istack, pStackup) in enumerate(pStackups)
         # compute reference solution
         println("computing benchmark for stackup $(istack)/$(length(pStackups))")
-        u_ref, _, converged, _, _, _ =
+        u_ref, _, _, converged, _, _ =
             solve_usadel_matsubara(tlist, qlist, 20, pSolverRef, pStackup, false)
         if !converged
             error("FATAL ERROR, DID NOT CONVERGE FOR REFERENCE SOLUTION")
         end
-        for (isolve, pSolver) in enumerate(pSolverTrials)
+        for (isolve, trial) in enumerate(trials)
+            if trial.method == :simultaneous
+                method = solve_usadel_matsubara
+                # uhat, qtilde, q_steps, converged, gcr_iter, newton_err = solve_usadel_matsubara(
+            elseif trial.method == :fixedpoint
+                method = Usadel.solve_usadel_matsubara_fixed_point
+                # uhat, converged, gcr_iter, newton_err = Usadel.solve_usadel_matsubara_fixed_point(
+            elseif trial.method == :nestednewton
+                method = Usadel.solve_usadel_matsubara_nested_newton
+                # uhat, converged, gcr_iter, newton_err = Usadel.solve_usadel_matsubara_nested_newton(
+            else
+                error("unknown trial.method $(trial.method)")
+            end
+            pSolver = trial.pSolver
+            N_iter_cutoff = trial.N_iter_cutoff
+            allow_unconverged = trial.allow_unconverged
             # compute trial solution
             println("    solving once to get solution")
             println("    N_grid = $(pSolver.N_grid), N_energy = $(pSolver.N_energy)")
             println("    sum_type = $(pSolver.sum_type)")
             println("    spectral = $(pSolver.use_spectral)")
+            println("    method = $(trial.method)")
             # compute err by comparing Theta(omega_0)
             println("      computing err")
             for (ti, t) in enumerate(tlist)
@@ -50,15 +69,37 @@ function run_benchmark(
                 gcr_iter = nothing
                 newton_err = nothing
                 try
-                    u, _, converged, _, gcr_iter, newton_err = method(
-                        tlist_short,
-                        qlist,
-                        N_iter_cutoff,
-                        pSolver,
-                        pStackup,
-                        false;
-                        allow_unconverged = allow_unconverged,
-                    )
+                    println("calling method $method")
+                    if trial.method == :nestednewton
+                        result = method(
+                            tlist_short,
+                            qlist,
+                            pSolver,
+                            pStackup,
+                            false;
+                            allow_unconverged = allow_unconverged,
+                            suppress_warning = allow_unconverged,
+                        )
+                    else
+                        result = method(
+                            tlist_short,
+                            qlist,
+                            N_iter_cutoff,
+                            pSolver,
+                            pStackup,
+                            false;
+                            allow_unconverged = allow_unconverged,
+                            suppress_warning = allow_unconverged,
+                        )
+                    end
+                    u = result[1]
+                    converged = result[end-2]
+                    gcr_iter = result[end-1]
+                    newton_err = result[end]
+                    println(result[2:end])
+                    println(converged)
+                    println(gcr_iter)
+                    println(newton_err)
                     for (qi, q) in enumerate(qlist)
                         _, _, theta_ref, _ =
                             split_uhat(u_ref[:, ti, qi], pSolverRef, pStackup)
@@ -98,9 +139,15 @@ function run_benchmark(
                             err[istack, isolve, ti, qi] /= norm_ref
                         end
                     end
-                    all_gcr_iter[istack, isolve, ti] = sum(sum.(gcr_iter))
-                    all_newton_iter[istack, isolve, ti] =
-                        sum(length.(newton_err[1, :]) .- 1)
+                    if trial.method == :fixedpoint
+                        gcr_iter = sum(sum.(sum(gcr_iter)))
+                        newton_err = sum(sum.(length.(newton_err[1, :]) .- 1))
+                    else
+                        gcr_iter = sum(sum.(gcr_iter))
+                        newton_err = sum(length.(newton_err[1, :]) .- 1)
+                    end
+                    all_gcr_iter[istack, isolve, ti] = gcr_iter
+                    all_newton_iter[istack, isolve, ti] = newton_err
                 catch e
                     if (e isa CompositeException) | (e isa TaskFailedException)
                         if (e isa CompositeException)
@@ -141,7 +188,7 @@ function run_benchmark(
                     if isnan(err[istack, isolve, ti, 1])
                         continue
                     end
-                    performance[istack, isolve, ti] = @benchmark $method(
+                    performance[istack, isolve, ti] = @benchmark method(
                         $tlist_short,
                         $qlist,
                         $N_iter_cutoff,
@@ -149,6 +196,8 @@ function run_benchmark(
                         $pStackup,
                         false,
                         allow_unconverged = $allow_unconverged,
+                        suppress_warning = $allow_unconverged,
+                        skip_qstepping = true,
                     )
                     display(performance[istack, isolve, ti])
                 end
@@ -185,33 +234,25 @@ function compare_discretization(
         quadrature,
     )
     # generate solver trials
-    pSolverTrials = Array{SolverParameters}(undef, length(N_grid_US) + length(N_grid_FD))
+    trials = Array{BenchmarkConfig}(undef, length(N_grid_US) + length(N_grid_FD))
     n = 1
-    for N in N_grid_US
-        pSolverTrials[n] =
-            SolverParameters(N, N_energy, N_angle, pJFNK, :ultraspherical, quadrature)
+    N_list = [N_grid_US; N_grid_FD]
+    disc_list = [
+        repeat([:ultraspherical], length(N_grid_US));
+        repeat([:finitedifference], length(N_grid_FD))
+    ]
+    for (N, discretization) in zip(N_list, disc_list)
+        pSolver = SolverParameters(N, N_energy, N_angle, pJFNK, discretization, quadrature)
+        trials[n] = BenchmarkConfig(:simultaneous, pSolver, 20, false)
         n += 1
     end
-    for N in N_grid_FD
-        pSolverTrials[n] =
-            SolverParameters(N, N_energy, N_angle, pJFNK, :finitedifference, quadrature)
-        n += 1
-    end
-    error, performance, gcr_iter, newton_iter = run_benchmark(
-        solve_usadel_matsubara,
-        pSolverRef,
-        pSolverTrials,
-        pStackups,
-        tlist,
-        qlist,
-        benchmark,
-        20,
-    )
+    error, performance, gcr_iter, newton_iter =
+        run_benchmark(pSolverRef, trials, pStackups, tlist, qlist, benchmark)
     fname = "data/error_discretization_$(Dates.now()).jld2"
     jldsave(
         fname;
         pSolverRef,
-        pSolverTrials,
+        trials,
         pStackups,
         tlist,
         qlist,
@@ -244,7 +285,7 @@ function compare_quadrature(
     pSolverRef =
         SolverParameters(N_grid, N_energy_ref, N_angle, pJFNK, discretization, :monienfrac)
     # generate solver trials
-    pSolverTrials = Array{SolverParameters}(undef, length(N_energy_list) * length(methods))
+    trials = Array{BenchmarkConfig}(undef, length(N_energy_list) * length(methods))
     n = 1
     for N in N_energy_list
         for method in methods
@@ -255,26 +296,18 @@ function compare_quadrature(
             elseif method == :unitspace
                 N_e *= 3
             end
-            pSolverTrials[n] =
-                SolverParameters(N_grid, N_e, N_angle, pJFNK, discretization, method)
+            pSolver = SolverParameters(N_grid, N_e, N_angle, pJFNK, discretization, method)
+            trials[n] = BenchmarkConfig(:simultaneous, pSolver, 20, false)
             n += 1
         end
     end
-    error, performance, gcr_iter, newton_iter = run_benchmark(
-        solve_usadel_matsubara,
-        pSolverRef,
-        pSolverTrials,
-        pStackups,
-        tlist,
-        qlist,
-        benchmark,
-        20,
-    )
+    error, performance, gcr_iter, newton_iter =
+        run_benchmark(pSolverRef, trials, pStackups, tlist, qlist, benchmark)
     fname = "data/error_quadrature_$(Dates.now()).jld2"
     jldsave(
         fname;
         pSolverRef,
-        pSolverTrials,
+        trials,
         pStackups,
         tlist,
         qlist,
@@ -286,182 +319,108 @@ function compare_quadrature(
     return fname, error, performance
 end
 
-function hash_solver(pSolver)
-    spectral = pSolver.use_spectral
-    return (spectral, pSolver.sum_type)
-end
-
-function all_equal(v)
-    return all(y -> y == v[1], v)
-end
-
-function plot_benchmark(
-    p,
-    fname,
-    benchmarked,
-    vs_memory;
-    allowed_stackups = :all,
-    allowed_quadratures = :all,
-    allowed_temps = :all,
-    solver_markercycle = (:rect,),
-    solver_colorpalettes = (:Blues, :Greens, :Oranges, :Purples, :Reds, :PuRd),
-    stackup_linecycle = (:solid, :dash),
+function compare_iteration(
+    pStackups,
+    tlist,
+    qlist,
+    N_grid,
+    N_energy,
+    N_angle,
+    discretization,
+    quadrature,
+    benchmark,
 )
-    if vs_memory
-        p2 = plot()
-    end
-    local colors
-    jldopen(fname, "r") do file
-        pSolverTrials = file["pSolverTrials"]
-        pStackups = file["pStackups"]
-        tlist = file["tlist"]
-        qlist = file["qlist"]
-        error = file["error"]
-        performance = file["performance"]
-        N = max(Int(ceil(length(tlist) * 1.7)), 3)
-        colors =
-            [palette(cgrad(p), N)[(end-length(tlist)):end] for p in solver_colorpalettes]
-        # first get the various different configurations we want to group together
-        # based on use_spectral and quadrature rule type
-        sweeps = Dict()
-        all_keys = Vector{Any}(undef, 0)
-        sweep_key = Vector{Any}(undef, 0)
-        for pSolver in pSolverTrials
-            key = hash_solver(pSolver)
-            if haskey(sweeps, key)
-                push!(sweeps[key], pSolver)
-            else
-                sweeps[key] = [pSolver]
-                push!(sweep_key, key)
-            end
-            push!(all_keys, key)
-        end
-        isgridsweep = Dict(
-            key => all_equal([p.N_energy for p in solvers]) for
-            (key, solvers) in pairs(sweeps)
+    pJFNKRef = JFNKParameters(20, 50)
+    pSolverRef =
+        SolverParameters(N_grid, N_energy, N_angle, pJFNKRef, discretization, quadrature)
+    methods = [:simultaneous, :nestednewton, :fixedpoint]
+    iterations = zeros(3)
+    # first solve with reference to get number of newton iterations
+    for pStackup in pStackups
+        println("solving once with simultaneous to determine number of iterations")
+        _, _, _, _, _, newton_err =
+            solve_usadel_matsubara(tlist, qlist, 1, pSolverRef, pStackup, false)
+        iterations[1] = max(iterations[1], maximum(length.(newton_err))-1)
+        println("solving once with nested newton to determine number of iterations")
+        # solve once with fixed point
+        _, _, _, newton_err = Usadel.solve_usadel_matsubara_nested_newton(
+            tlist,
+            qlist,
+            pSolverRef,
+            pStackup,
+            false,
         )
-        for (istack, pStackup) in enumerate(pStackups)
-            if allowed_stackups != :all
-                if !(istack in allowed_stackups)
-                    continue
-                end
-            end
-            for (ti, t) in enumerate(tlist)
-                if allowed_temps != :all
-                    if !(t in allowed_temps)
-                        continue
-                    end
-                end
-                for (qi, q) in enumerate(qlist)
-                    errors = Dict(key => [] for key in keys(sweeps))
-                    time = Dict(key => [] for key in keys(sweeps))
-                    memory = Dict(key => [] for key in keys(sweeps))
-                    size = Dict(key => [] for key in keys(sweeps))
-                    for (isolve, pSolver) in enumerate(pSolverTrials)
-                        key = all_keys[isolve]
-                        push!(
-                            size[key],
-                            isgridsweep[key] ? pSolver.N_grid : pSolver.N_energy,
-                        )
-                        push!(errors[key], error[istack, isolve, ti, qi])
-                        if isnothing(performance[istack, isolve, ti])
-                            push!(time[key], NaN)
-                            push!(memory[key], NaN)
-                            continue
-                        end
-                        push!(
-                            time[key],
-                            median(performance[istack, isolve, ti]).time / 1e9 /
-                            length(qlist),
-                        )
-                        push!(
-                            memory[key],
-                            performance[istack, isolve, ti].memory / (1024)^2 /
-                            length(qlist),
-                        )
-                    end
-                    for i = 1:length(sweeps)
-                        if allowed_quadratures != :all
-                            if !(sweep_key[i][2] in allowed_quadratures)
-                                continue
-                            end
-                        end
-                        label_disc = (sweep_key[i][1] ? "US " : "FD ")
-                        if !isgridsweep[sweep_key[i]]
-                            label_disc =
-                                label_disc * "(Ng=$(sweeps[sweep_key[i]][1].N_grid)) "
-                        end
-                        label_sum = string(sweep_key[i][2]) * " "
-                        if isgridsweep[sweep_key[i]]
-                            label_sum =
-                                label_sum * "(Ne=$(sweeps[sweep_key[i]][1].N_energy)) "
-                        end
-                        plot!(
-                            p,
-                            errors[sweep_key[i]],
-                            benchmarked ? time[sweep_key[i]] : size[sweep_key[i]],
-                            color = ti,
-                            linestyle = stackup_linecycle[(istack-1)%length(
-                                stackup_linecycle,
-                            )+1],
-                            palette = colors[(i-1)%length(colors)+1],
-                            markershape = solver_markercycle[(i-1)%length(
-                                solver_markercycle,
-                            )+1],
-                            xaxis = :log,
-                            yaxis = :log,
-                            xticks = 10.0 .^ (-16:4:0),
-                            yticks = 10.0 .^ (-3:1:4),
-                            label = label_disc * label_sum * "t = $t",
-                        )
-                        if vs_memory
-                            plot!(
-                                p2,
-                                errors[sweep_key[i]],
-                                memory[sweep_key[i]],
-                                color = ti,
-                                linestyle = stackup_linecycle[(istack-1)%length(
-                                    stackup_linecycle,
-                                )+1],
-                                palette = colors[(i-1)%length(colors)+1],
-                                markershape = solver_markercycle[(i-1)%length(
-                                    solver_markercycle,
-                                )+1],
-                                xaxis = :log,
-                                yaxis = :log,
-                                xticks = 10.0 .^ (-16:4:0),
-                                yticks = 10.0 .^ (1:1:6),
-                                label = label_disc * label_sum * "t = $t",
-                            )
-                        end
-                    end
-                end
-            end
-        end
-        if benchmarked
-            ylabel!(p, "runtime [s]")
-            if vs_memory
-                ylabel!(p2, "allocations [MiB]")
-            end
-        else
-            if all(values(isgridsweep))
-                ylabel!(p, L"N_{\rm grid}")
+        iterations[2] = max(iterations[2], maximum(length.(newton_err))-1)
+        println("solving once with fixed point to determine number of iterations")
+        # solve once with fixed point
+        _, _, _, newton_err = Usadel.solve_usadel_matsubara_fixed_point(
+            tlist,
+            qlist,
+            10000,
+            pSolverRef,
+            pStackup,
+            false,
+        )
+        iterations[3] = max(iterations[3], maximum(length.(newton_err))-1)
+    end
+    trials = Vector{BenchmarkConfig}()
+    for (mi, method) in enumerate(methods)
+        for N_iter_limit in iterations[mi, :]
+            if method == :fixedpoint
+                N_iter_list =
+                    unique(Int.(round.(10.0 .^ range(0, log10(N_iter_limit), 10))))
             else
-                ylabel!(p, L"N_{\rm energy}")
+                N_iter_list = 1:N_iter_limit
+            end
+            for N_iter in N_iter_list
+                if method == :fixedpoint
+                    pJFNK = JFNKParameters(20, 50)
+                else
+                    pNewton = IterativeParameters(
+                        pJFNKRef.pNewton.err_rel,
+                        pJFNKRef.pNewton.err_abs,
+                        N_iter,
+                    )
+                    pJFNK = JFNKParameters(pNewton, pJFNKRef.pGCR, true)
+                end
+                pSolver = SolverParameters(
+                    N_grid,
+                    N_energy,
+                    N_angle,
+                    pJFNK,
+                    discretization,
+                    quadrature,
+                )
+                push!(
+                    trials,
+                    BenchmarkConfig(
+                        method,
+                        pSolver,
+                        method == :fixedpoint ? N_iter : 20,
+                        true,
+                    ),
+                )
             end
         end
     end
-    xlabel!(p, "error")
-    plot!(p, legend = false)
-    if vs_memory
-        xlabel!(p2, "error")
-        plot!(p2, legend = false)
-        p3 = plot(p, p2, layout = (2, 1))
-    else
-        p3 = p
-    end
-    plot!(p3, title = fname)
-    return p3, colors
+    print([t.method for t in trials])
+    println("starting benchmark")
+    error, performance, gcr_iter, newton_iter =
+        run_benchmark(pSolverRef, trials, pStackups, tlist, qlist, benchmark)
+    fname = "data/error_iteration_$(Dates.now()).jld2"
+    jldsave(
+        fname;
+        pSolverRef,
+        trials,
+        pStackups,
+        tlist,
+        qlist,
+        error,
+        performance,
+        gcr_iter,
+        newton_iter,
+    )
+    return fname, error, performance
 end
 
 function benchmark_fixed_point_vs_simultaneous(
@@ -484,7 +443,7 @@ function benchmark_fixed_point_vs_simultaneous(
     for pStackup in pStackups
         # compute reference uhat, allowing solver to converge
         println("solving reference simultaneously")
-        uhat_ref, _, converged, _, _, newton_err = solve_usadel_matsubara(
+        uhat_ref, _, _, converged, _, newton_err = solve_usadel_matsubara(
             tlist,
             qlist,
             1,
@@ -683,6 +642,185 @@ function benchmark_fixed_point_vs_simultaneous(
         push!(fnames, fname)
     end
     return fnames
+end
+
+function hash_trial(trial)
+    spectral = trial.pSolver.use_spectral
+    simultaneous =
+        return (spectral, trial.pSolver.sum_type, trial.method == solve_usadel_matsubara)
+end
+
+function all_equal(v)
+    return all(y -> y == v[1], v)
+end
+
+function plot_benchmark(
+    p,
+    fname,
+    benchmarked,
+    vs_memory;
+    allowed_stackups = :all,
+    allowed_quadratures = :all,
+    allowed_temps = :all,
+    solver_markercycle = (:rect,),
+    solver_colorpalettes = (:Blues, :Greens, :Oranges, :Purples, :Reds, :PuRd),
+    stackup_linecycle = (:solid, :dash),
+)
+    if vs_memory
+        p2 = plot()
+    end
+    local colors
+    jldopen(fname, "r") do file
+        pSolverTrials = file["pSolverTrials"]
+        pStackups = file["pStackups"]
+        tlist = file["tlist"]
+        qlist = file["qlist"]
+        error = file["error"]
+        performance = file["performance"]
+        N = max(Int(ceil(length(tlist) * 1.7)), 3)
+        colors =
+            [palette(cgrad(p), N)[(end-length(tlist)):end] for p in solver_colorpalettes]
+        # first get the various different configurations we want to group together
+        # based on use_spectral and quadrature rule type
+        sweeps = Dict()
+        all_keys = Vector{Any}(undef, 0)
+        sweep_key = Vector{Any}(undef, 0)
+        for pSolver in pSolverTrials
+            key = hash_solver(pSolver)
+            if haskey(sweeps, key)
+                push!(sweeps[key], pSolver)
+            else
+                sweeps[key] = [pSolver]
+                push!(sweep_key, key)
+            end
+            push!(all_keys, key)
+        end
+        isgridsweep = Dict(
+            key => all_equal([p.N_energy for p in solvers]) for
+            (key, solvers) in pairs(sweeps)
+        )
+        for (istack, pStackup) in enumerate(pStackups)
+            if allowed_stackups != :all
+                if !(istack in allowed_stackups)
+                    continue
+                end
+            end
+            for (ti, t) in enumerate(tlist)
+                if allowed_temps != :all
+                    if !(t in allowed_temps)
+                        continue
+                    end
+                end
+                for (qi, q) in enumerate(qlist)
+                    errors = Dict(key => [] for key in keys(sweeps))
+                    time = Dict(key => [] for key in keys(sweeps))
+                    memory = Dict(key => [] for key in keys(sweeps))
+                    size = Dict(key => [] for key in keys(sweeps))
+                    for (isolve, pSolver) in enumerate(pSolverTrials)
+                        key = all_keys[isolve]
+                        push!(
+                            size[key],
+                            isgridsweep[key] ? pSolver.N_grid : pSolver.N_energy,
+                        )
+                        push!(errors[key], error[istack, isolve, ti, qi])
+                        if isnothing(performance[istack, isolve, ti])
+                            push!(time[key], NaN)
+                            push!(memory[key], NaN)
+                            continue
+                        end
+                        push!(
+                            time[key],
+                            median(performance[istack, isolve, ti]).time / 1e9 /
+                            length(qlist),
+                        )
+                        push!(
+                            memory[key],
+                            performance[istack, isolve, ti].memory / (1024)^2 /
+                            length(qlist),
+                        )
+                    end
+                    for i = 1:length(sweeps)
+                        if allowed_quadratures != :all
+                            if !(sweep_key[i][2] in allowed_quadratures)
+                                continue
+                            end
+                        end
+                        label_disc = (sweep_key[i][1] ? "US " : "FD ")
+                        if !isgridsweep[sweep_key[i]]
+                            label_disc =
+                                label_disc * "(Ng=$(sweeps[sweep_key[i]][1].N_grid)) "
+                        end
+                        label_sum = string(sweep_key[i][2]) * " "
+                        if isgridsweep[sweep_key[i]]
+                            label_sum =
+                                label_sum * "(Ne=$(sweeps[sweep_key[i]][1].N_energy)) "
+                        end
+                        plot!(
+                            p,
+                            errors[sweep_key[i]],
+                            benchmarked ? time[sweep_key[i]] : size[sweep_key[i]],
+                            color = ti,
+                            linestyle = stackup_linecycle[(istack-1)%length(
+                                stackup_linecycle,
+                            )+1],
+                            palette = colors[(i-1)%length(colors)+1],
+                            markershape = solver_markercycle[(i-1)%length(
+                                solver_markercycle,
+                            )+1],
+                            xaxis = :log,
+                            yaxis = :log,
+                            xticks = 10.0 .^ (-16:4:0),
+                            yticks = 10.0 .^ (-3:1:4),
+                            label = label_disc * label_sum * "t = $t",
+                        )
+                        if vs_memory
+                            plot!(
+                                p2,
+                                errors[sweep_key[i]],
+                                memory[sweep_key[i]],
+                                color = ti,
+                                linestyle = stackup_linecycle[(istack-1)%length(
+                                    stackup_linecycle,
+                                )+1],
+                                palette = colors[(i-1)%length(colors)+1],
+                                markershape = solver_markercycle[(i-1)%length(
+                                    solver_markercycle,
+                                )+1],
+                                xaxis = :log,
+                                yaxis = :log,
+                                xticks = 10.0 .^ (-16:4:0),
+                                yticks = 10.0 .^ (1:1:6),
+                                label = label_disc * label_sum * "t = $t",
+                            )
+                        end
+                    end
+                end
+            end
+        end
+        if benchmarked
+            ylabel!(p, "runtime [s]")
+            if vs_memory
+                ylabel!(p2, "allocations [MiB]")
+            end
+        else
+            if all(values(isgridsweep))
+                ylabel!(p, L"N_{\rm grid}")
+            else
+                ylabel!(p, L"N_{\rm energy}")
+            end
+        end
+    end
+    xlabel!(p, "error")
+    plot!(p, legend = false)
+    if vs_memory
+        xlabel!(p2, "error")
+        plot!(p2, legend = false)
+        p3 = plot(p, p2, layout = (2, 1))
+    else
+        p3 = p
+    end
+    plot!(p3, title = fname)
+    return p3, colors
 end
 
 function plot_fixed_point_vs_simultaneous(

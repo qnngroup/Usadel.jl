@@ -447,7 +447,7 @@ function tagirov_garcia_transparency()
                 delta_norm_prev = 1
                 while (Tc_max - Tc_min) > 1e-4
                     tlist = [(Tc_min + Tc_max)/2]
-                    uhat, qtilde, converged, _, gcr_iter, newton_err =
+                    uhat, qtilde, _, converged, gcr_iter, newton_err =
                         solve_usadel_matsubara(
                             tlist,
                             qlist,

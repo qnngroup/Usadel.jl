@@ -87,7 +87,7 @@ function plot_jdep_vs_temp_clem()
     jc_clem ./= jc_clem[1]
     # Generate the bulk current using the bulkStackup.
     qlist = collect(range(0, 1.0, 101))
-    u_bulk, qtilde_bulk, converged, q_steps, gcr_iter, newton_err =
+    u_bulk, qtilde_bulk, q_steps, converged, gcr_iter, newton_err =
         solve_usadel_matsubara(tlist_dense, qlist, 10, bulkSolver, bulkStackup, false)
     j_bulk = Usadel.calculate_current(u_bulk, tlist_dense, qlist, bulkSolver, bulkStackup)
     jc_bulk = similar(tlist_dense)

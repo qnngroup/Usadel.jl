@@ -26,7 +26,7 @@
         suppress_warning::Bool = false,
         skip_qstepping::Bool = false,
         skip_preconditioner_update::Bool = false,
-    )::Tuple{Array{Float64},Array{Float64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+    )::Tuple{Array{Float64},Array{Float64},Array{Int},Bool,Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Matsubara formulation of Usadel equations self-consistently, given a list
 of reduced temperatures `tlist` and gauge-invariant momenta `qlist`. Uses
@@ -57,9 +57,10 @@ Returns array ``\\hat{u}`` (`uhat[:, ti, qi]` is the solution vector at reduced
 temperature index `ti` and gauge-invariant momentum index `qi`), ``\\tilde q``
 (`qtilde[:, ti, qi]` is the phase gradient for each layer of the structure at
 temperature `ti` and gauge-invariant momentum index `qi`.
-`qtilde[1, ti, qi] = qlist[qi]`), and whether or not the solver converged.
-Also returns, for each `ti`, `qi` pair: the number of adaptive `q` steps taken,
-the number of GCR iterations for each Newton iteration, and the relative error
+`qtilde[1, ti, qi] = qlist[qi]`).
+Returns, for each `ti`, `qi` pair: the number of adaptive `q` steps taken.
+Also returns whether or not the solver converged.
+Finally, the number of GCR iterations for each Newton iteration, and the relative error
 in `uhat` for each Newton iteration.
 """
 function solve_usadel_matsubara(
@@ -76,8 +77,8 @@ function solve_usadel_matsubara(
 )::Tuple{
     Array{Float64},
     Array{Float64},
-    Bool,
     Array{Int},
+    Bool,
     Array{Array{Int}},
     Array{Array{Float64}},
 }
@@ -138,6 +139,7 @@ function solve_usadel_matsubara(
             q_steps[ti, qi] = 0
             prev_converged = 0
             done = false
+            println("start source stepping")
             while (q_steps[ti, qi] < max_q_steps)
                 converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
                     (uh_t) -> f_usadel(uh_t, t, q_solve, pSolver, pStackup),
@@ -198,6 +200,7 @@ function solve_usadel_matsubara(
                     end
                 end
             end
+            println("finished source stepping")
             converged = converged & done
             # get current
             current = abs(calculate_current_inplane(u[:, ti, qi], t, q, pSolver, pStackup))
@@ -221,7 +224,8 @@ function solve_usadel_matsubara(
                         if !suppress_warning
                             println(error_msg)
                         end
-                        return u, qtilde, false, q_steps, gcr_iter, newton_err
+                        println("not converged, exiting")
+                        return u, qtilde, q_steps, false, gcr_iter, newton_err
                     else
                         error(error_msg)
                     end
@@ -239,7 +243,8 @@ function solve_usadel_matsubara(
         end
         converged_list[ti] = converged
     end
-    return u, qtilde, reduce(&, converged_list), q_steps, gcr_iter, newton_err
+    println("exiting, converged_list=$converged_list")
+    return u, qtilde, q_steps, reduce(&, converged_list), gcr_iter, newton_err
 end
 
 """
@@ -253,7 +258,7 @@ end
         pStackup::StackupParameters,
         progress_bar::Bool;
         allow_unconverged::Bool = false,
-    )::Tuple{Array{ComplexF64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+    )::Tuple{Array{ComplexF64},Array{Int},Bool,Array{Array{Int}},Array{Array{Float64}}}
 
 Solve Usadel equations in terms of real energies normalized to the gap energy
 specified by `pSolver.energies`, over a list of reduced temperatures `tlist` and
@@ -286,7 +291,7 @@ function solve_usadel_realaxis(
     pStackup::StackupParameters,
     progress_bar::Bool;
     allow_unconverged::Bool = false,
-)::Tuple{Array{ComplexF64},Bool,Array{Int},Array{Array{Int}},Array{Array{Float64}}}
+)::Tuple{Array{ComplexF64},Array{Int},Bool,Array{Array{Int}},Array{Array{Float64}}}
     # allocate solution
     u = zeros(ComplexF64, size_u(pSolver, pStackup), length(tlist), length(qlist))
     N_order_param = size_order_param(pSolver, pStackup) * pStackup.num_S
@@ -436,7 +441,7 @@ function solve_usadel_realaxis(
                     error_msg *= "newton err = $(newton_err[ti, qi, ne])"
                     if allow_unconverged
                         println(error_msg)
-                        return u, false, E_steps, gcr_iter, newton_err
+                        return u, E_steps, false, gcr_iter, newton_err
                     end
                     error(error_msg)
                 end
@@ -444,7 +449,7 @@ function solve_usadel_realaxis(
         end
         converged_list[ti] = converged
     end
-    return u, reduce(&, converged_list), E_steps, gcr_iter, newton_err
+    return u, E_steps, reduce(&, converged_list), gcr_iter, newton_err
 end
 
 """
@@ -639,7 +644,6 @@ end
     function solve_usadel_matsubara_nested_newton(
         tlist::AbstractArray{Float64},
         qlist::AbstractArray{Float64},
-        max_fixed_point_iter::Int,
         pSolver::SolverParameters,
         pStackup::StackupParameters,
         progress_bar::Bool;
