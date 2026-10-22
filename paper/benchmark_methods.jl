@@ -11,12 +11,15 @@ function theta_to_coeffs!(
 end
 
 function run_benchmark(
+    method::Function,
     pSolverRef::SolverParameters,
     pSolverTrials::Array{SolverParameters},
     pStackups::Array{StackupParameters},
     tlist::Vector{Float64},
     qlist::Vector{Float64},
     benchmark::Bool,
+    allow_unconverged::Bool,
+    N_iter_cutoff::Int,
 )::Tuple{Array{Float64},Array{Any},Array{Float64},Array{Float64}}
     err = zeros(length(pStackups), length(pSolverTrials), length(tlist), length(qlist))
     all_gcr_iter = zeros(length(pStackups), length(pSolverTrials), length(tlist))
@@ -47,13 +50,14 @@ function run_benchmark(
                 gcr_iter = nothing
                 newton_err = nothing
                 try
-                    u, _, converged, _, gcr_iter, newton_err = solve_usadel_matsubara(
+                    u, _, converged, _, gcr_iter, newton_err = method(
                         tlist_short,
                         qlist,
-                        20,
+                        N_iter_cutoff,
                         pSolver,
                         pStackup,
-                        false,
+                        false;
+                        allow_unconverged = allow_unconverged,
                     )
                     for (qi, q) in enumerate(qlist)
                         _, _, theta_ref, _ =
@@ -69,7 +73,10 @@ function run_benchmark(
                             theta_to_coeffs!(theta, pSolver, pStackup)
                             for layer = 1:pStackup.num_layer
                                 err[istack, isolve, ti, qi] += norm(
-                                    theta_ref[1:pSolver.N_grid, layer] - theta[:, layer],
+                                    theta_ref[:, layer] - vcat(
+                                        theta[:, layer],
+                                        zeros(pSolverRef.N_grid - pSolver.N_grid),
+                                    ),
                                     2,
                                 )
                                 norm_ref += norm(theta_ref[1:pSolver.N_grid, layer], 2)
@@ -134,13 +141,14 @@ function run_benchmark(
                     if isnan(err[istack, isolve, ti, 1])
                         continue
                     end
-                    performance[istack, isolve, ti] = @benchmark solve_usadel_matsubara(
+                    performance[istack, isolve, ti] = @benchmark $method(
                         $tlist_short,
                         $qlist,
-                        20,
+                        $N_iter_cutoff,
                         $pSolver,
                         $pStackup,
                         false,
+                        allow_unconverged = $allow_unconverged,
                     )
                     display(performance[istack, isolve, ti])
                 end
@@ -189,8 +197,16 @@ function compare_discretization(
             SolverParameters(N, N_energy, N_angle, pJFNK, :finitedifference, quadrature)
         n += 1
     end
-    error, performance, gcr_iter, newton_iter =
-        run_benchmark(pSolverRef, pSolverTrials, pStackups, tlist, qlist, benchmark)
+    error, performance, gcr_iter, newton_iter = run_benchmark(
+        solve_usadel_matsubara,
+        pSolverRef,
+        pSolverTrials,
+        pStackups,
+        tlist,
+        qlist,
+        benchmark,
+        20,
+    )
     fname = "data/error_discretization_$(Dates.now()).jld2"
     jldsave(
         fname;
@@ -244,8 +260,16 @@ function compare_quadrature(
             n += 1
         end
     end
-    error, performance, gcr_iter, newton_iter =
-        run_benchmark(pSolverRef, pSolverTrials, pStackups, tlist, qlist, benchmark)
+    error, performance, gcr_iter, newton_iter = run_benchmark(
+        solve_usadel_matsubara,
+        pSolverRef,
+        pSolverTrials,
+        pStackups,
+        tlist,
+        qlist,
+        benchmark,
+        20,
+    )
     fname = "data/error_quadrature_$(Dates.now()).jld2"
     jldsave(
         fname;
