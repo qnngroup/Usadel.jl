@@ -139,7 +139,6 @@ function solve_usadel_matsubara(
             q_steps[ti, qi] = 0
             prev_converged = 0
             done = false
-            println("start source stepping")
             while (q_steps[ti, qi] < max_q_steps)
                 converged, gcr_iter[ti, qi], newton_err[ti, qi], u[:, ti, qi] = newton(
                     (uh_t) -> f_usadel(uh_t, t, q_solve, pSolver, pStackup),
@@ -200,7 +199,6 @@ function solve_usadel_matsubara(
                     end
                 end
             end
-            println("finished source stepping")
             converged = converged & done
             # get current
             current = abs(calculate_current_inplane(u[:, ti, qi], t, q, pSolver, pStackup))
@@ -224,7 +222,6 @@ function solve_usadel_matsubara(
                         if !suppress_warning
                             println(error_msg)
                         end
-                        println("not converged, exiting")
                         return u, qtilde, q_steps, false, gcr_iter, newton_err
                     else
                         error(error_msg)
@@ -243,7 +240,6 @@ function solve_usadel_matsubara(
         end
         converged_list[ti] = converged
     end
-    println("exiting, converged_list=$converged_list")
     return u, qtilde, q_steps, reduce(&, converged_list), gcr_iter, newton_err
 end
 
