@@ -12,3 +12,4 @@ docs/Manifest.toml
 Manifest.toml
 *.cov
 *.pb.gz
+profile*

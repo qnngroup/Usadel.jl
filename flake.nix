@@ -14,7 +14,7 @@
           targetPkgs =
             pkgs: (
               with pkgs; [
-                julia-bin
+                julia
                 pre-commit
                 # from here: https://discourse.julialang.org/t/nixos-julia/128896
                 gcc13
