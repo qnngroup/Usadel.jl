@@ -67,3 +67,24 @@ function benchmark_combined_gendata(benchmark = true)
     )
     return fname, error, performance
 end
+
+function plot_combined(
+    fname;
+    markercycle = (:circ, :utriangle),
+    colorpalettes = (:Blues, :Oranges),
+    allowed_temps = (0.1,),
+)
+    p = plot()
+    local colors
+    jldopen(fname, "r") do file
+        trials = file["trials"]
+        pStackups = file["pStackups"]
+        tlist = file["tlist"]
+        qlist = file["qlist"]
+        error = file["error"]
+        performance = file["performance"]
+        N = max(Int(ceil(length(tlist) * 1.7)), 3)
+        return colors =
+            [palette(cgrad(p), N)[(end-length(tlist)):end] for p in colorpalettes]
+    end
+end
