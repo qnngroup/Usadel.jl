@@ -160,8 +160,8 @@ function plot_combined()
         xminorticks = 1,
     )
     labels = [
-        "fixed-point\nunitspace\nfinite-difference",
-        "simultaneous\nmonien\nultraspherical",
+        "fixed-point\nfinite-difference\nunitspace",
+        "simultaneous\nultraspherical\nmonien",
     ]
     shapes = [:utriangle, :circ]
     ys = [1e2]

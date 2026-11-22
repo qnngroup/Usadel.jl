@@ -87,16 +87,16 @@ function plot_quadrature_comparison()
         allowed_stackups = (1,),
         allowed_quadratures = (:monienfrac, :monien, :monieneven, :sparseir, :unitspace),
         allowed_temps = (0.1,),
-        solver_markercycle = (:circ, :rect, :dtriangle, :utriangle, :rtriangle, :diamond),
-        solver_colorpalettes = (:Blues, :Greens, :Purples, :Oranges, :Reds, :PuRd),
+        solver_markercycle = (:rect, :circ, :dtriangle, :utriangle, :rtriangle, :diamond),
+        solver_colorpalettes = (:Greens, :Blues, :Purples, :Oranges, :Reds, :PuRd),
         stackup_linecycle = (:solid,),
     )
     labels = [
         "truncate",
         "sparseir",
         "monieneven" * L"~b=2",
-        "monien" * L"~b=1" * "*",
         "monienfrac" * L"~b=1/2" * "*",
+        "monien" * L"~b=1" * "*",
     ]
     shapes = [:utriangle, :diamond, :dtriangle, :rect, :circ]
     ys = [6e-2]
@@ -105,7 +105,7 @@ function plot_quadrature_comparison()
     end
     textcolors = []
     markercolors = []
-    for color_i in (4, 6, 3, 2, 1)
+    for color_i in (4, 6, 3, 1, 2)
         push!(textcolors, colors[color_i][end])
         push!(markercolors, colors[color_i][2])
     end

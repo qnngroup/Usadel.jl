@@ -226,13 +226,13 @@ function plot_quadrature_temperature_dependence()
             ),
             solver_markercycle = (
                 :utriangle,
-                :circ,
                 :rect,
+                :circ,
                 :dtriangle,
                 :diamond,
                 :rtriangle,
             ),
-            solver_colorpalettes = (:Oranges, :Blues, :Greens, :Purples, :PuRd, :Reds),
+            solver_colorpalettes = (:Oranges, :Greens, :Blues, :Purples, :PuRd, :Reds),
             colorindex = 2,
         )
         plot!(p, legend = false)
@@ -272,8 +272,8 @@ function plot_quadrature_temperature_dependence()
         yaxis = :log,
     )
     labels = [
-        "monienfrac" * L"~b=1/2" * "*",
         "monien" * L"~b=1" * "*",
+        "monienfrac" * L"~b=1/2" * "*",
         "monieneven" * L"~b=2",
         "sparseir",
         "truncate",
@@ -285,7 +285,7 @@ function plot_quadrature_temperature_dependence()
     end
     textcolors = []
     markercolors = []
-    for color_i in (2, 3, 4, 5, 1)
+    for color_i in (3, 2, 4, 5, 1)
         push!(textcolors, colors[1][color_i][end])
         push!(markercolors, colors[1][color_i])
     end

@@ -5,8 +5,8 @@ function plot_matsubara_method_comparison()
         [palette(cgrad(p), 7)[end-2] for p in (:Oranges, :PuRd, :Purples, :Greens, :Blues)]
     p = plot_matsubara_method_comparison(
         fname;
-        markercycle = (:utriangle, :star, :diamond, :dtriangle, :rect, :circ),
-        colorcycle = (colors[1], :black, colors[2], colors[3], colors[4], colors[5]),
+        markercycle = (:utriangle, :star, :diamond, :dtriangle, :circ, :rect),
+        colorcycle = (colors[1], :black, colors[2], colors[3], colors[5], colors[4]),
         allowed_methods = (:monienfrac, :monien, :monieneven, :sparseir, :unitspace),
         layout = @layout[a{0.45w} b{0.55w}],
     )
@@ -15,8 +15,8 @@ function plot_matsubara_method_comparison()
         "truncate",
         "sparseir",
         "monieneven" * L"~b=2",
-        "monien" * L"~b=1" * "*",
         "monienfrac" * L"~b=1/2" * "*",
+        "monien" * L"~b=1" * "*",
     ]
     shapes = [:utriangle, :diamond, :dtriangle, :rect, :circ]
     ys = [1e0]
