@@ -68,12 +68,11 @@ function benchmark_combined_gendata(benchmark = true)
     return fname, error, performance
 end
 
-function plot_combined(
-    fname;
-    markercycle = (:circ, :utriangle),
-    colorpalettes = (:Blues, :Oranges),
-    allowed_temps = (0.1,),
-)
+function plot_combined()
+    fname = "data/error_combined_2026-11-02T16:13:12.649.jld2"
+    markercycle = (:circ, :utriangle)
+    colorpalettes = (:Blues, :Oranges)
+    allowed_temps = (0.1,)
     p = plot()
     local colors
     jldopen(fname, "r") do file
@@ -84,7 +83,111 @@ function plot_combined(
         error = file["error"]
         performance = file["performance"]
         N = max(Int(ceil(length(tlist) * 1.7)), 3)
-        return colors =
-            [palette(cgrad(p), N)[(end-length(tlist)):end] for p in colorpalettes]
+        colors = [palette(cgrad(p), N)[(end-length(tlist)):end] for p in colorpalettes]
+        sweeps = Dict()
+        all_keys = Vector{Any}(undef, 0)
+        sweep_key = Vector{Any}(undef, 0)
+        for trial in trials
+            key = hash_trial(trial)
+            if haskey(sweeps, key)
+                push!(sweeps[key], trial.pSolver)
+            else
+                sweeps[key] = [trial.pSolver]
+                push!(sweep_key, key)
+            end
+            push!(all_keys, key)
+        end
+        for (istack, pStackup) in enumerate(pStackups)
+            for (ti, t) in enumerate(tlist)
+                for (qi, q) in enumerate(qlist)
+                    error_time_pairs = Dict(key => [] for key in keys(sweeps))
+                    # only show the best performing across all trials
+                    for (isolve, trial) in enumerate(trials)
+                        if isnothing(performance[istack, isolve, ti])
+                            println(
+                                "WARNING: plot_combined requires a solution with benchmarked results",
+                            )
+                            continue
+                        end
+                        key = all_keys[isolve]
+                        err = error[istack, isolve, ti, qi]
+                        perf = median(performance[istack, isolve, ti]).time / 1e9
+                        push!(error_time_pairs[key], (err, perf))
+                    end
+                    # take all points that are best in either time or error
+                    for i = 1:length(sweeps)
+                        new_errors = Vector{Float64}(undef, 0)
+                        new_times = Vector{Float64}(undef, 0)
+                        # sort by runtime
+                        sort!(error_time_pairs[sweep_key[i]], by = x -> x[2])
+                        for pair in error_time_pairs[sweep_key[i]]
+                            if any(
+                                (pair_other[1] < pair[1]) & (pair_other[2] < pair[2]) for
+                                pair_other in error_time_pairs[sweep_key[i]]
+                            )
+                                continue
+                            end
+                            push!(new_errors, pair[1])
+                            push!(new_times, pair[2])
+                        end
+                        plot!(
+                            p,
+                            new_errors,
+                            new_times,
+                            color = ti,
+                            palette = colors[(i-1)%length(colors)+1],
+                            markershape = markercycle[(i-1)%length(markercycle)+1],
+                            xaxis = :log,
+                            yaxis = :log,
+                            xticks = 10.0 .^ (-16:4:0),
+                            yticks = 10.0 .^ (-3:1:4),
+                        )
+                    end
+                end
+            end
+        end
+        return ylabel!(p, "runtime [s]")
     end
+    plot!(p, legend = false)
+    plot!(p, title = "")
+    plot!(p, xlabel = "relative error")
+    plot!(
+        p,
+        framestyle = :box,
+        yminorgrid = true,
+        xticks = 10.0 .^ (-16:2:0),
+        xminorgrid = true,
+        xminorticks = 1,
+    )
+    labels = [
+        "fixed-point\nunitspace\nfinite-difference",
+        "simultaneous\nmonien\nultraspherical",
+    ]
+    shapes = [:utriangle, :circ]
+    ys = [1e2]
+    for i = 1:(length(shapes)-1)
+        push!(ys, ys[end] * 0.1)
+    end
+    textcolors = []
+    markercolors = []
+    for color_i in (2, 1)
+        push!(textcolors, colors[color_i][2])
+        push!(markercolors, colors[color_i][1])
+    end
+    custom_legend!(
+        p,
+        xmarker = 5e-10,
+        xlabel = 1e-9,
+        box_xmin = 2e-10,
+        box_xmax = 3e-7,
+        box_excess = 0.3,
+        labels = labels,
+        shapes = shapes,
+        ys = ys,
+        textcolors = textcolors,
+        markercolors = markercolors,
+    )
+    resize_fig!(p, (6, 5))
+    savefig(p, "images/benchmark_combined.pdf")
+    return p
 end

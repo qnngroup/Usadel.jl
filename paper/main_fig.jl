@@ -75,7 +75,7 @@ end
 ####################
 
 function plot_quadrature_comparison()
-    fname = "data/error_quadrature_2026-07-10T20:43:03.851.jld2"
+    fname = "data/error_quadrature_2026-10-24T09:24:40.572.jld2"
     # compare monienfrac, monien, sparseir, unitspace, expprune
     # only SS' bilayer (stackup index 1)
     p = plot()
@@ -136,7 +136,7 @@ function plot_quadrature_comparison()
 end
 
 function plot_discretization_comparison()
-    fname = "data/error_discretization_2026-07-10T19:43:10.041.jld2"
+    fname = "data/error_discretization_2026-10-23T18:32:29.019.jld2"
     # compare ultraspherical and finite difference
     # only SS' bilayer (stackup index 1)
     p = plot()
@@ -191,12 +191,19 @@ function plot_discretization_comparison()
 end
 
 function plot_iteration_comparison()
-    fname = "data/fixed_point_vs_simultaneous_2026-07-10T19:20:40.830.jld2"
-    p, colors = plot_fixed_point_vs_simultaneous(
-        fname;
-        markercycle = (:circ, :utriangle, :dtriangle),
-        colorpalettes = (:Blues, :Oranges, :Purples),
+    fname = "data/error_iteration_2026-10-23T12:30:05.962.jld2"
+    p = plot()
+    p, colors = plot_benchmark(
+        p,
+        fname,
+        true,
+        false;
+        allowed_stackups = (1,),
+        allowed_quadratures = :all,
         allowed_temps = (0.1,),
+        solver_markercycle = (:circ, :dtriangle, :utriangle),
+        solver_colorpalettes = (:Blues, :Purples, :Oranges),
+        stackup_linecycle = (:solid,),
     )
     plot!(p, legend = false)
     labels = ["fixed point", "nested Newton", "simultaneous*"]
@@ -207,7 +214,7 @@ function plot_iteration_comparison()
     end
     textcolors = []
     markercolors = []
-    for color_i in (2, 3, 1)
+    for color_i in (3, 2, 1)
         push!(textcolors, colors[color_i][end])
         push!(markercolors, colors[color_i][2])
     end
@@ -223,8 +230,16 @@ function plot_iteration_comparison()
         textcolors = textcolors,
         markercolors = markercolors,
     )
-    plot!(p, xticks = 10.0 .^ (-16:8:0), xminorgrid = true, xminorticks = 1)
     plot!(p, title = "")
+    plot!(p, xlabel = "relative error")
+    plot!(
+        p,
+        framestyle = :box,
+        yminorgrid = true,
+        xticks = 10.0 .^ (-16:8:0),
+        xminorgrid = true,
+        xminorticks = 1,
+    )
     resize_fig!(p, (7, 9))
     return p
 end
