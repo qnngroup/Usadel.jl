@@ -19,10 +19,10 @@ function benchmark_combined_gendata(benchmark = true)
     #       error_combined_2026-10-13T19:27:09.396.jld2
     # Naive: Ng = 2:128, Ne=20:20:400
     # Opt: Ng = 2:32, Ne=3:12
-    optGrid = 2 .^ (2:5)
-    optEnergy = 3:12
-    naiveGrid = 2 .^ (2:7)
-    naiveEnergy = 2 .^ (3:9)
+    optGrid = 2 .^ (2:7)
+    optEnergy = 3:20
+    naiveGrid = 2 .^ (2:9)
+    naiveEnergy = 2 .^ (3:11)
     trials = Array{BenchmarkConfig}(
         undef,
         length(optGrid) * length(optEnergy) + length(naiveGrid) * length(naiveEnergy),
